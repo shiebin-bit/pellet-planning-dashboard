@@ -136,7 +136,7 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   const combineOption=batchDialog.getByRole('checkbox',{name:'Combine same-product orders with the same due date',exact:true});assert.equal(await combineOption.isChecked(),true);
   await batchDialog.getByRole('button',{name:'Generate draft',exact:true}).click();await batchDialog.locator('.draft-edit-table tbody tr').first().waitFor();
   assert.equal(await batchDialog.locator('.draft-edit-table tbody tr').count(),3);
-  assert.deepEqual(await batchDialog.locator('.draft-edit-table tbody tr td:first-child > strong').allTextContents(),['5220','5811','5220']);
+  assert.deepEqual(await batchDialog.getByTestId('draft-new-card-table').locator('tbody tr td:nth-child(2) > strong').allTextContents(),['5220','5811','5220']);
   await batchDialog.locator('.draft-edit-table details summary').first().click();const previewText=await batchDialog.locator('.draft-edit-table tbody tr').first().innerText();for(const expected of ['QA-BATCH-A1','QA-BATCH-A2','Due'])assert.ok(previewText.includes(expected));
   await page.screenshot({path:path.join(output,'due-date-batches.png'),animations:'disabled'});
   await combineOption.uncheck();assert.equal(await batchDialog.locator('.draft-edit-table').count(),0);await batchDialog.getByRole('button',{name:'Generate draft',exact:true}).click();await batchDialog.locator('.draft-edit-table tbody tr').first().waitFor();assert.equal(await batchDialog.locator('.draft-edit-table tbody tr').count(),4);
