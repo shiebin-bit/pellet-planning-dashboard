@@ -77,6 +77,7 @@ jobs:
             output/playwright/nextday/
             output/playwright/carryover/
             output/playwright/batch-orders/
+            output/playwright/draft-bulk/
           if-no-files-found: ignore
       - name: Stop native test database
         if: always()

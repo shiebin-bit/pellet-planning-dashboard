@@ -188,4 +188,10 @@ Run new scenarios alongside maintained unit/API/browser regressions in the isola
 
 `tests/browser-carryover.cjs` verifies a draft containing only Continue / Carry over proposals, browser-local save/resume, confirmation without replacement cards, unchanged original IDs/quantities/actuals/locks, V7 continuation reservations, reload deduplication and 1366/390px modal bounds and focus. It requires the same disposable-database opt-in and restores its original workspace in `finally`.
 
+## Draft filtering and bulk adjustments
+
+`tests/browser-draft-bulk.cjs` uses 52 fictional orders to cover filtering before 50-row pagination, cross-page selection, selection clearing on search changes, and DO/full Material searches. A fixed future card leaves insufficient capacity for a proposed group: preview must reject the whole adjustment without changing the browser draft or database. A valid alternative checks preview invalidation, stable draft identity/order, preserved quantities and allocations, unchanged carryovers, 1366/390px dialog bounds and final full-draft confirmation.
+
+Run this focused browser check with `BROWSER_BASE_URL` pointing to a disposable loopback server and `BROWSER_ALLOW_REPLACE=1`. The script refuses production port 8080, restores the initial test workspace in `finally`, and closes its browser. It is also included in `npm run test:browser`. Screenshots go to ignored `output/playwright/draft-bulk/`.
+
 Verification on 20 November 2026 passed 230 maintained domain tests, one dependency compatibility test, 11 backup scheduler/status tests, 69 PostgreSQL API tests with zero skips, and all 22 browser scripts. App/server typechecks, the production build passed at that release. A private full database dump was restored in an isolated database, migrated, exported as V7 and restored again; jobs, orders, ledger, progress, retained activity, catalog, stock policies and Settings were compared. Zero-continuation regressions include receipt-before-Start, full receipt, correction to zero, reload, Start without resurrecting old capacity, and V7 restoration. No company fixtures or recovery files are published.

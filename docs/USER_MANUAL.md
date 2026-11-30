@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 27 November 2026
+**Last reviewed:** 30 November 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -252,6 +252,17 @@ The calculation considers compatible stock reservations and already planned, unr
 An overdue unstarted/unreceived card can be proposed for rescheduling with its original identity. Started or partially received work continues on its original PM with remaining capacity only. Actual records and historical locked times remain. Confirmation applies the proposed batch; midnight alone does not move cards or duplicate demand.
 
 Some demand may not fit the selected range. Review **Unscheduled demand** and extend the range or adjust a permitted setting rather than assuming everything was scheduled. Unrelated confirmed future cards remain in place.
+
+#### Filter and adjust several new draft cards
+
+1. In **New production cards**, search by product, Material code or DO, or filter by PM and draft date. Filters search all new cards before the 50-row pages are shown.
+2. Select individual cards or select the current page. The selection count and total MT include cards selected on other pages. Changing a search or filter clears the selection; changing pages keeps it.
+3. Open the bulk adjustment controls and choose a target PM, one target date, or both. Leave a field unchanged when you only want to change the other field.
+4. Preview the selected cards' original and proposed dates, PMs and completion times. Also review affected cards, utilisation, delivery warnings and any blocking reasons.
+5. Apply the adjustment to the draft only when the whole group fits. If any card or affected schedule cannot fit, the whole group stays unchanged; revise the target or selection and preview again.
+6. Review the complete draft and use the final **Confirm** action to save production planning to PostgreSQL.
+
+Bulk adjustments apply only to this draft's **new cards**. Carryovers, continuations and already confirmed cards retain their existing workflow. Quantities and order allocations are edited individually. Applying an adjustment does not create production records or stock movements. Search and selection are temporary and are cleared when a draft is regenerated, resumed or discarded.
 
 ### 7.2 Draft deadlines, local saves and conflicts
 

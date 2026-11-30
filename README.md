@@ -134,6 +134,8 @@ Demand priority and the earliest available date come before line preference. Sam
 
 Current-day drafts leave a short review window and display **Confirm before**. Expired or stale drafts must be regenerated, with specific rejection reasons shown. **Save draft to this browser** is separate from confirming cards to PostgreSQL. For uncertain saves, retry/check the original request so it cannot create a second batch.
 
+New draft cards can be searched by product/Material/DO and filtered by PM/date before pagination. Select individual cards or the current page, then preview a bulk PM/date change. Selection survives page changes and clears when filters change. The whole adjustment is blocked if any affected schedule cannot fit; applying changes updates the draft only. Quantities remain individually editable, and carryovers/continuations retain their existing workflow.
+
 ## Quick Start
 
 ### Windows Desktop
