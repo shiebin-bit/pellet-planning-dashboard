@@ -2343,6 +2343,9 @@ body:has(.editor-layer) .toast { display: none; }
   }
 }
 @media(max-width:1100px) {
+  .page-toolbar {
+    flex-wrap: wrap;
+  }
   .overview-analysis {
     grid-template-columns: 1fr;
   }

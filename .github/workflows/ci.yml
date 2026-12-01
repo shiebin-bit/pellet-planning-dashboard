@@ -63,6 +63,7 @@ jobs:
         with:
           name: browser-failure
           path: |
+            output/playwright/auth/
             output/playwright/database/
             output/playwright/redesign/
             output/playwright/data/
