@@ -4,6 +4,7 @@ import logo from '../assets/ffm-logo.jpg';
 import { useAuth } from '../lib/auth';
 import { DetailDialog } from './DetailDialog';
 import './Auth.css';
+import { PasswordInput } from './PasswordInput';
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth();
@@ -33,8 +34,8 @@ function SignIn({ firstRun }: { firstRun: boolean }) {
   }
   return <AuthShell title={firstRun ? 'Create the first administrator' : 'Sign in'}><p>{firstRun ? 'This setup is available from the host application only. Your existing production data stays in place.' : 'Use the account created by your administrator.'}</p><form onSubmit={submit}><fieldset disabled={busy} className="auth-fields">
     <label className="field">Username<input required autoFocus autoComplete="username" maxLength={64} value={username} onChange={e => setUsername(e.target.value)}/></label>
-    <label className="field">Password<input type="password" required minLength={firstRun ? 8 : undefined} maxLength={128} autoComplete={firstRun ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)}/></label>
-    {firstRun && <><label className="field">Confirm password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label><p className="field-help">Use 8–128 characters. No default password is supplied.</p></>}
+    <label className="field">Password<PasswordInput required minLength={firstRun ? 8 : undefined} maxLength={128} autoComplete={firstRun ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)}/></label>
+    {firstRun && <><label className="field">Confirm password<PasswordInput required minLength={8} maxLength={128} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label><p className="field-help">Use 8–128 characters. No default password is supplied.</p></>}
     {error && <p className="data-error" role="alert">{error}</p>}<button className="button primary" type="submit"><LockKeyhole size={16}/>{busy ? 'Please wait…' : firstRun ? 'Create administrator' : 'Sign in'}</button>
   </fieldset></form>{!firstRun && <p className="auth-note">Need an account or a password reset? Contact your administrator.</p>}</AuthShell>;
 }
@@ -43,9 +44,9 @@ function PasswordForm({ onSaved }: { onSaved?: () => void }) {
   const [current, setCurrent] = useState(''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   return <form onSubmit={async event => { event.preventDefault(); setError(''); if (password !== confirm) { setError('The passwords do not match.'); return; } setBusy(true); try { await changePassword(current, password); setCurrent(''); setPassword(''); setConfirm(''); onSaved?.(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Password could not be changed.'); } finally { setBusy(false); } }}><fieldset className="auth-fields" disabled={busy}>
-    <label className="field">Current password<input type="password" required maxLength={128} autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)}/></label>
-    <label className="field">New password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
-    <label className="field">Confirm new password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label>
+    <label className="field">Current password<PasswordInput required maxLength={128} autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)}/></label>
+    <label className="field">New password<PasswordInput required minLength={8} maxLength={128} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
+    <label className="field">Confirm new password<PasswordInput required minLength={8} maxLength={128} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label>
     <p className="field-help">Use 8–128 characters. You will need to sign in again. All existing sessions will be signed out.</p>{error && <p className="data-error" role="alert">{error}</p>}
     <button className="button primary" type="submit">{busy ? 'Saving…' : 'Change password'}</button>
   </fieldset></form>;
