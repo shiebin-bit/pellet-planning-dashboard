@@ -1,5 +1,11 @@
 # Testing
 
+## Packaged desktop compatibility smoke (Windows)
+
+After a fresh `npm run desktop:dist` or `npm run desktop:pack`, run `npm run test:desktop:packaged`. The smoke verifies the 0.4.2 ordinary-file artifact matches the reviewed desktop sources before launching it. It checks Electron 45.3.4 and uses a new temporary `MILLPLAN_DESKTOP_DATA_DIR` with unused HTTP/PostgreSQL ports; the regular company workspace is not selected.
+
+The check covers first-Admin setup, an authenticated catalog write, portable backup, restart persistence, credential/ticket log redaction and clean API/PostgreSQL shutdown. Failed test evidence remains in its temporary directory. This is an unpacked-executable smoke, not a test of company endpoint policy or the NSIS installation/upgrade wizard. Verify those on an approved target PC when available.
+
 Use Node 24.x. `npm ci` installs the lockfile exactly.
 
 ## Windows desktop checks

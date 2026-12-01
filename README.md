@@ -148,7 +148,9 @@ New draft cards can be searched by product/Material/DO and filtered by PM/date b
 
 ### Windows Desktop
 
-Download **Millplan-Setup-0.4.1.exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
+Download **Millplan-Setup-0.4.2.exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
+
+Version 0.4.2 aligns the desktop runtime with NDA Tracker's Electron 45.3.4 and ordinary-file packaging, and starts the API in a supervised background process. PostgreSQL 16, existing accounts/data, HTTP 8080 and PostgreSQL 5434 are retained. Early startup diagnostics are available when the main window cannot open; see [Troubleshooting](docs/OPERATIONS.md#troubleshooting). Company-PC compatibility still needs verification on the target machine.
 
 - Windows 10/11 x64; a normal user installation does not require administrator access.
 - No separate Docker, Node.js, PostgreSQL or browser setup is required on the destination PC.

@@ -10,7 +10,7 @@ try {
   await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", `Import-Module Microsoft.PowerShell.Utility; & '${script}'`], "PostgreSQL runtime preparation");
 }
 await run(process.execPath, [npmCli(), "run", "desktop:prepare"], "desktop preparation");
-await run(path.join(projectRoot, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron"), [path.join(projectRoot, "desktop", "main.cjs"), ...process.argv.slice(2)], "Electron");
+await run(path.join(projectRoot, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron"), [path.join(projectRoot, "desktop", "bootstrap.cjs"), ...process.argv.slice(2)], "Electron");
 
 function run(command, args, label) {
   return new Promise((resolve, reject) => {

@@ -1,9 +1,9 @@
 {
   "name": "pellet-planning-dashboard",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Four-line pellet planning dashboard with SAP Excel imports, stock ledger, order progress, reviewed automatic scheduling and PostgreSQL persistence.",
-  "main": "desktop/main.cjs",
+  "main": "desktop/bootstrap.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -17,7 +17,8 @@
     "desktop:dev": "node scripts/desktop-dev.mjs",
     "desktop:pack": "node scripts/desktop-package.mjs dir",
     "desktop:dist": "node scripts/desktop-package.mjs nsis",
-    "test:desktop": "node --test tests/desktop-runtime.test.cjs",
+    "test:desktop": "node --test tests/desktop-runtime.test.cjs tests/desktop-process.test.cjs",
+    "test:desktop:packaged": "node tests/desktop-packaged-smoke.cjs",
     "seed:demo-history": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-history.ts",
     "test:api": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/api.test.ts tests/inventory-api.test.ts tests/operations-summary-api.test.ts tests/production-progress-api.test.ts tests/source-review-api.test.ts tests/working-hours-api.test.ts tests/automatic-backup-db.test.ts tests/daily-import-api.test.ts tests/split-api.test.ts tests/transfer-order-api.test.ts tests/historical-fixture.test.ts tests/nextday-api.test.ts tests/auth-api.test.ts",
     "test:browser": "node tests/run-browser.cjs",
@@ -44,7 +45,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "electron": "45.5.0",
+    "electron": "45.3.4",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "playwright": "^1.64.1",
@@ -69,7 +70,7 @@
     "appId": "com.ffm.millplan",
     "productName": "Millplan",
     "artifactName": "Millplan-Setup-${version}.${ext}",
-    "asar": true,
+    "asar": false,
     "directories": {
       "output": "output/installer",
       "buildResources": "desktop/assets"

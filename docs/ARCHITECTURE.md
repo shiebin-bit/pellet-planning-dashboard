@@ -11,7 +11,9 @@ flowchart LR
   UI --> Reports[Excel / print PDF / JSON]
 ```
 
-Electron supervises a local PostgreSQL 16 cluster and the same Express API, then opens the existing dashboard in a sandboxed window. The built dashboard and `/api` share loopback port 8080; PostgreSQL uses loopback 5434. Read-only bundled resources live under the installation directory; mutable data, credentials, logs and backups live under `%LOCALAPPDATA%\FFM\MillPlan`. A standalone API/Vite setup remains available for development and future server deployment.
+Electron supervises a local PostgreSQL 16 cluster and the same Express API, then opens the existing dashboard in a sandboxed window. The API runs in a separate Node-mode Electron child process with an inherited IPC channel for readiness and shutdown. The desktop opens the interface only after the API has completed initialization. The API must exit before the desktop stops PostgreSQL; unexpected backend exit closes the desktop services rather than leaving a stale window.
+
+The built dashboard and `/api` share loopback port 8080; PostgreSQL uses loopback 5434. Electron 45.3.4 uses ordinary application files (`asar: false`), matching NDA Tracker's deployment layout. Bundled application resources live under the installation directory; mutable data, credentials, logs and backups live under `%LOCALAPPDATA%\FFM\MillPlan`. A standalone API/Vite setup remains available for development and future server deployment. The backend process change does not alter API contracts, authentication or the database schema.
 
 HTTP(S) always uses the authenticated API, even if browser records exist. Its in-memory loading state and a newly initialized database both start with default settings and no jobs or activity; initial connection failure shows a reconnect screen. There is no fallback to a sample plan. Direct `file:` entry is blocked by the authentication gate.
 

@@ -15,6 +15,24 @@ const safeStorage = {
   decryptStringAsync: async value => ({ shouldReEncrypt: false, result: value.toString("utf8").replace(/^protected:/, "") }),
 };
 
+test("desktop data root override is isolated, absolute, and takes precedence over the environment", async t => {
+  const first = await fs.mkdtemp(path.join(os.tmpdir(), "millplan-desktop-env-root-"));
+  const second = await fs.mkdtemp(path.join(os.tmpdir(), "millplan-desktop-option-root-"));
+  const previous = process.env.MILLPLAN_DESKTOP_DATA_DIR;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.MILLPLAN_DESKTOP_DATA_DIR;
+    else process.env.MILLPLAN_DESKTOP_DATA_DIR = previous;
+    await Promise.all([first, second].map(root => fs.rm(root, { recursive: true, force: true })));
+  });
+  process.env.MILLPLAN_DESKTOP_DATA_DIR = first;
+  assert.equal(runtime.getDesktopPaths().dataRoot, path.resolve(first));
+  assert.equal(runtime.getDesktopPaths({ dataRoot: second }).dataRoot, path.resolve(second));
+  process.env.MILLPLAN_DESKTOP_DATA_DIR = "relative-root";
+  assert.throws(() => runtime.getDesktopPaths(), /absolute, non-root/);
+  process.env.MILLPLAN_DESKTOP_DATA_DIR = path.parse(first).root;
+  assert.throws(() => runtime.getDesktopPaths(), /filesystem root/);
+});
+
 test("empty first launch creates stable encrypted configuration outside the install", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "millplan-desktop-config-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

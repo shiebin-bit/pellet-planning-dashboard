@@ -2,34 +2,29 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { app, BrowserWindow, dialog, Menu, nativeImage, Notification, safeStorage, session, shell, Tray } = require("electron");
+const { startBackend } = require("./backend-process.cjs");
 const runtime = require("./runtime.cjs");
+const { appendStartupLog, redactSensitive, registerSecret } = require("./startup-log.cjs");
 
-app.setName("Millplan");
-const paths = runtime.getDesktopPaths({
-  projectRoot: path.join(__dirname, ".."),
-  resourcesRoot: process.resourcesPath,
-  packaged: app.isPackaged,
-});
-fs.mkdirSync(paths.dataRoot, { recursive: true });
-app.setPath("userData", paths.dataRoot);
-
+let paths;
 let initialArguments;
-try {
-  initialArguments = runtime.parseDesktopArguments(process.argv.slice(1));
-} catch (error) {
-  process.stderr.write(`${error.message}\n`);
-  app.exit(2);
-}
+let currentPassword;
 
-if (!app.requestSingleInstanceLock({ request: initialArguments })) {
-  app.quit();
-} else {
-  runOwnerInstance().catch(async error => {
-    await logError("Unrecoverable desktop error", error);
-    if (app.isReady()) dialog.showErrorBox("Millplan could not start", publicMessage(error));
-    process.exitCode = 1;
-    app.quit();
+async function startDesktop() {
+  app.setName("Millplan");
+  paths = runtime.getDesktopPaths({
+    projectRoot: path.join(__dirname, ".."),
+    resourcesRoot: process.resourcesPath,
+    packaged: app.isPackaged,
   });
+  fs.mkdirSync(paths.dataRoot, { recursive: true });
+  app.setPath("userData", paths.dataRoot);
+  initialArguments = runtime.parseDesktopArguments(process.argv.slice(1));
+  if (!app.requestSingleInstanceLock({ request: initialArguments })) {
+    app.quit();
+    return;
+  }
+  await runOwnerInstance();
 }
 
 async function runOwnerInstance() {
@@ -43,6 +38,9 @@ async function runOwnerInstance() {
   let quitting = false;
   let shutdownFinished = false;
   let startupFinished = false;
+  let backendCrashHandled = false;
+  let databaseRunning = false;
+  let shutdownRuntimeTail = Promise.resolve();
   let backupQueue = Promise.resolve();
 
   app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
@@ -101,20 +99,38 @@ async function runOwnerInstance() {
     try {
       await prepareDatabase();
       await runtime.assertPortAvailable(config.httpPort, "HTTP");
-      setServerEnvironment(config, password);
-      const serverModule = require(path.join(paths.serverDir, "index.cjs"));
-      server = await serverModule.startServer();
+      appendStartupLog("http-start", `port=${config.httpPort}`);
+      server = startBackend({
+        launcher: path.join(__dirname, "backend.cjs"),
+        expectedPort: config.httpPort,
+        env: buildServerEnvironment(config, password),
+        secrets: [password],
+        onOutput: diagnostic => void logBackendOutput(diagnostic),
+        onUnexpectedExit: error => void handleUnexpectedBackendExit(error),
+      });
+      await server.ready;
+      appendStartupLog("http-ready", `port=${server.port}`);
       mainWindow = createMainWindow(config.httpPort);
       tray = createTray();
-      const setupFragment = server.bootstrapToken ? `#setup=${encodeURIComponent(server.bootstrapToken)}` : '';
+      const bootstrapToken = server.takeBootstrapToken();
+      const setupFragment = bootstrapToken ? `#setup=${encodeURIComponent(bootstrapToken)}` : '';
       await mainWindow.loadURL(`http://127.0.0.1:${config.httpPort}/${setupFragment}`);
+      if (quitting || backendCrashHandled) {
+        await shutdownRuntime();
+        break;
+      }
       startupFinished = true;
       startupWindow?.destroy();
       startupWindow = undefined;
       if (!initialArguments.hidden) mainWindow.show();
     } catch (error) {
-      await logError("Desktop startup failed", error);
-      await shutdownRuntime({ stopAdopted: false });
+      if (!quitting && !backendCrashHandled) await logError("Desktop startup failed", error);
+      const cleaned = await shutdownRuntime({ stopAdopted: false });
+      if (quitting || backendCrashHandled) break;
+      if (!cleaned) {
+        await requestFullQuit();
+        break;
+      }
       const choice = await dialog.showMessageBox(startupWindow, {
         type: "error",
         title: "Millplan could not start",
@@ -137,9 +153,26 @@ async function runOwnerInstance() {
   }
 
   async function prepareDatabase() {
+    appendStartupLog("config-load");
     config = await runtime.loadDesktopConfig(paths, safeStorage);
+    appendStartupLog("config-ready", `httpPort=${config.httpPort} postgresPort=${config.postgresPort}`);
+    appendStartupLog("credential-decrypt");
     password = await runtime.loadDatabaseSecretAsync(config, safeStorage, paths);
+    currentPassword = password;
+    registerSecret(password);
+    appendStartupLog("credential-ready");
+    appendStartupLog("database-start", `port=${config.postgresPort}`);
     database = await runtime.ensureDatabase(paths, config, password);
+    databaseRunning = true;
+    appendStartupLog("database-ready", `ownership=${database.started ? "owned" : "adopted"}`);
+  }
+
+  async function handleUnexpectedBackendExit(error) {
+    if (backendCrashHandled || quitting) return;
+    backendCrashHandled = true;
+    await logError("Backend process exited unexpectedly", error);
+    if (app.isReady()) dialog.showErrorBox("Millplan stopped", "Millplan's local service stopped unexpectedly. The application will now close.");
+    await requestFullQuit();
   }
 
   async function performBackup(outputFile) {
@@ -227,17 +260,33 @@ async function runOwnerInstance() {
     app.quit();
   }
 
-  async function shutdownRuntime({ stopAdopted = true } = {}) {
+  function shutdownRuntime(options = {}) {
+    const operation = shutdownRuntimeTail.then(() => shutdownRuntimeOnce(options));
+    shutdownRuntimeTail = operation.catch(() => false);
+    return operation;
+  }
+
+  async function shutdownRuntimeOnce({ stopAdopted = true } = {}) {
     let failure;
+    let backendExited = true;
     if (server) {
-      try { await server.close(); } catch (error) { failure = error; }
-      server = undefined;
+      try {
+        await server.shutdown();
+        server = undefined;
+      } catch (error) {
+        backendExited = false;
+        failure = error;
+      }
     }
-    if (config && password && (stopAdopted || database?.started)) {
-      try { await runtime.stopDatabase(paths, config, password); } catch (error) { failure ||= error; }
+    if (backendExited && databaseRunning && config && password && (stopAdopted || database?.started)) {
+      try {
+        await runtime.stopDatabase(paths, config, password);
+        databaseRunning = false;
+      } catch (error) { failure ||= error; }
     }
-    database = undefined;
+    if (backendExited) database = undefined;
     if (failure) await logError("Desktop shutdown was incomplete", failure);
+    return backendExited;
   }
 
   function createMainWindow(port) {
@@ -324,18 +373,22 @@ function createStartupWindow() {
   return window;
 }
 
-function setServerEnvironment(config, password) {
-  process.env.HOST = "127.0.0.1";
-  process.env.PORT = String(config.httpPort);
-  process.env.PUBLIC_PORT = String(config.httpPort);
-  process.env.DATABASE_URL = `postgresql://${encodeURIComponent(config.database.user)}:${encodeURIComponent(password)}@127.0.0.1:${config.postgresPort}/${encodeURIComponent(config.database.name)}`;
-  process.env.DIST_DIR = paths.uiDir;
-  process.env.MIGRATIONS_DIR = path.join(paths.serverDir, "migrations");
-  process.env.ALLOWED_ORIGINS = config.allowedOrigins.join(",");
-  process.env.AUTOMATIC_BACKUP_ENABLED = "true";
-  process.env.AUTOMATIC_BACKUP_DIR = paths.automaticBackupDir;
-  process.env.AUTOMATIC_BACKUP_INTERVAL_HOURS ||= "24";
-  process.env.AUTOMATIC_BACKUP_RETENTION_COUNT ||= "14";
+function buildServerEnvironment(config, password) {
+  return {
+    ...process.env,
+    HOST: "127.0.0.1",
+    PORT: String(config.httpPort),
+    PUBLIC_PORT: String(config.httpPort),
+    DATABASE_URL: `postgresql://${encodeURIComponent(config.database.user)}:${encodeURIComponent(password)}@127.0.0.1:${config.postgresPort}/${encodeURIComponent(config.database.name)}`,
+    DIST_DIR: paths.uiDir,
+    MIGRATIONS_DIR: path.join(paths.serverDir, "migrations"),
+    ALLOWED_ORIGINS: config.allowedOrigins.join(","),
+    AUTOMATIC_BACKUP_ENABLED: "true",
+    AUTOMATIC_BACKUP_DIR: paths.automaticBackupDir,
+    AUTOMATIC_BACKUP_INTERVAL_HOURS: process.env.AUTOMATIC_BACKUP_INTERVAL_HOURS || "24",
+    AUTOMATIC_BACKUP_RETENTION_COUNT: process.env.AUTOMATIC_BACKUP_RETENTION_COUNT || "14",
+    MILLPLAN_SERVER_ENTRY: path.join(paths.serverDir, "index.cjs"),
+  };
 }
 
 async function logError(context, error) {
@@ -344,8 +397,14 @@ async function logError(context, error) {
   await fsp.appendFile(paths.logFile, message, "utf8").catch(() => undefined);
 }
 
-function publicMessage(error) {
-  const message = error instanceof Error ? error.message : "Unknown error.";
-  return message.replace(/postgres(?:ql)?:\/\/[^\s@]+@/gi, "postgresql://[redacted]@")
-    .replace(/#setup=[^\s"'<>]+/gi, '#setup=[redacted]').slice(0, 2_000);
+async function logBackendOutput({ stream, text }) {
+  const message = `[${new Date().toISOString()}] Backend ${stream}: ${redactSensitive(text, currentPassword ? [currentPassword] : []).replace(/[\r\n]+/g, " ")}\n`;
+  await fsp.mkdir(paths.logsDir, { recursive: true }).catch(() => undefined);
+  await fsp.appendFile(paths.logFile, message, "utf8").catch(() => undefined);
 }
+
+function publicMessage(error) {
+  return redactSensitive(error instanceof Error ? error.message : error, currentPassword ? [currentPassword] : []).slice(0, 2_000);
+}
+
+module.exports = { startDesktop };

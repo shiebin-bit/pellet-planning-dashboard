@@ -12,7 +12,12 @@ const DEFAULT_POSTGRES_PORT = 5434;
 
 function getDesktopPaths(options = {}) {
   const localAppData = options.localAppData || process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  const dataRoot = path.resolve(options.dataRoot || path.join(localAppData, "FFM", "MillPlan"));
+  const dataRootOverride = options.dataRoot !== undefined
+    ? options.dataRoot
+    : process.env.MILLPLAN_DESKTOP_DATA_DIR;
+  const dataRoot = dataRootOverride === undefined
+    ? path.resolve(path.join(localAppData, "FFM", "MillPlan"))
+    : validateDataRootOverride(dataRootOverride);
   const projectRoot = path.resolve(options.projectRoot || path.join(__dirname, ".."));
   const resourcesRoot = path.resolve(options.resourcesRoot || projectRoot);
   const packaged = Boolean(options.packaged);
@@ -29,6 +34,17 @@ function getDesktopPaths(options = {}) {
     serverDir: packaged ? path.join(resourcesRoot, "server") : path.join(projectRoot, "output", "desktop", "server"),
     uiDir: packaged ? path.join(resourcesRoot, "ui") : path.join(projectRoot, "dist"),
   };
+}
+
+function validateDataRootOverride(value) {
+  if (typeof value !== "string" || !value.trim() || !path.isAbsolute(value)) {
+    throw new Error("MILLPLAN_DESKTOP_DATA_DIR must be an absolute, non-root directory.");
+  }
+  const resolved = path.resolve(value);
+  if (samePath(resolved, path.parse(resolved).root)) {
+    throw new Error("MILLPLAN_DESKTOP_DATA_DIR must not be a filesystem root.");
+  }
+  return resolved;
 }
 
 async function ensureDesktopDirectories(paths) {

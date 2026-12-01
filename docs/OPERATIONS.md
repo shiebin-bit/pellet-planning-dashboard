@@ -8,6 +8,8 @@ Download the **Millplan Setup .exe** from the GitHub Release's **Assets** and op
 
 The application and database run as the current user, not a Windows service. They stop on logout/shutdown. Separate Windows accounts have separate workspaces and encrypted credentials. This is a local pilot installation, not an unattended shared server.
 
+Starting with 0.4.2, Millplan uses Electron 45.3.4, ordinary application files rather than an ASAR archive, and a supervised API child process, following NDA Tracker's desktop deployment approach. PostgreSQL 16 is retained; this release does not migrate data to SQLite. These compatibility changes do not establish the cause of a previous company-PC startup failure; test the new installer on that PC when available.
+
 ## Data and configuration
 
 All mutable files live under `%LOCALAPPDATA%\FFM\MillPlan`, outside the installation directory:
@@ -21,6 +23,8 @@ All mutable files live under `%LOCALAPPDATA%\FFM\MillPlan`, outside the installa
 | `logs/` | Desktop and PostgreSQL startup/shutdown diagnostics |
 
 Default HTTP is **127.0.0.1:8080** and PostgreSQL is **127.0.0.1:5434**, preserving DataGrip's port. Desktop configuration is separate from a developer checkout's `.env`. Stop Millplan before changing desktop configuration. Never paste the encrypted credential, connection URLs or logs containing company information into public issues.
+
+For an isolated maintainer test only, `MILLPLAN_DESKTOP_DATA_DIR` can select a different absolute, non-root data directory. Configure unused HTTP/PostgreSQL ports in that directory's `config/desktop.json` before launch. This creates a separate workspace; it does not migrate or copy the normal workspace. Leave the variable unset for everyday operation.
 
 `desktop.json` uses version 1 with `httpPort`, `postgresPort`, `allowedOrigins`, `closeToTrayExplained`, and `database` (`user`, `name`, `encryptedPassword`). Use `allowedOrigins` only for additional exact HTTP(S) origins. Changing the stored credential alone does not rotate PostgreSQL's role password. Do not copy another user's encrypted credentials to a different PC.
 
@@ -105,6 +109,10 @@ On Windows with Node.js 24, npm and Visual Studio C++ x64 redistributable files,
 Local installers are unsigned unless signing credentials are configured. Test the installer on a clean Windows 10/11 x64 company PC before wider distribution, including standard-user first launch, update/reinstall persistence, printing, Excel import/export and shutdown. Existing-machine smoke checks cannot prove every corporate antivirus or application-control policy will permit it.
 
 ## Troubleshooting
+
+If Millplan exits before its window opens, inspect `%LOCALAPPDATA%\FFM\MillPlan\logs\startup.log` first. The bootstrap records runtime versions, startup stages and required-file presence before loading the main application. If the private data directory cannot be created, look for `%TEMP%\millplan-startup.log`. Later failures are recorded in the private desktop/backend logs and `postgres.log`. Diagnostic logs redact connection credentials and first-Admin setup tokens, but can still contain local paths; share them privately with IT.
+
+No bootstrap log can indicate failure before JavaScript entry, a blocked executable, or inability to write the diagnostic destination. An empty Chromium verbose log alone does not identify the failing component. Ask IT to correlate application-control/endpoint events with the exact launch time rather than disabling protection. A startup diagnostic build cannot capture every native crash.
 
 | Symptom | Action |
 | --- | --- |
