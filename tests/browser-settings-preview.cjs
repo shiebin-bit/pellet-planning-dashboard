@@ -44,7 +44,7 @@ async function bounds(locator,width,height){const b=await locator.boundingBox();
   await form.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.getByRole('tab',{name:'Workspace',exact:true}).focus();await page.keyboard.press('ArrowRight');
   assert.equal(await page.getByRole('tab',{name:'Production rules',exact:true}).getAttribute('aria-selected'),'true');
-  await page.keyboard.press('End');assert.equal(await page.getByRole('tab',{name:'Backup & recovery',exact:true}).getAttribute('aria-selected'),'true');
+  await page.keyboard.press('End');assert.equal(await page.getByRole('tab',{name:'Users & access',exact:true}).getAttribute('aria-selected'),'true');
   await page.keyboard.press('Home');assert.equal(await page.getByRole('tab',{name:'Workspace',exact:true}).getAttribute('aria-selected'),'true');
   await page.screenshot({path:path.join(output,'settings-tabs-desktop.png'),animations:'disabled'});
   console.log('PASS Settings/catalog drafts survive tab switches; hidden invalid field opens and focuses; shared save works from Products; tabs support arrows/Home/End');
