@@ -11,7 +11,7 @@ import { createDefaultSettings } from "../src/domain/defaults";
 const databaseUrl=process.env.TEST_DATABASE_URL;
 const integration=databaseUrl?describe:describe.skip;
 const BOOTSTRAP="auth-api-bootstrap-token";
-const ADMIN_PASSWORD="Correct Horse Battery 1";
+const ADMIN_PASSWORD="Adm1n123";
 const VIEWER_PASSWORD="Correct Horse Battery 2";
 
 integration("authentication and authorization API",()=>{
@@ -35,14 +35,20 @@ integration("authentication and authorization API",()=>{
   it("requires login, consumes local setup once and enforces viewer read-only access",async()=>{
     assert.equal((await call("/api/workspace")).status,401);
     assert.deepEqual(await body(await call("/api/auth/session")),{user:null,setupRequired:true});
-    const setup=await call("/api/auth/setup",{token:BOOTSTRAP,username:"planner.admin",displayName:"Planning Admin",password:ADMIN_PASSWORD});
+    const tooShortSetup=await call("/api/auth/setup",{token:BOOTSTRAP,username:"planner.admin",password:"1234567"});
+    assert.equal(tooShortSetup.status,400);assert.match((await body(tooShortSetup)).error.message,/8-128/);
+    const setup=await call("/api/auth/setup",{token:BOOTSTRAP,username:"planner.admin",password:ADMIN_PASSWORD});
     assert.equal(setup.status,200);adminCookie=cookie(setup);const setupBody=await body(setup);adminId=setupBody.user.id;assert.equal(setupBody.user.role,"admin");
-    assert.equal((await call("/api/auth/setup",{token:BOOTSTRAP,username:"second",displayName:"Second",password:ADMIN_PASSWORD})).status,409);
+    assert.equal("displayName" in setupBody.user,false);
+    assert.equal((await call("/api/auth/setup",{token:BOOTSTRAP,username:"second",password:ADMIN_PASSWORD})).status,409);
 
-    const created=await call("/api/admin/users",{username:"readonly.viewer",displayName:"Read Only",role:"viewer",password:VIEWER_PASSWORD},adminCookie);
+    assert.equal((await call("/api/admin/users",{username:"short.viewer",role:"viewer",password:"1234567"},adminCookie)).status,400);
+    assert.equal((await call("/api/admin/users",{username:"legacy.viewer",displayName:"Legacy",role:"viewer",password:VIEWER_PASSWORD},adminCookie)).status,400);
+    const created=await call("/api/admin/users",{username:"readonly.viewer",role:"viewer",password:VIEWER_PASSWORD},adminCookie);
     assert.equal(created.status,201);viewerId=(await body(created)).user.id;
     const viewerLogin=await call("/api/auth/login",{username:"READONLY.VIEWER",password:VIEWER_PASSWORD});assert.equal(viewerLogin.status,200);const temporaryViewerCookie=cookie(viewerLogin);
     assert.equal((await call("/api/workspace",undefined,temporaryViewerCookie)).status,403,"temporary passwords cannot read business data");
+    assert.equal((await call("/api/auth/change-password",{currentPassword:VIEWER_PASSWORD,newPassword:"1234567"},temporaryViewerCookie)).status,400);
     const changed=await call("/api/auth/change-password",{currentPassword:VIEWER_PASSWORD,newPassword:"Correct Horse Battery 3"},temporaryViewerCookie);assert.equal(changed.status,200);
     assert.match(changed.headers.get("set-cookie")??"",/Max-Age=0/);
     const viewerCookie=cookie(await call("/api/auth/login",{username:"readonly.viewer",password:"Correct Horse Battery 3"}));
@@ -62,7 +68,7 @@ integration("authentication and authorization API",()=>{
     assert.equal((await call("/api/inventory/draft",{fromDate:"2026-12-01",toDate:"2026-12-01"},viewerCookie)).status,403);
     assert.equal((await call("/api/data/preview",{},viewerCookie)).status,403);
     assert.equal((await call("/api/inventory/daily-import/preview",{},viewerCookie)).status,403);
-    assert.equal((await call("/api/admin/users",{username:"blocked",displayName:"Blocked",role:"viewer",password:"Correct Horse Battery 9"},viewerCookie)).status,403);
+    assert.equal((await call("/api/admin/users",{username:"blocked",role:"viewer",password:"Correct Horse Battery 9"},viewerCookie)).status,403);
     assert.equal((await call(`/api/admin/users/${viewerId}`,{active:true},viewerCookie,"PATCH")).status,403);
     assert.equal((await call(`/api/admin/users/${viewerId}/reset-password`,{password:"Correct Horse Battery 9"},viewerCookie)).status,403);
 
@@ -72,6 +78,7 @@ integration("authentication and authorization API",()=>{
     const race=auth.pauseNextLogin();
     const oldPasswordLogin=call("/api/auth/login",{username:"readonly.viewer",password:"Correct Horse Battery 3"});
     await race.verified;
+    assert.equal((await call(`/api/admin/users/${viewerId}/reset-password`,{password:"1234567"},adminCookie)).status,400);
     const reset=await call(`/api/admin/users/${viewerId}/reset-password`,{password:"Correct Horse Battery 4"},adminCookie);assert.equal(reset.status,200);
     race.release();
     assert.equal((await oldPasswordLogin).status,401,"a password reset cannot be bypassed by an already-verified old-password login");
@@ -92,7 +99,7 @@ integration("authentication and authorization API",()=>{
 
   it("rejects cross-site login and serializes concurrent last-administrator changes",async()=>{
     const cross=await fetch(base+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://attacker.example"},body:JSON.stringify({username:"planner.admin",password:ADMIN_PASSWORD})});assert.equal(cross.status,403);
-    const created=await call("/api/admin/users",{username:"second.admin",displayName:"Second Admin",role:"admin",password:"Correct Horse Battery 5"},adminCookie);
+    const created=await call("/api/admin/users",{username:"second.admin",role:"admin",password:"Correct Horse Battery 5"},adminCookie);
     assert.equal(created.status,201);const secondId=(await body(created)).user.id;
     const temporary=cookie(await call("/api/auth/login",{username:"second.admin",password:"Correct Horse Battery 5"}));
     assert.equal((await call("/api/admin/users",undefined,temporary)).status,403,"temporary administrators cannot use admin routes");

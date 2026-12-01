@@ -4,7 +4,7 @@
 
 Install the supplied **Millplan Setup** executable as the Windows user who will operate the dashboard. It includes Electron, the built interface/API and PostgreSQL 16. A company PC needs no separate database, Node.js or container software installation. First launch creates an empty database. Real company workbooks, credentials and existing records are never included in the installer.
 
-The default executable is `%LOCALAPPDATA%\Programs\Millplan\Millplan.exe`. Open its desktop/Start menu shortcut. Closing the window keeps the application in the system tray; **Quit** closes the API and then PostgreSQL. The tray process must remain running for local browser or tunnel access. Startup refuses occupied ports rather than terminating unknown processes.
+Download the **Millplan Setup .exe** from the GitHub Release's **Assets** and open it. The setup wizard lets you choose the installation directory and whether to create a desktop shortcut; it also creates a Start menu shortcut. The default executable is `%LOCALAPPDATA%\Programs\Millplan\Millplan.exe`, unless a different installation directory is selected. This choice moves program files only; the database and private files remain in `%LOCALAPPDATA%\FFM\MillPlan`. Open Millplan from its shortcut. Closing the window keeps the application in the system tray; **Quit** closes the API and then PostgreSQL. The tray process must remain running for local browser or tunnel access. Startup refuses occupied ports rather than terminating unknown processes.
 
 The application and database run as the current user, not a Windows service. They stop on logout/shutdown. Separate Windows accounts have separate workspaces and encrypted credentials. This is a local pilot installation, not an unattended shared server.
 
@@ -89,7 +89,7 @@ Admin creates accounts at **Settings → Users & access**, shares temporary pass
 For a standalone server or emergency Admin recovery from a source checkout, set the intended private `DATABASE_URL` in `.env`, then run:
 
 ```powershell
-npm run users:manage -- create-admin my.admin 'Planning Admin'
+npm run users:manage -- create-admin my.admin
 # Only if all Admin access is lost:
 npm run users:manage -- reset-admin my.admin
 ```

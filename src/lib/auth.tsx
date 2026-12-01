@@ -6,7 +6,7 @@ type Phase = 'loading' | 'ready' | 'unavailable';
 interface AuthContextValue {
   user: AuthUser | null; canEdit: boolean; phase: Phase; setupRequired: boolean; setupToken: string;
   login: (username: string, password: string) => Promise<void>;
-  setup: (username: string, displayName: string, password: string) => Promise<void>;
+  setup: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>; refreshSession: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
@@ -88,8 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     epoch.current++; accept(await authRequest<AuthSessionResponse>('/api/auth/login', { username, password }));
   };
-  const setup = async (username: string, displayName: string, password: string) => {
-    epoch.current++; accept(await authRequest<AuthSessionResponse>('/api/auth/setup', { token: firstRunTicket, username, displayName, password }));
+  const setup = async (username: string, password: string) => {
+    epoch.current++; accept(await authRequest<AuthSessionResponse>('/api/auth/setup', { token: firstRunTicket, username, password }));
   };
   const logout = async () => {
     if (!confirmLeave()) return;

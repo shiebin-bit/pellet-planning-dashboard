@@ -3,7 +3,6 @@ export type AuthRole = "admin" | "viewer";
 export interface AuthUser {
   id: string;
   username: string;
-  displayName: string;
   role: AuthRole;
   active: boolean;
   mustChangePassword: boolean;

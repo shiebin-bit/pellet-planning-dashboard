@@ -39,9 +39,9 @@ try {
   await host.getByRole('heading',{name:'Create the first administrator',exact:true}).waitFor();
   assert.equal(new URL(host.url()).hash,'#/overview');
   await host.getByLabel('Username',{exact:true}).fill('fictional-admin');
-  await host.getByLabel('Display name',{exact:true}).fill('Fictional first Admin');
-  await host.getByLabel('Password',{exact:true}).fill('Fictional-first-admin-password-42');
-  await host.getByLabel('Confirm password',{exact:true}).fill('Fictional-first-admin-password-42');
+  assert.equal(await host.getByLabel('Display name',{exact:true}).count(),0);
+  await host.getByLabel('Password',{exact:true}).fill('SetupQA8');
+  await host.getByLabel('Confirm password',{exact:true}).fill('SetupQA8');
   await host.getByRole('button',{name:'Create administrator',exact:true}).click();
   await host.getByRole('button',{name:'My account',exact:true}).waitFor();
   assert.equal((await store.getWorkspace()).state.jobs.length,1);

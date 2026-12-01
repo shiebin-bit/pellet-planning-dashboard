@@ -8,7 +8,7 @@ const base = process.env.BROWSER_BASE_URL;
 if (!base || process.env.BROWSER_ALLOW_REPLACE !== '1' || !process.env.TEST_DATABASE_URL || !['localhost','127.0.0.1'].includes(new URL(base).hostname) || ['', '80', '8080'].includes(new URL(base).port)) throw Error('Use a disposable authentication test server.');
 const output = 'output/playwright/auth';
 const username = 'viewer-' + Date.now();
-const temporary = 'Fictional-viewer-temporary-42', chosen = 'Fictional-viewer-chosen-42';
+const temporary = 'TempQA42', chosen = 'Chosen42';
 let cookie, backup, viewerId, browser, page;
 async function api(path, body, method='POST') {
   const response = await fetch(base+path,{method:body===undefined?'GET':method,headers:{Cookie:cookie||'',Origin:base,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -38,7 +38,8 @@ async function signIn(page, username, password) {
   await page.getByRole('button',{name:'Add user',exact:true}).click();
   const editor=page.getByRole('dialog',{name:'Add user',exact:true});
   await editor.getByLabel('Username',{exact:true}).fill(username);
-  await editor.getByLabel('Display name',{exact:true}).fill('Fictional Viewer');
+  assert.equal(await editor.getByLabel('Display name',{exact:true}).count(),0);
+  assert.equal(await editor.getByLabel(/^Temporary password/).getAttribute('minlength'),'8');
   await editor.getByLabel(/^Temporary password/).fill(temporary);
   assert.equal(await editor.getByRole('combobox').first().inputValue(),'viewer');
   await editor.getByRole('button',{name:'Create account',exact:true}).click();

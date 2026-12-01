@@ -29,7 +29,7 @@ Button names in **bold** match the English interface. All examples are fictional
 ### Open the dashboard
 
 1. Install the Windows desktop application once using **Millplan Setup**.
-2. Open **Millplan** from the desktop shortcut or Start menu. Wait while PostgreSQL and the workspace start.
+2. Open **Millplan** from the desktop shortcut or Start menu. Wait while PostgreSQL and the workspace start. To install or update, download the **Millplan Setup .exe** from the GitHub Release's **Assets**, open it, choose the installation folder and optional desktop shortcut, then finish setup. Downloading alone does not install it.
 3. Sign in with the account provided by your Admin. On a new installation, create the first Admin from the host desktop window. If assigned a temporary password, change it and sign in again.
 4. Confirm **PostgreSQL workspace** in the sidebar. A new installation starts empty; an Admin imports stock before generating production plans.
 
@@ -45,7 +45,7 @@ For company installation, copy the installer. Do not copy another computer's pri
 
 ### Accounts, passwords and sign-out
 
-- **Admin:** open **Settings → Users & access → Add user**. Enter a unique username, display name, role and temporary password of 12–128 characters. Share the password privately. There is no self-registration.
+- **Admin:** open **Settings → Users & access → Add user**. Enter a unique username, role and temporary password of 8–128 characters. Accounts use the username only; no display name is required. Share the password privately. There is no self-registration.
 - **First sign-in:** enter the temporary password, then set your own password on **Choose your password**. Sign in again with the new password.
 - **My account:** change your password or **Sign out**. Password changes end all existing sessions, including your current session. A session lasts up to 12 hours.
 - **Manage access:** Admin can **Edit access** to change a role or disable/re-enable an account, and **Reset password** to assign a new temporary password. These actions sign out existing sessions. The last active Admin cannot be disabled or changed to Viewer.

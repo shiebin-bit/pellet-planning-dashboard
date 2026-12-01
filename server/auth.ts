@@ -178,8 +178,7 @@ export class AuthStore implements AuthService {
       const role = patch.role ?? old.role;
       const active = patch.active ?? old.active;
       if (old.role === "admin" && old.active && (role !== "admin" || !active)) await assertAnotherAdmin(client, targetId);
-      const displayName = patch.displayName === undefined ? old.display_name : validDisplayName(patch.displayName);
-      const updated = await client.query<UserRow>("UPDATE auth_users SET display_name=$2,role=$3,active=$4,updated_at=now() WHERE id=$1 RETURNING *", [targetId, displayName, role, active]);
+      const updated = await client.query<UserRow>("UPDATE auth_users SET role=$2,active=$3,updated_at=now() WHERE id=$1 RETURNING *", [targetId, role, active]);
       if (!active || role !== old.role) await client.query("DELETE FROM auth_sessions WHERE user_id=$1", [targetId]);
       await insertAudit(client, actorId, "auth.user_updated", targetId, { role, active });
       await client.query("COMMIT");
@@ -224,8 +223,8 @@ export class AuthStore implements AuthService {
   protected async afterPasswordChangePreparation():Promise<void>{}
 }
 
-export interface NewUserInput { username: string; displayName: string; role: AuthRole; password: string }
-export interface UserPatch { displayName?: string; role?: AuthRole; active?: boolean }
+export interface NewUserInput { username: string; role: AuthRole; password: string }
+export interface UserPatch { role?: AuthRole; active?: boolean }
 
 export function sessionCookie(request: Request, token: string): string { return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SECONDS}${request.secure ? "; Secure" : ""}`; }
 export function clearSessionCookie(request: Request): string { return `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${request.secure ? "; Secure" : ""}`; }
@@ -236,23 +235,22 @@ export function requirePasswordChanged(request: AuthenticatedRequest,_response:R
 export function requireAdmin(request: AuthenticatedRequest,_response:Response,next:NextFunction) { if(request.authUser?.role!=="admin" || request.authUser.mustChangePassword) next(new ApiError(403,"ADMIN_REQUIRED",request.authUser?.mustChangePassword?"Change your temporary password before continuing.":"Administrator access is required.")); else next(); }
 
 export function sessionResponse(user: AuthUser | null, setupRequired: boolean): AuthSessionResponse { return {user,setupRequired}; }
-export function parseNewUser(value: unknown, forcedRole?: AuthRole): NewUserInput { const body=object(value); exact(body,["username","displayName","password",...(forcedRole?[]:["role"])]);return{username:validUsername(body.username),displayName:validDisplayName(body.displayName),password:validPassword(body.password),role:forcedRole??validRole(body.role)}; }
-export function parsePatch(value: unknown): UserPatch { const body=object(value);for(const key of Object.keys(body))if(!["displayName","role","active"].includes(key))throw badRequest(`Request field ${key} is not supported.`);const patch:UserPatch={};if("displayName" in body)patch.displayName=validDisplayName(body.displayName);if("role" in body)patch.role=validRole(body.role);if("active" in body){if(typeof body.active!=="boolean")throw badRequest("active must be true or false.");patch.active=body.active;}return patch; }
+export function parseNewUser(value: unknown, forcedRole?: AuthRole): NewUserInput { const body=object(value); exact(body,["username","password",...(forcedRole?[]:["role"])]);return{username:validUsername(body.username),password:validPassword(body.password),role:forcedRole??validRole(body.role)}; }
+export function parsePatch(value: unknown): UserPatch { const body=object(value);for(const key of Object.keys(body))if(!["role","active"].includes(key))throw badRequest(`Request field ${key} is not supported.`);const patch:UserPatch={};if("role" in body)patch.role=validRole(body.role);if("active" in body){if(typeof body.active!=="boolean")throw badRequest("active must be true or false.");patch.active=body.active;}return patch; }
 export function parsePassword(value: unknown, name="password"): string { const body=object(value);exact(body,[name]);return validPassword(body[name]); }
 export function parseChangePassword(value:unknown){const body=object(value);exact(body,["currentPassword","newPassword"]);if(typeof body.currentPassword!=="string"||body.currentPassword.length>128)throw badRequest("Current password is invalid.");return{currentPassword:body.currentPassword,newPassword:validPassword(body.newPassword)};}
 export function parseLogin(value:unknown){const body=object(value);exact(body,["username","password"]);if(typeof body.username!=="string"||typeof body.password!=="string"||body.username.length>80||body.password.length>128)throw new ApiError(401,"INVALID_CREDENTIALS","Username or password is incorrect.");return{username:body.username,password:body.password};}
-export function parseSetup(value:unknown){const body=object(value);exact(body,["token","username","displayName","password"]);if(typeof body.token!=="string"||body.token.length>256)throw new ApiError(403,"INVALID_SETUP_TOKEN","Setup token is invalid or expired.");return{token:body.token,input:parseNewUser({username:body.username,displayName:body.displayName,password:body.password},"admin")};}
+export function parseSetup(value:unknown){const body=object(value);exact(body,["token","username","password"]);if(typeof body.token!=="string"||body.token.length>256)throw new ApiError(403,"INVALID_SETUP_TOKEN","Setup token is invalid or expired.");return{token:body.token,input:parseNewUser({username:body.username,password:body.password},"admin")};}
 
-async function insertUser(client:pg.PoolClient,input:NewUserInput,mustChange:boolean):Promise<UserRow>{const username=validUsername(input.username),displayName=validDisplayName(input.displayName),passwordHash=await hashPassword(input.password);const result=await client.query<UserRow>("INSERT INTO auth_users(id,username,username_key,display_name,role,active,must_change_password,password_hash) VALUES($1,$2,$3,$4,$5,true,$6,$7) RETURNING *",[randomUUID(),username,usernameKey(username),displayName,input.role,mustChange,passwordHash]);return result.rows[0]!;}
+async function insertUser(client:pg.PoolClient,input:NewUserInput,mustChange:boolean):Promise<UserRow>{const username=validUsername(input.username),passwordHash=await hashPassword(input.password);const result=await client.query<UserRow>("INSERT INTO auth_users(id,username,username_key,display_name,role,active,must_change_password,password_hash) VALUES($1,$2,$3,$4,$5,true,$6,$7) RETURNING *",[randomUUID(),username,usernameKey(username),username,input.role,mustChange,passwordHash]);return result.rows[0]!;}
 async function assertAnotherAdmin(client:pg.PoolClient,excluded:string){const result=await client.query<{exists:boolean}>("SELECT EXISTS(SELECT 1 FROM auth_users WHERE id<>$1 AND role='admin' AND active=true) AS exists",[excluded]);if(!result.rows[0]?.exists)throw new ApiError(409,"LAST_ADMIN","The last active administrator cannot be disabled or changed to Viewer.");}
 async function insertAudit(client:pg.PoolClient,actor:string|null,action:string,target:string|null,details:object){await client.query("INSERT INTO security_audit(id,actor_user_id,action,target_user_id,details) VALUES($1,$2,$3,$4,$5)",[randomUUID(),actor,action,target,details]);}
 function translateConstraint(error:unknown){if(error&&typeof error==="object"&&"code" in error&&error.code==="23505")return new ApiError(409,"USERNAME_EXISTS","Username already exists.");return error;}
-function publicUser(row:UserRow):AuthUser{return{id:row.id,username:row.username,displayName:row.display_name,role:row.role,active:row.active,mustChangePassword:row.must_change_password,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),lastLoginAt:row.last_login_at?new Date(row.last_login_at).toISOString():null};}
+function publicUser(row:UserRow):AuthUser{return{id:row.id,username:row.username,role:row.role,active:row.active,mustChangePassword:row.must_change_password,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),lastLoginAt:row.last_login_at?new Date(row.last_login_at).toISOString():null};}
 function usernameKey(value:string){return value.trim().toLocaleLowerCase("en-US");}
 function validUsername(value:unknown){if(typeof value!=="string"||!value.trim()||value.trim().length>80||!/^[A-Za-z0-9._-]+$/.test(value.trim()))throw badRequest("Username must use 1-80 letters, numbers, dots, underscores or hyphens.");return value.trim();}
-function validDisplayName(value:unknown){if(typeof value!=="string"||!value.trim()||value.trim().length>120)throw badRequest("Display name must contain 1-120 characters.");return value.trim();}
 function validRole(value:unknown):AuthRole{if(value!=="admin"&&value!=="viewer")throw badRequest("Role must be admin or viewer.");return value;}
-function validPassword(value:unknown){if(typeof value!=="string"||value.length<12||value.length>128)throw badRequest("Password must contain 12-128 characters.");return value;}
+function validPassword(value:unknown){if(typeof value!=="string"||value.length<8||value.length>128)throw badRequest("Password must contain 8-128 characters.");return value;}
 function object(value:unknown):Record<string,unknown>{if(value===null||typeof value!=="object"||Array.isArray(value))throw badRequest("Request body must be a JSON object.");return value as Record<string,unknown>;}
 function exact(body:Record<string,unknown>,keys:string[]){const set=new Set(keys);for(const key of Object.keys(body))if(!set.has(key))throw badRequest(`Request field ${key} is not supported.`);for(const key of keys)if(!(key in body))throw badRequest(`Request field ${key} is required.`);}
 function tokenHash(token:string){return createHash("sha256").update(token).digest("hex");}

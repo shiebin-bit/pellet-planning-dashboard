@@ -15,7 +15,7 @@ export async function cookieFor(origin: string) {
   });
   if (response.status === 401) response = await originalFetch(origin + '/api/auth/setup', {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...credentials, displayName: 'Fictional test admin', token }),
+    body: JSON.stringify({ ...credentials, token }),
   });
   if (!response.ok) throw new Error(`Test administrator login failed (${response.status}).`);
   const cookie = response.headers.get('set-cookie')?.split(';')[0];

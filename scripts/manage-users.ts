@@ -6,7 +6,7 @@ import { provisionFirstAdmin, recoverAdminPassword } from "../server/auth";
 
 async function readPassword(): Promise<string> {
   if (stdin.isTTY && typeof stdin.setRawMode === "function") {
-    stdout.write("Password (12-128 characters): ");
+    stdout.write("Password (8-128 characters): ");
     stdin.setEncoding("utf8");stdin.setRawMode(true);stdin.resume();
     return new Promise((resolve,reject)=>{
       let value="";
@@ -19,13 +19,11 @@ async function readPassword(): Promise<string> {
 }
 
 async function main() {
-  const [action,username,displayName,...extra]=process.argv.slice(2);
-  if(extra.length || !username || !["create-admin","reset-admin"].includes(action??"")) throw new Error("Usage: manage-users <create-admin USERNAME DISPLAY_NAME | reset-admin USERNAME>; provide password through stdin.");
-  if(action==="create-admin" && !displayName) throw new Error("create-admin requires a display name.");
-  if(action==="reset-admin" && displayName) throw new Error("reset-admin accepts only a username.");
+  const [action,username,...extra]=process.argv.slice(2);
+  if(extra.length || !username || !["create-admin","reset-admin"].includes(action??"")) throw new Error("Usage: manage-users <create-admin USERNAME | reset-admin USERNAME>; provide password through stdin.");
   const password=await readPassword();
   const pool=createPool(loadConfig().databaseUrl);
-  try { await runMigrations(pool);const user=action==="create-admin"?await provisionFirstAdmin(pool,{username,displayName:displayName!,password}):await recoverAdminPassword(pool,username,password);stdout.write(`${user.username} (${user.role}) is ready.\n`); }
+  try { await runMigrations(pool);const user=action==="create-admin"?await provisionFirstAdmin(pool,{username,password}):await recoverAdminPassword(pool,username,password);stdout.write(`${user.username} (${user.role}) is ready.\n`); }
   finally { await pool.end(); }
 }
 

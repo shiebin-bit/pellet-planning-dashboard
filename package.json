@@ -1,7 +1,7 @@
 {
   "name": "pellet-planning-dashboard",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Four-line pellet planning dashboard with SAP Excel imports, stock ledger, order progress, reviewed automatic scheduling and PostgreSQL persistence.",
   "main": "desktop/main.cjs",
   "type": "module",
@@ -99,12 +99,14 @@
       "icon": "desktop/assets/icon.ico"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Millplan"
+      "shortcutName": "Millplan",
+      "include": "desktop/installer.nsh"
     }
   }
 }

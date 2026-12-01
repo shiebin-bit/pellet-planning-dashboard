@@ -9,7 +9,7 @@ import type { AuthService } from '../server/auth';
 const unused = async (): Promise<never> => { throw new Error('Unexpected account operation in backup-status unit test.'); };
 const auth: AuthService = {
   setupRequired: async () => false,
-  session: async () => ({ id: 'fixture-admin', username: 'fixture-admin', displayName: 'Fixture', role: 'admin', active: true, mustChangePassword: false, createdAt: '', updatedAt: '', lastLoginAt: null }),
+  session: async () => ({ id: 'fixture-admin', username: 'fixture-admin', role: 'admin', active: true, mustChangePassword: false, createdAt: '', updatedAt: '', lastLoginAt: null }),
   login: unused, setup: unused, logout: unused, changePassword: unused, listUsers: unused, createUser: unused, updateUser: unused, resetPassword: unused,
 };
 

@@ -8,5 +8,5 @@ const pool = new pg.Pool({ connectionString: url });
 try {
   await runMigrations(pool);
   const { rows } = await pool.query('SELECT count(*)::int AS count FROM auth_users');
-  if (rows[0].count === 0) await provisionFirstAdmin(pool, { username: 'integration-admin', displayName: 'Fictional test admin', password: 'Fictional-integration-only-42' });
+  if (rows[0].count === 0) await provisionFirstAdmin(pool, { username: 'integration-admin', password: 'Fictional-integration-only-42' });
 } finally { await pool.end(); }

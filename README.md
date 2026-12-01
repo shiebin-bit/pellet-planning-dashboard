@@ -57,7 +57,7 @@ The image uses fictional demonstration records. This repository contains source 
 
 Millplan requires sign-in. **Admin** manages accounts and all business operations. **Viewer** can view Overview, Planning, Orders, Stock and History and export Excel/PDF reports; editing, importing, planning changes, stock movements, settings and backups are restricted to Admin. These restrictions are enforced by the API as well as the interface. There is no public registration.
 
-On the first launch after installation or upgrade, create the first Admin from the **host desktop application**. Choose your own password; no default account is shipped. Admin creates staff accounts under **Settings → Users & access** with temporary passwords. Staff must change the temporary password before opening business data. **My account** provides password change and sign-out. Sessions expire after 12 hours; account disable, role change or password reset ends existing sessions.
+On the first launch after installation or upgrade, create the first Admin from the **host desktop application**. Accounts use a username only. Choose your own password of 8–128 characters; no default account is shipped. Admin creates staff accounts under **Settings → Users & access** with temporary passwords. Staff must change the temporary password before opening business data. **My account** provides password change and sign-out. Sessions expire after 12 hours; account disable, role change or password reset ends existing sessions.
 
 Existing PostgreSQL records remain in place when authentication is added. Portable workspace backups preserve business data separately from user accounts; restoring one does not replace accounts or passwords. See [account setup and recovery](docs/OPERATIONS.md#accounts-and-access) for deployment details.
 
@@ -148,7 +148,7 @@ New draft cards can be searched by product/Material/DO and filtered by PM/date b
 
 ### Windows Desktop
 
-Download **Millplan Setup** from [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest), install it, then open **Millplan** from the desktop or Start menu. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
+Download **Millplan-Setup-0.4.1.exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
 
 - Windows 10/11 x64; a normal user installation does not require administrator access.
 - No separate Docker, Node.js, PostgreSQL or browser setup is required on the destination PC.
