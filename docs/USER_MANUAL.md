@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 30 November 2026
+**Last reviewed:** 1 December 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -30,7 +30,8 @@ Button names in **bold** match the English interface. All examples are fictional
 
 1. Install the Windows desktop application once using **Millplan Setup**.
 2. Open **Millplan** from the desktop shortcut or Start menu. Wait while PostgreSQL and the workspace start.
-3. Confirm **PostgreSQL workspace** in the sidebar. A new installation starts empty; import stock before generating production plans.
+3. Sign in with the account provided by your Admin. On a new installation, create the first Admin from the host desktop window. If assigned a temporary password, change it and sign in again.
+4. Confirm **PostgreSQL workspace** in the sidebar. A new installation starts empty; an Admin imports stock before generating production plans.
 
 Closing the window keeps Millplan in the Windows system tray. Open it again from the tray or shortcut; choose **Quit** to stop the application and database. Saved data remains under `%LOCALAPPDATA%\FFM\MillPlan`, separately from the installed program. Updates and normal uninstall/reinstall preserve this directory.
 
@@ -39,6 +40,21 @@ The local browser address remains **http://127.0.0.1:8080** while Millplan is ru
 For company installation, copy the installer. Do not copy another computer's private application directory or credentials. Use an explicit backup/restore to transfer approved business records.
 
 ### Recommended daily routine
+
+**Your role:** Admin can perform the routine below. Viewer can inspect all five operational pages and download Excel/PDF reports, but cannot change records, drag cards, generate plans, import files, record production/collection or open Settings. Hidden editing controls are intentional. Ask an Admin for corrections.
+
+### Accounts, passwords and sign-out
+
+- **Admin:** open **Settings → Users & access → Add user**. Enter a unique username, display name, role and temporary password of 12–128 characters. Share the password privately. There is no self-registration.
+- **First sign-in:** enter the temporary password, then set your own password on **Choose your password**. Sign in again with the new password.
+- **My account:** change your password or **Sign out**. Password changes end all existing sessions, including your current session. A session lasts up to 12 hours.
+- **Manage access:** Admin can **Edit access** to change a role or disable/re-enable an account, and **Reset password** to assign a new temporary password. These actions sign out existing sessions. The last active Admin cannot be disabled or changed to Viewer.
+- Signing out removes browser-saved planning drafts and private workspace caches from that browser. Save or finish work first. A login screen replaces the workspace when the session is revoked or expires.
+- A Viewer may export reports, but database backup download, recovery and the desktop tray's backup actions require an Admin. Workspace JSON recovery leaves user accounts and passwords unchanged.
+
+If every Admin is locked out, contact the host computer's maintainer; the local recovery procedure is in [Operations](OPERATIONS.md#accounts-and-access). Do not delete the database or reinstall to reset a password.
+
+### Daily routine
 
 | Step | Action | Check before continuing |
 | --- | --- | --- |
@@ -465,7 +481,7 @@ Restoration is a maintenance operation: it **replaces**, rather than merges with
 
 Older versions can omit inventory, reviews or accepted-batch/continuation records. Read the warnings; old orders without admission information do not silently become new auto-planning demand. Full PostgreSQL disaster recovery is handled by the maintainer using the [operations guide](OPERATIONS.md).
 
-Do not use **Reset demo** in a working company workspace. It is for intentionally replacing data with fictional demonstration content. Backups/reports may contain customer and company data; store them in the approved location and do not upload them to the public source repository. The current application has no built-in user login or roles; access arrangements are managed separately.
+Do not use **Reset demo** in a working company workspace. It is for intentionally replacing data with fictional demonstration content. Backups/reports may contain customer and company data; store them in the approved location and do not upload them to the public source repository. Admin manages account access; Viewer can export reports but cannot download or restore database backups.
 
 ## 13. Troubleshooting
 

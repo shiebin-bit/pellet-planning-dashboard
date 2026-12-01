@@ -50,6 +50,12 @@ import type { PortableBaselineHistory } from "../src/domain/dailyImport";
 import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7 } from "../src/domain/baselineBackup";
 import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
 
+export interface CommandActor {
+  id: string;
+  username: string;
+  role: "admin" | "viewer";
+}
+
 interface WorkspaceRow {
   revision: string;
   is_demo: boolean;
@@ -250,13 +256,23 @@ export class WorkspaceStore {
     }
   }
 
-  async execute(expectedRevision: number, commandId: string, command: Command): Promise<WorkspaceEnvelope> {
+  async execute(expectedRevision: number, commandId: string, command: Command, actor?: CommandActor): Promise<WorkspaceEnvelope> {
     const payloadHash = hashCommand(command);
     const client = await this.pool.connect();
     let inTransaction = false;
     try {
       await client.query("BEGIN");
       inTransaction = true;
+      if (actor) {
+        const authorization = await client.query<{ role: string; active: boolean; must_change_password: boolean }>(
+          "SELECT role,active,must_change_password FROM auth_users WHERE id=$1 FOR SHARE",
+          [actor.id],
+        );
+        const currentActor = authorization.rows[0];
+        if (!currentActor?.active || currentActor.role !== "admin" || currentActor.must_change_password) {
+          throw new ApiError(403, "ADMIN_REQUIRED", "Administrator access is required.");
+        }
+      }
       const current = await loadWorkspace(client, "update");
       const receipt = await client.query<{ payload_hash: string }>(
         "SELECT payload_hash FROM command_receipts WHERE command_id = $1",
@@ -491,6 +507,19 @@ export class WorkspaceStore {
          VALUES ($1, $2, $3, $4::timestamptz)`,
         [commandId, payloadHash, nextRevision, nowIso],
       );
+      if (actor) {
+        await client.query(
+          `INSERT INTO security_audit(id, actor_user_id, action, details, occurred_at)
+           VALUES ($1, $2, 'business.command', $3::jsonb, $4::timestamptz)`,
+          [randomUUID(), actor.id, JSON.stringify({
+            commandId,
+            commandType: command.type,
+            actorUsername: actor.username,
+            actorRole: actor.role,
+            appliedRevision: nextRevision,
+          }), nowIso],
+        );
+      }
       await client.query("COMMIT");
       inTransaction = false;
       return {

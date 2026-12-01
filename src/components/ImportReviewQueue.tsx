@@ -22,7 +22,7 @@ const LABELS: Record<SourceOrderFieldName, string> = {
 };
 
 export function ImportReviewQueue() {
-  const { savedAt, commit, mutationLocked, hasConflict } = useWorkspace();
+  const { savedAt, commit, mutationLocked, hasConflict, canEdit } = useWorkspace();
   const [status,setStatus]=useListState<SourceImportReviewStatus>('reviews.status','pending');
   const [page,setPage]=useListState('reviews.page',1);
   const [reload,setReload]=useState(0);
@@ -47,7 +47,7 @@ export function ImportReviewQueue() {
         <span><strong className={`source-tag ${item.status==='pending'?'review':'completed'}`}>{item.status}</strong><small>{fullDateTime(item.createdAt)}</small></span>
       </button>)}</div>:<div className="data-empty"><p>No {status} import reviews.</p></div>}
     <div className="table-foot data-pagination"><span>{total?(page-1)*50+1:0}–{Math.min(page*50,total)} of {total} reviews</span><nav aria-label="Import review pages"><button className="button secondary" disabled={loading||page<=1} onClick={()=>setPage(value=>value-1)}><ChevronLeft size={15}/>Previous</button><span>Page {page} of {pages}</span><button className="button secondary" disabled={loading||page>=pages} onClick={()=>setPage(value=>value+1)}>Next<ChevronRight size={15}/></button></nav></div>
-    {selected&&<ReviewDialog key={selected.id} review={selected} locked={mutationLocked||hasConflict} conflict={hasConflict} onClose={()=>setSelected(null)} onCommit={async(command,message)=>{
+    {selected&&<ReviewDialog key={selected.id} review={selected} locked={mutationLocked||hasConflict} conflict={hasConflict} canEdit={canEdit} onClose={()=>setSelected(null)} onCommit={async(command,message)=>{
       const saved=await commit(command,message);
       if(saved){setSelected(null);setReload(value=>value+1);}
       return saved;
@@ -55,7 +55,7 @@ export function ImportReviewQueue() {
   </section>;
 }
 
-function ReviewDialog({review,locked,conflict,onClose,onCommit}:{review:SourceImportReview;locked:boolean;conflict:boolean;onClose:()=>void;onCommit:(command:Command,message:string)=>Promise<boolean>}) {
+function ReviewDialog({review,locked,conflict,canEdit,onClose,onCommit}:{review:SourceImportReview;locked:boolean;conflict:boolean;canEdit:boolean;onClose:()=>void;onCommit:(command:Command,message:string)=>Promise<boolean>}) {
   const [fields,setFields]=useState<SourceOrderFieldName[]>([]);
   const [reason,setReason]=useState('');
   const [feedback,setFeedback]=useState('');
@@ -75,12 +75,12 @@ function ReviewDialog({review,locked,conflict,onClose,onCommit}:{review:SourceIm
       {stale&&pending&&<div className="notice warning">This review was captured at source version {review.observedSourceVersion}; the order is now version {review.currentSourceVersion}. It cannot be applied, but it can be dismissed with a reason.</div>}
       <dl className="review-provenance"><div><dt>Imported</dt><dd>{fullDateTime(review.sourceImport.importedAt)}</dd></div><div><dt>Excel as-of</dt><dd>{dateLabel(review.sourceImport.asOfDate,true)}</dd></div><div><dt>Status</dt><dd>{review.status}</dd></div></dl>
       <div className="review-field-list">{review.changedFields.map(field=>{const isProtected=review.protectedFields.includes(field);return <label key={field} className={isProtected?'protected':''}>
-        {pending&&<input type="checkbox" checked={fields.includes(field)} disabled={locked||stale||isProtected} onChange={()=>toggle(field)}/>}<span><strong>{LABELS[field]}</strong>{isProtected&&<em>Protected</em>}</span>
+        {canEdit&&pending&&<input type="checkbox" checked={fields.includes(field)} disabled={locked||stale||isProtected} onChange={()=>toggle(field)}/>}<span><strong>{LABELS[field]}</strong>{isProtected&&<em>Protected</em>}</span>
         <span className="review-values"><span><small>Current</small>{display(review.currentFields[field],field,review.currentFields)}</span><span><small>Imported candidate</small>{display(review.candidateFields[field],field,review.candidateFields)}</span></span>
       </label>;})}</div>
-      {pending?<label className="field">Reason (required)<textarea value={reason} maxLength={1000} rows={3} onChange={event=>setReason(event.target.value)} placeholder="Why is this correction or dismissal appropriate?"/></label>:
+      {pending?(canEdit?<label className="field">Reason (required)<textarea value={reason} maxLength={1000} rows={3} onChange={event=>setReason(event.target.value)} placeholder="Why is this correction or dismissal appropriate?"/></label>:<p className="data-note">View-only access · an administrator can apply or dismiss this review.</p>):
         <div className="notice"><strong>Resolution reason</strong><p>{review.resolutionReason}</p>{review.selectedFields?.length?<p>Applied fields: {review.selectedFields.map(field=>LABELS[field]).join(', ')}</p>:null}</div>}
-    </div><footer>{pending&&<><button className="button primary" disabled={locked||stale||!fields.length||!reason.trim()} onClick={()=>void resolve({type:'data.applySourceCorrection',reviewId:review.id,expectedSourceVersion:review.currentSourceVersion,selectedFields:fields,reason:reason.trim()},'Source correction applied.')}>Apply selected fields</button>
+    </div><footer>{canEdit&&pending&&<><button className="button primary" disabled={locked||stale||!fields.length||!reason.trim()} onClick={()=>void resolve({type:'data.applySourceCorrection',reviewId:review.id,expectedSourceVersion:review.currentSourceVersion,selectedFields:fields,reason:reason.trim()},'Source correction applied.')}>Apply selected fields</button>
       <button className="button danger" disabled={locked||!reason.trim()} onClick={()=>void resolve({type:'data.dismissSourceCorrection',reviewId:review.id,expectedSourceVersion:review.currentSourceVersion,reason:reason.trim()},'Import review dismissed.')}>Dismiss review</button></>}<button className="button secondary" disabled={locked} onClick={close}>Close</button></footer>
   </section></div>,document.body);
 }

@@ -15,7 +15,7 @@ export function ProductionOrderBreakdown({job, orderOutput, combineCount, onComb
   onCombine: () => void;
   combineRef?: Ref<HTMLButtonElement>;
 }) {
-  const {storageMode, mutationLocked, hasConflict} = useWorkspace();
+  const {storageMode, mutationLocked, hasConflict, canEdit} = useWorkspace();
   const allocations = getJobSourceAllocations(job);
   const {metadata, loading, failed, retry} = useOrderMetadata([job], storageMode === 'database');
 
@@ -47,7 +47,7 @@ export function ProductionOrderBreakdown({job, orderOutput, combineCount, onComb
       })}
       </tbody>
     </table>
-    {combineCount > 0 && <div className="production-orders-combine"><div><strong>{combineCount} more compatible {combineCount === 1 ? 'card' : 'cards'} on {job.lineId}</strong><span>Select orders to produce together in this batch.</span></div><button ref={combineRef} type="button" className="button secondary" disabled={mutationLocked || hasConflict} onClick={onCombine}><Combine size={15}/>Combine with other cards</button></div>}
+    {canEdit && combineCount > 0 && <div className="production-orders-combine"><div><strong>{combineCount} more compatible {combineCount === 1 ? 'card' : 'cards'} on {job.lineId}</strong><span>Select orders to produce together in this batch.</span></div><button ref={combineRef} type="button" className="button secondary" disabled={mutationLocked || hasConflict} onClick={onCombine}><Combine size={15}/>Combine with other cards</button></div>}
     {failed && <p className="production-order-retry" role="status">Some customer or delivery details could not load. <button className="text-link" onClick={retry}><RefreshCw size={13}/>Retry details</button></p>}
     <details className="production-allocation-notes"><summary>How production is allocated</summary><p>Production is recorded once, then assigned to the orders in the sequence above. Extra output becomes stock. Customer collection is recorded separately.</p>{Object.keys(metadata).length > 0 && <p>Missing customer and delivery fields are shown from the saved order. The card's quantities and source snapshots stay unchanged.</p>}<ul>{allocations.map(row => <li key={row.sourceOrderId}>DO {row.sourceSnapshot.doNo} · source version {row.sourceOrderVersion}</li>)}</ul></details>
   </section>;

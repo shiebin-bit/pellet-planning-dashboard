@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
@@ -20,7 +21,7 @@ integration('stock-only daily import API',()=>{
     pool=new pg.Pool({connectionString:databaseUrl,max:4,connectionTimeoutMillis:5000});await runMigrations(pool);
     const store=new WorkspaceStore(pool);server=createServer();await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
     const address=server.address();if(!address||typeof address==='string')throw new Error('missing test port');server.removeAllListeners('request');
-    baseUrl=`http://127.0.0.1:${address.port}`;server.on('request',createApp({store,hostPorts:new Set([address.port]),distDir:'Z:\\missing',allowedOrigins:new Set([baseUrl])}));
+    baseUrl=`http://127.0.0.1:${address.port}`;server.on('request',createApp({ auth: createTestAuth(pool),store,hostPorts:new Set([address.port]),distDir:'Z:\\missing',allowedOrigins:new Set([baseUrl])}));
   });
   beforeEach(async()=>{await pool.query('TRUNCATE command_receipts,history_events,jobs,workspace CASCADE');await new WorkspaceStore(pool).initialize(createDefaultSettings())});
   after(async()=>{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await pool.end()});

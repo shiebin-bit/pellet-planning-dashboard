@@ -4,6 +4,14 @@ import { after, before, describe, it } from 'node:test';
 import { createApp } from '../server/app';
 import type { WorkspaceStore } from '../server/store';
 import type { AutomaticBackupStatus } from '../src/domain/automaticBackup';
+import type { AuthService } from '../server/auth';
+
+const unused = async (): Promise<never> => { throw new Error('Unexpected account operation in backup-status unit test.'); };
+const auth: AuthService = {
+  setupRequired: async () => false,
+  session: async () => ({ id: 'fixture-admin', username: 'fixture-admin', displayName: 'Fixture', role: 'admin', active: true, mustChangePassword: false, createdAt: '', updatedAt: '', lastLoginAt: null }),
+  login: unused, setup: unused, logout: unused, changePassword: unused, listUsers: unused, createUser: unused, updateUser: unused, resetPassword: unused,
+};
 
 describe('automatic backup status API', () => {
   let server: Server;
@@ -28,6 +36,7 @@ describe('automatic backup status API', () => {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Test server did not expose a TCP port.');
     server.on('request', createApp({
+      auth,
       store: {} as WorkspaceStore,
       hostPorts: new Set([address.port]),
       distDir: 'Z:\\directory-that-does-not-exist',

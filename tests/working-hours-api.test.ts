@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -29,7 +30,7 @@ integration('working-hours command API', () => {
     });
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Test server did not expose a TCP port.');
-    server.on('request', createApp({
+    server.on('request', createApp({ auth: createTestAuth(pool),
       store,
       hostPorts: new Set([address.port]),
       distDir: 'Z:\\missing',

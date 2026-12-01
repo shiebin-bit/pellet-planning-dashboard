@@ -37,7 +37,7 @@ npm ci
 npm run desktop:dev
 ```
 
-The development command prepares PostgreSQL and application assets before opening Electron. The former CMD launchers and duplicate PowerShell start/stop/setup wrappers have been removed. Retained tools and their callers are listed in [Maintainer scripts](../scripts/README.md). The legacy `file:` build remains a separate planning-only localStorage workspace and does not share the PostgreSQL inventory ledger.
+The development command prepares PostgreSQL and application assets before opening Electron. The former CMD launchers and duplicate PowerShell start/stop/setup wrappers have been removed. Retained tools and their callers are listed in [Maintainer scripts](../scripts/README.md). Direct `file:` HTML entry is blocked; use the authenticated application.
 
 Before updating, save a full database dump and a workspace JSON. Quit Millplan, run the replacement installer, then reopen it. Updates replace program resources, not the private data directory. Normal uninstall preserves company data and backups; reinstall reuses the retained compatible cluster. Do not manually delete the data directory as an update or password-repair step.
 
@@ -45,11 +45,13 @@ PostgreSQL stays on major version 16. A future major upgrade requires a separate
 
 ## Backups
 
+Backup downloads, recovery and desktop tray backup/folder actions require a signed-in Admin. Scheduled snapshots and host-local maintenance commands run with the trusted Windows user's operating-system privileges.
+
 **Portable workspace:** Settings → Backup & recovery → Download backup. V7 includes planning, settings, products, source orders/versions, import reviews, stock ledger, collection records, progress samples/resets, retained daily history, accepted SAP batches and continuation plans. It omits database migration history, command receipts, revision metadata, recovery copies and browser-only drafts. Restoration previews and replaces the workspace rather than merging. V1–V6 remain readable with warnings about absent sections; old orders without acceptance metadata do not automatically enter the new-demand queue.
 
 **Automatic snapshots:** the desktop API creates V7 JSON snapshots every 24 hours by default and retains 14 successful managed copies. The first enabled start queues a copy immediately. On later starts, a missed interval produces one catch-up copy. Settings displays success/failure and the next attempt. The process must be running; there are no backups while the PC is off. Existing validated V5/V6 snapshots remain discoverable. Writes use exclusive temporary files, sync and atomic rename before managed-file pruning. Manual files are not pruned. Failures retain earlier backups and retry after 15 minutes.
 
-**Full PostgreSQL dump:** includes all database tables, receipts, recovery metadata and migrations. Use the desktop database-backup action or this source-checkout helper:
+**Full PostgreSQL dump:** includes database tables, account password hashes, security audit, receipts, recovery metadata and migrations; live `auth_sessions` rows are excluded so restored copies cannot reuse sessions. Protect these dumps as credentials. Portable V7 snapshots contain business data only: they omit accounts, passwords, sessions and security audit, and their restore leaves authentication intact. Use the desktop database-backup action or this source-checkout helper:
 
 ```powershell
 .\scripts\backup.ps1
@@ -76,7 +78,25 @@ For the former container installation, the maintenance migration freezes old wri
 
 The desktop app preserves the existing same-origin API, so a Windows `cloudflared` connector can continue routing to **HTTP 127.0.0.1:8080** while Millplan remains running. Set the route's **HTTP Host Header** to `127.0.0.1:8080`. Add the exact public HTTPS origin to `desktop.json`'s `allowedOrigins`, then restart Millplan. Preserve other routes and origins.
 
-Keep HTTP and PostgreSQL bound to loopback; route only the web application. Check public health, page loading and read-only preview validation. The application has no built-in login/roles and an unprotected hostname exposes full operations; exact-origin checks are not access control. Cloudflare Access can restrict a later shared deployment. Separate server deployment remains possible with the same API and native PostgreSQL.
+Keep HTTP and PostgreSQL bound to loopback; route only the web application. Complete first-Admin setup locally before exposing the route. Check public health and the signed-out login page, then test Admin and Viewer accounts over HTTPS. Exact-origin checks validate requests; server-side session and role checks authorize them. Cloudflare Access may add another access boundary. Preserve forwarded HTTPS information so remote cookies receive `Secure`; only the loopback proxy is trusted. Separate server deployment remains possible with the same API and native PostgreSQL.
+
+## Accounts and access
+
+Authentication migration 017 adds accounts, hashed sessions and a separate security audit without replacing business tables. On an existing installation, back up, quit, install the update, reopen the host desktop window and create the first Admin. The one-time random ticket is passed privately in the URL fragment, removed immediately by the page, expires after 15 minutes and is never exposed by an API or log. Restart the host app if setup expires. A remote first visitor cannot claim Admin. There is no shipped password or public registration.
+
+Admin creates accounts at **Settings → Users & access**, shares temporary passwords privately and maintains at least one active Admin. Viewer can read operational pages and export Excel/PDF; all business writes, previews, settings and backup operations require Admin. Reset/disable/role changes revoke existing sessions. Password changes revoke all sessions and require a new sign-in. Cookies expire after 12 hours and are HttpOnly, SameSite=Strict, with Secure on HTTPS. Passwords use salted scrypt; sessions store only token hashes. Login failures are throttled in-process.
+
+For a standalone server or emergency Admin recovery from a source checkout, set the intended private `DATABASE_URL` in `.env`, then run:
+
+```powershell
+npm run users:manage -- create-admin my.admin 'Planning Admin'
+# Only if all Admin access is lost:
+npm run users:manage -- reset-admin my.admin
+```
+
+Type the password into the prompt; interactive input is hidden. Do not put passwords in command arguments, shell history, issues or chats. `create-admin` works only when no accounts exist. `reset-admin` is a host-local, OS-privileged recovery operation for an existing Admin, reactivates it and revokes its sessions. It has no HTTP endpoint. Packaged-desktop recovery needs a maintainer with the source tool and authorized database access; the installer has no public recovery button. Keep the desktop running while connecting privately to its database; do not publish its database credential.
+
+Application roles do not restrict someone who controls the host Windows account, PostgreSQL credentials or private files. Protect host access and dump files separately. Portable business restore leaves accounts unchanged; full recovery restores account hashes but no live session rows. Rolling back to a pre-authentication version reopens anonymous API access: disconnect the tunnel before any such rollback.
 
 ## Building and verification
 
@@ -98,4 +118,4 @@ Local installers are unsigned unless signing credentials are configured. Test th
 | Remote address unavailable | Host, Millplan tray process and tunnel must all run; check exact allowed origin and Host Header |
 | Backup failure | Check private destination permissions/free space and Settings status; preserve earlier backups |
 
-Before company-wide/cloud adoption, agree ownership of backups, credentials, access controls and operating hours. Desktop packaging does not add named audit actors, account login or direct SAP synchronization.
+Before company-wide/cloud adoption, agree ownership of backups, credentials, access controls and operating hours. Account roles do not add direct SAP synchronization, multiple tenants or host operating-system isolation.

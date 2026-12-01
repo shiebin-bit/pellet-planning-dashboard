@@ -17,9 +17,9 @@ import './ProductionEditor.css';
 import './InventoryWorkspace.css';
 
 export function AutoPlanningButton() {
-  const { storageMode, mutationLocked } = useWorkspace();
+  const { storageMode, mutationLocked, canEdit } = useWorkspace();
   const [open, setOpen] = useState(false);
-  return <><button className="button secondary" disabled={storageMode !== 'database' || mutationLocked} onClick={() => setOpen(true)}><CalendarRange size={16}/>Generate planning</button>{open && createPortal(<InventoryDraftDialog onClose={() => setOpen(false)}/>,document.body)}</>;
+  return <>{canEdit&&<><button className="button secondary" disabled={storageMode !== 'database' || mutationLocked} onClick={() => setOpen(true)}><CalendarRange size={16}/>Generate planning</button>{open && createPortal(<InventoryDraftDialog onClose={() => setOpen(false)}/>,document.body)}</>}</>;
 }
 export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
   const { state, mutationLocked, hasConflict, toast, refresh } = useWorkspace();

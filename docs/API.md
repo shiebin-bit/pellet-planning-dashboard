@@ -1,6 +1,25 @@
 # Command API
 
-Default base URL: `http://127.0.0.1:8080` (configurable through APP_PORT). Responses use JSON. This local API has no login. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
+Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses use JSON. All business endpoints require a valid session. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
+
+## Authentication and authorization
+
+`GET /api/health` and `GET /api/auth/session` are public. Session response: `{user: AuthUser | null, setupRequired: boolean}`. User fields are `id`, `username`, `displayName`, `role` (`admin` / `viewer`), `active`, `mustChangePassword`, `createdAt`, `updatedAt`, `lastLoginAt`. Hashes and tokens are never included in JSON.
+
+| Endpoint | Input / permission |
+| --- | --- |
+| `POST /api/auth/setup` | `{token,username,displayName,password}`; one-time private host bootstrap ticket, empty account table only |
+| `POST /api/auth/login` | `{username,password}`; sets HttpOnly session cookie |
+| `POST /api/auth/logout` | `{}`; session required, revokes current session |
+| `POST /api/auth/change-password` | `{currentPassword,newPassword}`; session required, revokes all user sessions; sign in again |
+| `GET /api/admin/users` | Admin; `{users: AuthUser[]}` |
+| `POST /api/admin/users` | Admin; `{username,displayName,role,password}` |
+| `PATCH /api/admin/users/:id` | Admin; subset of `{displayName,role,active}` |
+| `POST /api/admin/users/:id/reset-password` | Admin; `{password}` |
+
+Passwords contain 12–128 characters. New/reset staff passwords require a change before any business access. Login and setup return the session response; password change returns `{user,signedOut:true}` and clears the cookie. Account updates/reset return `{user}`. There is no registration endpoint. Duplicate usernames are case-insensitive. The last active Admin is protected.
+
+The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure over HTTPS. All auth writes retain exact-origin/JSON checks. All business writes and previews require Admin; `/api/backup`, `/api/backup/previous` and `/api/backup/status` require Admin. Viewer reads support browser-generated Excel/PDF exports and redact workspace recovery payloads. Anonymous business calls return 401; insufficient roles or temporary-password restrictions return 403. Account disable, role change and password reset revoke sessions. Authentication tables are outside portable V7 backups/restores; native dumps omit live session rows.
 
 ## Endpoints
 

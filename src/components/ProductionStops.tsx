@@ -8,7 +8,7 @@ import { stopDurationLabel, fullDateTime } from '../lib/format';
 import './ProductionStops.css';
 
 export function ProductionStops({ job }: { job: ScheduledJob }) {
-  const { commit, mutationLocked, hasConflict, toast } = useWorkspace();
+  const { commit, mutationLocked, hasConflict, toast, canEdit } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState('');
   const [failed, setFailed] = useState(false);
@@ -31,7 +31,7 @@ export function ProductionStops({ job }: { job: ScheduledJob }) {
     <div className="drawer-section-title"><Pause size={16}/><h3 id="production-stops-title">Stops & runtime</h3>{result.isPaused && <span className="stop-state">Paused</span>}</div>
     <div className="stop-totals"><div><span>Recorded downtime</span><strong data-stop-total>{stopDurationLabel(result.downtimeMinutes)}</strong></div><div><span>Elapsed minus recorded stops</span><strong>{result.netProductionMinutes === null ? '—' : stopDurationLabel(result.netProductionMinutes)}</strong></div></div>
     <p className="field-help">Only recorded pauses are deducted. Planned times stay locked; this is not a measurement of productive time or OEE.</p>
-    {job.status === 'running' && <div className="stop-actions">
+    {canEdit && job.status === 'running' && <div className="stop-actions">
       {result.isPaused ? <button type="button" className="button primary full-width" disabled={mutationLocked || hasConflict} onClick={async () => {
         setFailed(false); setError('');
         if (!await commit({ type: 'job.resume', jobId: job.id }, 'Production resumed. Stop duration recorded.')) setFailed(true);

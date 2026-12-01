@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import { historicalFixturePreview, historicalFixtureResponse, isHistoricalFixtureCommand } from './historical-fixture';
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -30,7 +31,7 @@ integration("inventory API", () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP port.");
     server.removeAllListeners("request");
-    server.on("request", createApp({ store, hostPorts: new Set([address.port]), distDir: "Z:\\missing", allowedOrigins: new Set([`http://127.0.0.1:${address.port}`]) }));
+    server.on("request", createApp({ auth: createTestAuth(pool), store, hostPorts: new Set([address.port]), distDir: "Z:\\missing", allowedOrigins: new Set([`http://127.0.0.1:${address.port}`]) }));
     baseUrl = `http://127.0.0.1:${address.port}`;
   });
 

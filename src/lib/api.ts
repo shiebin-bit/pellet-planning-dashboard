@@ -1,3 +1,4 @@
+import { authFetch } from './authFetch';
 import type { Command, WorkspaceEnvelope } from '../domain/commands';
 
 export interface CommandRequest {
@@ -16,7 +17,7 @@ async function request(path: string, body?: CommandRequest): Promise<WorkspaceEn
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const response = await fetch(path, {
+    const response = await authFetch(path, {
       method: body ? 'POST' : 'GET',
       headers: body ? { 'Content-Type': 'application/json' } : { Accept: 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),

@@ -1,0 +1,101 @@
+// Real sign-in and read-only browser regression, disposable DB only.
+const { chromium } = require('playwright');
+const { existsSync } = require('node:fs');
+const fs = require('node:fs/promises');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const base = process.env.BROWSER_BASE_URL;
+if (!base || process.env.BROWSER_ALLOW_REPLACE !== '1' || !process.env.TEST_DATABASE_URL || !['localhost','127.0.0.1'].includes(new URL(base).hostname) || ['', '80', '8080'].includes(new URL(base).port)) throw Error('Use a disposable authentication test server.');
+const output = 'output/playwright/auth';
+const username = 'viewer-' + Date.now();
+const temporary = 'Fictional-viewer-temporary-42', chosen = 'Fictional-viewer-chosen-42';
+let cookie, backup, viewerId, browser, page;
+async function api(path, body, method='POST') {
+  const response = await fetch(base+path,{method:body===undefined?'GET':method,headers:{Cookie:cookie||'',Origin:base,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const data = await response.json();assert.ok(response.ok, JSON.stringify(data));return data;
+}
+async function command(command) { const {revision}=await api('/api/workspace');return api('/api/commands',{commandId:randomUUID(),expectedRevision:revision,command}); }
+async function signIn(page, username, password) {
+  await page.getByLabel('Username',{exact:true}).fill(username);
+  await page.getByLabel('Password',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+}
+(async()=>{
+  await fs.mkdir(output,{recursive:true});
+  const login = await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username:'integration-admin',password:'Fictional-integration-only-42'})});
+  assert.equal(login.status,200);cookie=login.headers.get('set-cookie').split(';')[0];
+  backup=await api('/api/backup');
+  const today=(await api('/api/data/import-context')).asOfDate;
+  await command({type:'job.create',input:{date:today,lineId:'PM1',orderNo:'FICTION-AUTH',productCode:'5999',description:'Fictional authentication fixture',bin:'QA',mode:'bulk',bagCount:null,quantityMt:1,remarks:''}});
+  browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath())?{channel:'chrome'}:{})});
+  page=await browser.newPage({viewport:{width:1366,height:768},acceptDownloads:true,timezoneId:'Asia/Kuala_Lumpur'});
+  page.setDefaultTimeout(15000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(base+'/#/settings');
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.locator('[data-job-id]').count(),0);
+  await signIn(page,'integration-admin','Fictional-integration-only-42');
+  await page.getByRole('tab',{name:'Users & access',exact:true}).click();
+  await page.getByRole('button',{name:'Add user',exact:true}).click();
+  const editor=page.getByRole('dialog',{name:'Add user',exact:true});
+  await editor.getByLabel('Username',{exact:true}).fill(username);
+  await editor.getByLabel('Display name',{exact:true}).fill('Fictional Viewer');
+  await editor.getByLabel(/^Temporary password/).fill(temporary);
+  assert.equal(await editor.getByRole('combobox').first().inputValue(),'viewer');
+  await editor.getByRole('button',{name:'Create account',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  viewerId=(await api('/api/admin/users')).users.find(user=>user.username===username).id;
+  await page.screenshot({path:output+'/admin-users.png'});
+  await page.getByRole('button',{name:'My account',exact:true}).click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await signIn(page,username,temporary);
+  await page.getByRole('heading',{name:'Choose your password',exact:true}).waitFor();
+  await page.getByLabel('Current password',{exact:true}).fill(temporary);
+  await page.getByLabel('New password',{exact:true}).fill(chosen);
+  await page.getByLabel('Confirm new password',{exact:true}).fill(chosen);
+  await page.getByRole('button',{name:'Change password',exact:true}).click();
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  await signIn(page,username,chosen);
+  await page.getByRole('button',{name:'My account',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Settings',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Planning board',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Generate planning',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Add production',exact:true}).count(),0);
+  const card=page.locator('.hplan-card-open').first();await card.click();
+  assert.equal(await page.getByRole('button',{name:'Start production',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Edit details',exact:true}).count(),0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Export',exact:true}).click();
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:/Excel report/}).click();
+  assert.match((await download).suggestedFilename(),/\.xlsx$/);
+  await page.evaluate(()=>{window.print=()=>{window.__authPrintRequested=true;};});
+  await page.getByRole('button',{name:'Export',exact:true}).click();
+  await page.getByRole('button',{name:/Print \/ save as PDF/}).click();
+  await page.waitForFunction(()=>window.__authPrintRequested===true);
+  await page.emulateMedia({media:'print'});
+  await page.pdf({path:output+'/viewer-report.pdf',format:'A4',landscape:true,printBackground:true});
+  await page.emulateMedia({media:'screen'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+  await page.screenshot({path:output+'/viewer-planning.png'});
+  await page.getByRole('button',{name:'Orders',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Import Excel',exact:false}).count(),0);
+  await page.getByRole('button',{name:'Stock',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Adjust stock',exact:false}).count(),0);
+  await page.goto(base+'/#/settings');
+  await page.getByRole('heading',{name:'Production overview',exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:output+'/viewer-mobile.png',animations:'disabled'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await api('/api/admin/users/'+viewerId,{active:false},'PATCH');
+  // Revocation reaches an open tab on focus/session refresh, and the API rejects it immediately.
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.locator('[data-job-id]').count(),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('millplan.planning-draft.v1')),null);
+  assert.deepEqual(errors,[]);
+  console.log('PASS real login, Admin user creation, mandatory password change, Viewer read/export, hidden mutations, deep-link guard, revocation and mobile fit');
+})().catch(async error=>{if(page)await page.screenshot({path:output+'/failure.png'}).catch(()=>{});console.error(error);process.exitCode=1;}).finally(async()=>{
+  if(browser)await browser.close();
+  if(viewerId)await api('/api/admin/users/'+viewerId,{active:false},'PATCH').catch(()=>{});
+  if(backup)await command({type:'workspace.restore',backup}).catch(error=>{console.error(error);process.exitCode=1;});
+});

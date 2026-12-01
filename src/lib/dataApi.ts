@@ -1,3 +1,4 @@
+import { authFetch } from './authFetch';
 import { ApiError } from './api';
 import type { SourceImportInput, SourceImportPreviewContext, SourceImportPreview, SourceImportReview, SourceImportReviewPage, SourceImportReviewStatus, SourceOrderDetail, SourceOrderPage } from '../domain/sourceTypes';
 import type { SourceOrderObservation } from '../domain/dailyImport';
@@ -6,7 +7,7 @@ export async function dataRequest<T>(path: string, body?: unknown): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
   try {
-    const response = await fetch(path, {
+    const response = await authFetch(path, {
       method: body === undefined ? 'GET' : 'POST', cache: 'no-store', signal: controller.signal,
       headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

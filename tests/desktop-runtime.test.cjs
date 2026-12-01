@@ -124,3 +124,17 @@ test("database backup refuses to overwrite an existing file", async t => {
   assert.equal(invoked, false);
   assert.equal(await fs.readFile(output, "utf8"), "keep");
 });
+
+test("database dumps retain accounts but exclude live session rows", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "millplan-desktop-auth-backup-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const output = path.join(root, "auth.dump");
+  await runtime.createDatabaseBackup(runtime.getDesktopPaths({ dataRoot: root, projectRoot: path.resolve(__dirname, "..") }), runtime.defaultConfig(), databasePassword, output, {
+    run: async (_file, args) => {
+      assert.ok(args.includes('--exclude-table-data=public.auth_sessions'));
+      assert.ok(!args.some(arg => arg.includes('auth_users') || arg.includes('security_audit')));
+      await fs.writeFile(args[args.indexOf('-f') + 1], 'fictional-dump');
+    },
+  });
+  assert.equal(await fs.readFile(output, 'utf8'), 'fictional-dump');
+});

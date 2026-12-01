@@ -1,3 +1,4 @@
+import { authFetch } from './authFetch';
 import { getJobSourceAllocations } from '../domain/jobSources';
 import { productLabel } from './productLabel';
 import type { Workbook } from 'exceljs';
@@ -13,7 +14,7 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 export async function exportDatabaseBackup(previous = false) {
-  const response = await fetch(previous ? '/api/backup/previous' : '/api/backup', { cache: 'no-store' });
+  const response = await authFetch(previous ? '/api/backup/previous' : '/api/backup', { cache: 'no-store' });
   if (!response.ok) throw new Error('The database backup could not be downloaded.');
   const backup = await response.json();
   if (!backup || ![3,4,5,6,7].includes(backup.schemaVersion)) throw new Error('No database recovery backup is available.');

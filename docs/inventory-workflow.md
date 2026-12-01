@@ -12,7 +12,7 @@ Orders and inventory are available in the database workspace on separate pages. 
 | **Stock → Stock** | View on-hand, reserved, and available stock by product and exact compatibility bucket. Manage the product policy, physical-count adjustments, receipts, returns, and rework. |
 | **Stock → Daily stock** | Select a date and review the movement and closing balance for each product/bucket. |
 
-The offline `dist/index.html` remains a planning-only workspace. It does not provide the inventory tabs or PostgreSQL stock ledger.
+Use the authenticated desktop/API workspace. Direct `file:` entry into `dist/index.html` is blocked; an Admin can restore compatible legacy JSON through backup/recovery.
 
 Company workbooks and raw customer/order identifiers must remain private. Use fictional fixtures in the public repository.
 

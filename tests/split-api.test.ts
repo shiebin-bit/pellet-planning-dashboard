@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import { historicalFixtureResponse, isHistoricalFixtureCommand } from './historical-fixture';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -19,7 +20,7 @@ const url=process.env.TEST_DATABASE_URL;
   pool=new pg.Pool({connectionString:url,max:4});await runMigrations(pool);store=new WorkspaceStore(pool);
   server=createServer();await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();assert.ok(address&&typeof address!=='string');base=`http://127.0.0.1:${address.port}`;
-  server.on('request',createApp({store,hostPorts:new Set([address.port]),distDir:'Z:/missing',allowedOrigins:new Set([base])}));
+  server.on('request',createApp({ auth: createTestAuth(pool),store,hostPorts:new Set([address.port]),distDir:'Z:/missing',allowedOrigins:new Set([base])}));
  });
  beforeEach(async()=>{await pool.query('TRUNCATE command_receipts,history_events,jobs,workspace CASCADE');await store.initialize(createDefaultSettings());});
  after(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve()));await pool.end();});

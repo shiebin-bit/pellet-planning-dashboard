@@ -13,6 +13,7 @@ The scripts below support source development, packaging and maintenance. They ar
 | `backup.ps1` | Request a full database dump through Millplan and wait for its result | Optional maintenance/automation command below |
 | `desktop-command.ps1` | Find the installed desktop executable or source-development Electron entry | Internal helper used by `backup.ps1` |
 | `seed-demo-history.ts` | Explicitly seed fictional demonstration history | `npm run seed:demo-history`; use a dedicated demo database |
+| `manage-users.ts` | Host-local first Admin setup or emergency Admin password recovery; hidden interactive password prompt | `npm run users:manage -- create-admin USERNAME 'Display Name'` / `reset-admin USERNAME`; see Operations |
 
 ## Source development and packaging
 

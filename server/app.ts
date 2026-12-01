@@ -10,6 +10,7 @@ import type { SourceImportInput, SourceImportPreviewContext } from "../src/domai
 import { parseProductionProgressJobIds } from "./productionProgress";
 import type { AutomaticBackupStatus } from "../src/domain/automaticBackup";
 import { parseDailyPreviewRequest } from "../src/domain/dailyImport";
+import { clearSessionCookie, parseChangePassword, parseLogin, parseNewUser, parsePassword, parsePatch, parseSetup, readSessionCookie, requireAdmin, requirePasswordChanged, requireSession, sessionCookie, sessionResponse, type AuthenticatedRequest, type AuthService } from "./auth";
 
 export interface AppOptions {
   store: WorkspaceStore;
@@ -17,11 +18,13 @@ export interface AppOptions {
   distDir: string;
   allowedOrigins: ReadonlySet<string>;
   automaticBackupStatus?: () => AutomaticBackupStatus;
+  auth: AuthService;
 }
 
 export function createApp(options: AppOptions): express.Express {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", "loopback");
   app.use((request, response, next) => {
     const requestId = randomUUID();
     response.locals.requestId = requestId;
@@ -39,8 +42,55 @@ export function createApp(options: AppOptions): express.Express {
     response.json({ status: "ok" });
   }));
 
-  app.get("/api/workspace", asyncRoute(async (_request, response) => {
-    response.json(await options.store.getWorkspace());
+  app.get("/api/auth/session", asyncRoute(async (request, response) => {
+    const user = await options.auth.session(readSessionCookie(request));
+    response.json(sessionResponse(user, await options.auth.setupRequired()));
+  }));
+  app.post("/api/auth/login", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), asyncRoute(async (request, response) => {
+    const input = parseLogin(request.body);
+    const result = await options.auth.login(input.username, input.password, request.ip ?? request.socket.remoteAddress ?? "unknown");
+    response.setHeader("Set-Cookie", sessionCookie(request, result.token));
+    response.json(sessionResponse(result.user, false));
+  }));
+  app.post("/api/auth/setup", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), asyncRoute(async (request, response) => {
+    const parsed = parseSetup(request.body);
+    const result = await options.auth.setup(parsed.token, parsed.input);
+    response.setHeader("Set-Cookie", sessionCookie(request, result.token));
+    response.json(sessionResponse(result.user, false));
+  }));
+  app.post("/api/auth/logout", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "1kb", strict: true }), requireSession(options.auth), asyncRoute(async (request: AuthenticatedRequest, response) => {
+    if (!plainObject(request.body) || Object.keys(request.body).length) throw badRequest("Logout body must be an empty JSON object.");
+    await options.auth.logout(readSessionCookie(request), request.authUser!.id);
+    response.setHeader("Set-Cookie", clearSessionCookie(request));
+    response.json(sessionResponse(null, false));
+  }));
+  app.post("/api/auth/change-password", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), requireSession(options.auth), asyncRoute(async (request: AuthenticatedRequest, response) => {
+    const input = parseChangePassword(request.body);
+    const user = await options.auth.changePassword(request.authUser!.id, input.currentPassword, input.newPassword);
+    response.setHeader("Set-Cookie", clearSessionCookie(request));
+    response.json({ user, signedOut: true });
+  }));
+  app.get("/api/admin/users", requireSession(options.auth), requireAdmin, asyncRoute(async (_request, response) => {
+    response.json({ users: await options.auth.listUsers() });
+  }));
+  app.post("/api/admin/users", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), requireSession(options.auth), requireAdmin, asyncRoute(async (request: AuthenticatedRequest, response) => {
+    response.status(201).json({ user: await options.auth.createUser(request.authUser!.id, parseNewUser(request.body)) });
+  }));
+  app.patch("/api/admin/users/:id", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), requireSession(options.auth), requireAdmin, asyncRoute(async (request: AuthenticatedRequest, response) => {
+    response.json({ user: await options.auth.updateUser(request.authUser!.id, String(request.params.id), parsePatch(request.body)) });
+  }));
+  app.post("/api/admin/users/:id/reset-password", mutationBoundary(options.allowedOrigins), requireJson, express.json({ limit: "16kb", strict: true }), requireSession(options.auth), requireAdmin, asyncRoute(async (request: AuthenticatedRequest, response) => {
+    response.json({ user: await options.auth.resetPassword(request.authUser!.id, String(request.params.id), parsePassword(request.body)) });
+  }));
+  app.use("/api/auth", (_request, _response, next) => next(new ApiError(404, "NOT_FOUND", "Authentication endpoint not found.")));
+  app.use("/api/admin", (_request, _response, next) => next(new ApiError(404, "NOT_FOUND", "Administration endpoint not found.")));
+  app.use("/api", requireSession(options.auth), requirePasswordChanged);
+
+  app.get("/api/workspace", asyncRoute(async (request: AuthenticatedRequest, response) => {
+    const workspace = await options.store.getWorkspace();
+    response.json(request.authUser?.role === "viewer"
+      ? { ...workspace, previousBackup: null, canUndo: false }
+      : workspace);
   }));
 
   app.get("/api/operations-summary", asyncRoute(async (request, response) => {
@@ -114,18 +164,18 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.getInventoryOrderJournal(id));
   }));
 
-  app.get("/api/backup", asyncRoute(async (_request, response) => {
+  app.get("/api/backup", requireAdmin, asyncRoute(async (_request, response) => {
     response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v7.json"`);
     response.json(await options.store.getPortableBackup());
   }));
 
-  app.get("/api/backup/status", asyncRoute(async (request, response) => {
+  app.get("/api/backup/status", requireAdmin, asyncRoute(async (request, response) => {
     const query = new URL(request.originalUrl, "http://localhost").searchParams;
     for (const [name] of query) throw badRequest(`Automatic backup status query ${name} is not supported.`);
     response.json(options.automaticBackupStatus?.() ?? disabledAutomaticBackupStatus());
   }));
 
-  app.get("/api/backup/previous", asyncRoute(async (_request, response) => {
+  app.get("/api/backup/previous", requireAdmin, asyncRoute(async (_request, response) => {
     const backup = await options.store.getPreviousPortableBackup();
     if (!backup) throw new ApiError(404, "PREVIOUS_BACKUP_NOT_FOUND", "No recovery backup is available.");
     response.setHeader("Content-Disposition", `attachment; filename="millplan-previous-backup-v${backup.schemaVersion}.json"`);
@@ -157,12 +207,15 @@ export function createApp(options: AppOptions): express.Express {
     response.json(order);
   }));
 
+  // Everything below this point can calculate or persist business changes.
+  app.use("/api", requireAdmin);
+
   app.post(
     "/api/data/preview",
     mutationBoundary(options.allowedOrigins),
     requireJson,
     express.json({ limit: "10mb", strict: true }),
-    asyncRoute(async (request, response) => {
+    asyncRoute(async (request: AuthenticatedRequest, response) => {
       const parsed = sourcePreviewRequest(request.body);
       response.json(await options.store.previewSourceImport(parsed.input, parsed.context));
     }),
@@ -189,10 +242,10 @@ export function createApp(options: AppOptions): express.Express {
     mutationBoundary(options.allowedOrigins),
     requireJson,
     express.json({ limit: "66mb", strict: true }),
-    asyncRoute(async (request, response) => {
+    asyncRoute(async (request: AuthenticatedRequest, response) => {
       const body = commandRequest(request.body);
       const command = parseApiCommand(body.command);
-      response.json(await options.store.execute(body.expectedRevision, body.commandId, command));
+      response.json(await options.store.execute(body.expectedRevision, body.commandId, command, request.authUser));
     }),
   );
 

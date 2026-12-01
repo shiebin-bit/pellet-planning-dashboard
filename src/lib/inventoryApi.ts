@@ -1,8 +1,9 @@
+import { authFetch } from './authFetch';
 import type { InventorySnapshot, InventoryOrderProgressSnapshot, InventoryDailyStockRow, InventoryOrderJournalRow, InventoryDraftPreview, InventoryDraftRequest, InventoryLedgerEntry } from '../domain/inventoryTypes';
 import type { DailyImportPreview, DailyReportInput } from '../domain/dailyImport';
 
 export async function inventoryRequest<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const response = await authFetch(path, { method: body === undefined ? 'GET' : 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || 'Inventory request failed.');
   return data as T;

@@ -1,3 +1,4 @@
+import { createTestAuth, cookieFor } from './api-auth-fixture';
 import { historicalFixturePreview, historicalFixtureResponse, isHistoricalFixtureCommand } from './historical-fixture';
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest, type Server } from "node:http";
@@ -35,7 +36,7 @@ integration("PostgreSQL workspace API", () => {
     if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP port.");
     const port = address.port;
     server.removeAllListeners("request");
-    server.on("request", createApp({
+    server.on("request", createApp({ auth: createTestAuth(pool),
       store,
       hostPorts: new Set([port]),
       distDir: "Z:\\directory-that-does-not-exist",
@@ -827,10 +828,11 @@ integration("PostgreSQL workspace API", () => {
   });
 
   it("enforces the loopback request boundary and JSON size/type limits without mutations", async () => {
+    const cookie = await cookieFor(baseUrl);
     const body = JSON.stringify({ expectedRevision: 0, commandId: "boundary-test", command: { type: "job.create", input: input("BOUNDARY") } });
     const rejected = async (headers: Record<string, string>, payload: string, status: number, code: string, path = "/api/commands") => {
       const response = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
-        const outgoing = httpRequest(`${baseUrl}${path}`, { method: "POST", headers }, incoming => {
+        const outgoing = httpRequest(`${baseUrl}${path}`, { method: "POST", headers: { Cookie: cookie, ...headers } }, incoming => {
           let data = "";
           incoming.setEncoding("utf8");
           incoming.on("data", chunk => { data += chunk; });

@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -24,7 +25,7 @@ integration("operations summary API", () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP port.");
     server.removeAllListeners("request");
-    server.on("request", createApp({ store, hostPorts: new Set([address.port]), distDir: "Z:\\missing", allowedOrigins: new Set([`http://127.0.0.1:${address.port}`]) }));
+    server.on("request", createApp({ auth: createTestAuth(pool), store, hostPorts: new Set([address.port]), distDir: "Z:\\missing", allowedOrigins: new Set([`http://127.0.0.1:${address.port}`]) }));
     baseUrl = `http://127.0.0.1:${address.port}`;
   });
   beforeEach(async () => { await pool.query("TRUNCATE command_receipts, history_events, jobs, workspace CASCADE"); await new WorkspaceStore(pool).initialize(createDefaultSettings()); });

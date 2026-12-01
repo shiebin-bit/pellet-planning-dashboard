@@ -1,3 +1,5 @@
+import { AuthProvider } from './lib/auth';
+import { AuthGate, AccountControl } from './components/AuthGate';
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, Warehouse, LayoutDashboard, CalendarRange, Plus, History, Settings2, Download, Menu, X, ChevronDown, FileSpreadsheet, Printer, Check, HardDrive, PanelLeftClose, Undo2 } from 'lucide-react';
 import { ListNavigationProvider } from './lib/listNavigation';
@@ -31,10 +33,10 @@ const navigation = [
   { id: 'history' as Page, label: 'History', icon: History },
   { id: 'settings' as Page, label: 'Settings', icon: Settings2 },
 ];
-export function App() { return <WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><Dashboard /></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider>; }
+export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><Dashboard /></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider></AuthGate></AuthProvider>; }
 
 function Dashboard() {
-  const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked } = useWorkspace();
+  const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked,canEdit } = useWorkspace();
   const [mobileNav, setMobileNav] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [exportsOpen, setExportsOpen] = useState(false);
@@ -94,7 +96,7 @@ function Dashboard() {
       </button>
       <button ref={closeNavigationRef} className="mobile-close icon-button" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={20} /></button>
       <div className="site-switch"><strong>{state.settings.siteName}</strong><span>Production planning</span></div>
-      <nav aria-label="Main navigation">{navigation.map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}</nav>
       <div className="sidebar-bottom">
         <div className="workspace-note"><HardDrive size={15}/><div><strong>{storageMode==='database'?'PostgreSQL workspace':'Local workspace'}</strong><p>{storageMode==='database'?'PostgreSQL connected':'Saved on this browser'}</p></div></div>
         {isDemo&&<div className="demo-note">Demo workspace</div>}
@@ -112,8 +114,8 @@ function Dashboard() {
             {exportsOpen && <><button className="menu-scrim" tabIndex={-1} onClick={() => setExportsOpen(false)} aria-label="Close export menu" /><div className="dropdown export-menu"><span className="dropdown-label">PLANNING-DAY REPORTS · {dateLabel(date, true)}</span><button onClick={excel}><FileSpreadsheet size={17} /><div><strong>Excel report</strong><small>Planning date: {dateLabel(date, true)} · all four lines</small></div></button><button onClick={() => { setExportsOpen(false); setPrintJob({report:null}); }}><Printer size={17} /><div><strong>Print / save as PDF</strong><small>Planning date: {dateLabel(date, true)} · all four lines</small></div></button><button disabled={mutationLocked} onClick={()=>{setExportsOpen(false);setReportOpen(true);}}><CalendarRange size={17}/><div><strong>Date range report</strong><small>Choose planning dates and production lines</small></div></button><p className="export-scope-note">Quick reports use {dateLabel(date, true)}, all four lines. History filters do not apply. Choose Date range report for other dates or lines.</p></div></>}
           </div>}
           {page==='history'&&<button className="button primary history-report-button" disabled={mutationLocked} onClick={()=>setReportOpen(true)}><CalendarRange size={16}/><span>Date range report</span></button>}
-          {planningTools&&<button className="button primary add-production-button" disabled={mutationLocked||hasConflict} onClick={()=>openInput()}><Plus size={17} /><span>Add production</span></button>}
-        </div>
+          {planningTools&&canEdit&&<button className="button primary add-production-button" disabled={mutationLocked||hasConflict} onClick={()=>openInput()}><Plus size={17} /><span>Add production</span></button>}
+        <AccountControl/></div>
       </header>
       <main id="main-content">
         {storageWarning && <div className="notice warning">{storageWarning}{storageMode==='database'&&<button className="text-link" disabled={busy} onClick={()=>void refresh()}>Retry connection</button>}</div>}
@@ -123,7 +125,7 @@ function Dashboard() {
         {page === 'data' && <DataPage />}
         {page === 'stock' && <StockPage />}
         {page === 'history' && <HistoryPage />}
-        {page === 'settings' && <SettingsPage />}
+        {page === 'settings' && canEdit && <SettingsPage />}
         <footer className="page-footer"><span>{state.settings.siteName}</span><span>{storageMode==='database'?'Database workspace · MYT (UTC+8)':'Offline · Browser storage · MYT (UTC+8)'}</span></footer>
       </main>
     </div>

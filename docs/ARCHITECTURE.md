@@ -13,7 +13,7 @@ flowchart LR
 
 Electron supervises a local PostgreSQL 16 cluster and the same Express API, then opens the existing dashboard in a sandboxed window. The built dashboard and `/api` share loopback port 8080; PostgreSQL uses loopback 5434. Read-only bundled resources live under the installation directory; mutable data, credentials, logs and backups live under `%LOCALAPPDATA%\FFM\MillPlan`. A standalone API/Vite setup remains available for development and future server deployment.
 
-HTTP(S) always uses the API, even if browser records exist. Its in-memory loading state and a newly initialized database both start with default settings and no jobs or activity; initial connection failure shows a reconnect screen. There is no fallback to a sample plan. The legacy `file:` build preserves separate offline localStorage operation; it is not a desktop launcher.
+HTTP(S) always uses the authenticated API, even if browser records exist. Its in-memory loading state and a newly initialized database both start with default settings and no jobs or activity; initial connection failure shows a reconnect screen. There is no fallback to a sample plan. Direct `file:` entry is blocked by the authentication gate.
 
 ## Code map
 
@@ -28,6 +28,7 @@ HTTP(S) always uses the API, even if browser records exist. Its in-memory loadin
 | `src/lib/export.ts` | Client-side Excel and JSON generation |
 | `server/app.ts`, `index.ts` | HTTP boundary, static files, startup and shutdown |
 | `server/store.ts` | Transactions, revision checks, command receipts and recovery |
+| `server/auth.ts`, `src/lib/auth.tsx` | Password hashing, server sessions, role enforcement, bootstrap and the client sign-in gate |
 | `server/migrate.ts`, `migrations/` | Numbered SQL migrations under an advisory lock |
 | `desktop/`, `scripts/` | Windows packaging, local process lifecycle, runtime preparation and database backup |
 
@@ -75,11 +76,21 @@ New events store bounded scalar `changes` snapshots derived from old/new persist
 
 Restore and demo reset atomically retain the preceding workspace. Only one recovery snapshot is retained. Move Undo is held by the server and is valid only immediately after the most recent move; any other mutation invalidates it. Undo retains the move's activity and appends its own event.
 
-The activity log has no authenticated actor and is replaced when a backup is restored. It is an operational history, not a compliance audit ledger. Full database dumps preserve receipts, recovery metadata and migrations as well as visible records.
+The visible activity log is operational history and is replaced with the workspace on portable restore. A separate `security_audit` table retains account events and authenticated business-command actor metadata; successful command audit inserts share the business transaction and command retry receipt. It is outside portable restores. Full database dumps preserve account hashes, security audit, receipts, recovery metadata and migrations, but exclude live session rows.
+
+## Authentication and role boundary
+
+Migration 017 adds `auth_users`, `auth_sessions` and `security_audit`. Passwords use salted scrypt (N=32768, r=8, p=3); opaque 32-byte random session tokens are hashed before storage and expire after 12 hours. Password KDF work is bounded to four active operations and a 32-entry wait queue. Login also has per-IP, per-username and process-wide throttles. KDF results are rechecked against the locked current user before a session is created, preventing an old-password login racing an Admin reset.
+
+Only health, static UI and the authentication endpoints are public. Every business GET requires a live, active session whose temporary password has been changed. Viewer reads support operational pages and client-generated Excel/PDF; the workspace envelope redacts its recovery copy and undo capability. Backups, user management, every business write and every planning/import preview require Admin on the server. Host, Origin, JSON and fetch-site checks remain in place. There is no registration endpoint.
+
+The Electron host receives a random, one-use first-Admin ticket directly from `startServer()` when no accounts exist. Its 15-minute ticket is passed in the URL fragment, stripped immediately by the client and redacted from load errors. Public session responses expose only whether setup is required. Standalone setup/recovery uses the local maintainer CLI. The last active Admin is protected transactionally; disable, role change and password changes revoke sessions.
+
+The client mounts the workspace only after authentication and mandatory password change. Logout/expiry unmounts dialogs, reports and workspace state, clears Millplan browser storage and signals other tabs. Different account owners do not inherit stored planning drafts. Direct `file:` entry is blocked. Auth tables are deliberately separate from portable V7 business backups/restores. The native tray checks the actual desktop cookie session before backup/folder actions; CLI maintenance remains a trusted host-OS operation.
 
 ## Current deployment limits
 
-- No authentication, authorization, TLS, tenant separation or scheduled backup service. Host and Origin checks protect the loopback pilot boundary; they do not identify a user.
+- Admin/Viewer authorization is enforced at the API; TLS terminates at a configured reverse proxy/tunnel. There is no tenant separation or MFA. Host/Origin checks complement session authorization. Automatic portable snapshots require a running process.
 - The desktop database account owns its local database and runs migrations. Before a shared server deployment, separate a migration/owner role from a runtime role with only the required table privileges.
 - Normal writes upsert job rows and synchronize allocation/history projections inside the transaction. Work is proportional to the total workspace, not only one card. This is for a small pilot; benchmark representative retained history before adoption and monitor latency. Consider incremental upserts/appends or archiving as history grows. Import limits are validation ceilings, not a performance guarantee.
 - Command receipts have no automatic expiry. Keep them for reliable retry deduplication; a future retention policy must define how old retries are handled before deleting receipts.

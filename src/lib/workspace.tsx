@@ -1,3 +1,4 @@
+import { useAuth } from './auth';
 import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7 } from '../domain/baselineBackup';
 import type { PortableWorkspaceBackupV4 } from '../domain/inventoryTypes';
 import type { PortableWorkspaceBackupV5 } from '../domain/productionProgress';
@@ -41,7 +42,7 @@ function loadState() {
   return { state: createSampleState(localDate()), isDemo: true, warning: '' };
 }
 interface Workspace {
-  state: AppState; board: Board; date: string; setDate: (date: string) => void;
+  canEdit: boolean; state: AppState; board: Board; date: string; setDate: (date: string) => void;
   revision: number | null; workspaceUpdatedAt: string | null;
   page: Page; navigate: (page: Page) => boolean;
   selectedId: string | null; selectedJob: ScheduledJob | null;
@@ -65,14 +66,15 @@ interface Workspace {
 }
 const WorkspaceContext = createContext<Workspace | null>(null);
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { canEdit } = useAuth();
   const [initial] = useState(loadState);
   const [state, setState] = useState(initial.state);
   const stateRef = useRef(state);
   const [date, setDateState] = useState(localDate());
-  const [page, setPage] = useState<Page>(readPage);
+  const [page, setPage] = useState<Page>(() => !canEdit && readPage() === 'settings' ? 'overview' : readPage());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedSnapshot = useRef<ScheduledJob | null>(null);
-  const [editor, setEditor] = useState<Workspace['editor']>(() => window.location.hash === '#/input' ? { jobId: null, lineId: 'PM1' } : null);
+  const [editor, setEditor] = useState<Workspace['editor']>(() => canEdit && window.location.hash === '#/input' ? { jobId: null, lineId: 'PM1' } : null);
   const [importOpen, setImportOpen] = useState(false);
   const [sourceDialog, setSourceDialog] = useState<Workspace['sourceDialog']>(null);
   const [copyDialog, setCopyDialog] = useState<Workspace['copyDialog']>(null);
@@ -188,7 +190,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
   useEffect(() => {
     const update = () => {
-      const requested = readPage();
+      const requested = !canEdit && readPage() === 'settings' ? 'overview' : readPage();
       const legacyInput = window.location.hash.replace('#/', '').split('?')[0] === 'input';
       if ((saving.current || awaitingConfirmation.current) && (legacyInput || requested !== pageRef.current)) {
         window.history.replaceState(null, '', '#/' + pageRef.current);
@@ -199,7 +201,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         window.history.replaceState(null, '', '#/' + pageRef.current);
         return;
       }
-      if (legacyInput) {
+      if (legacyInput && canEdit) {
         setSelectedId(null); setEditor({ jobId: null, lineId: 'PM1' });
         window.history.replaceState(null, '', '#/planning');
       }
@@ -231,6 +233,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const locked = () => saving.current || awaitingConfirmation.current;
   const blocked = () => { notify('Confirm the pending database save before leaving this work.', true); };
   const navigate = (next: Page) => {
+    if (next === 'settings' && !canEdit) return false;
     if (locked()) { blocked(); return false; }
     if (next !== pageRef.current && !confirmLeave()) return false;
     pageRef.current = next;
@@ -246,6 +249,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
   const commit = async (command: Command, message: string, undoable = false, prepared?: CommandRequest): Promise<boolean> => {
     commandFailure.current = null;
+    if (!canEdit) { notify('Viewer accounts cannot change production data.', true); return false; }
     if (saving.current) { notify('A change is still being saved. Please wait.', true); return false; }
     if (conflict.current && !prepared) { notify('Reload the latest data before applying another change.', true); return false; }
     if (databaseMode && (!remote.current || uncertain.current)) {
@@ -337,20 +341,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     else if (selectedSnapshot.current?.id === selectedId) selectedJob = selectedSnapshot.current;
   }
   return <WorkspaceContext.Provider value={{
-    state, board, date, setDate: changeDate, page, navigate, selectedId, selectedJob,
+    canEdit, state, board, date, setDate: changeDate, page, navigate, selectedId, selectedJob,
     revision: remote.current?.revision ?? null, workspaceUpdatedAt: remote.current?.updatedAt ?? null,
     commitPrepared: async (request, message) => ({ confirmed: await commit(request.command, message, false, request), uncertain: uncertain.current !== null, ...commandFailure.current }),
     openJob: (id, goToPlanning = false) => { if (locked()) { blocked(); return; } if (goToPlanning && !navigate('planning')) return; setCopyDialog(null); setEditor(null); setSelectedId(id); },
     closeJob: () => { if (locked()) { blocked(); return; } setSelectedId(null); }, editor,
-    openInput: (lineId = 'PM1') => { if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before adding another task.', true); return; } setCopyDialog(null); setSelectedId(null); setEditor({ jobId: null, lineId }); },
+    openInput: (lineId = 'PM1') => { if (!canEdit) return; if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before adding another task.', true); return; } setCopyDialog(null); setSelectedId(null); setEditor({ jobId: null, lineId }); },
     closeInput: () => { if (locked()) { blocked(); return; } setEditor(null); },
-    importOpen, openImport: () => { if (locked()) { blocked(); return; } setImportOpen(true); }, closeImport: () => { if (locked()) { blocked(); return; } setImportOpen(false); },
-    sourceDialog, openSource: order => { if (locked()) { blocked(); return; } setSourceDialog({ order: order ?? null }); }, closeSource: () => { if (locked()) { blocked(); return; } setSourceDialog(null); },
+    importOpen, openImport: () => { if (!canEdit) return; if (locked()) { blocked(); return; } setImportOpen(true); }, closeImport: () => { if (locked()) { blocked(); return; } setImportOpen(false); },
+    sourceDialog, openSource: order => { if (!canEdit) return; if (locked()) { blocked(); return; } setSourceDialog({ order: order ?? null }); }, closeSource: () => { if (locked()) { blocked(); return; } setSourceDialog(null); },
     copyDialog,
-    openCopy: () => { if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before copying a plan.', true); return; } setEditor(null); setSelectedId(null); setCopyDialog({ id: crypto.randomUUID(), targetDate: date }); },
+    openCopy: () => { if (!canEdit) return; if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before copying a plan.', true); return; } setEditor(null); setSelectedId(null); setCopyDialog({ id: crypto.randomUUID(), targetDate: date }); },
     closeCopy: () => { if (locked()) { blocked(); return; } setCopyDialog(null); },
-    editJob: id => { if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before editing another task.', true); return; } const job = stateRef.current.jobs.find(item => item.id === id); if (job) { setSelectedId(null); setEditor({ jobId: id, lineId: job.lineId }); } },
-    commit, undo, canUndo: canUndo && !busy, toast, notify, resetDemo, isDemo, savedAt, storageWarning, restoreBackup, previousBackup,
+    editJob: id => { if (!canEdit) return; if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before editing another task.', true); return; } const job = stateRef.current.jobs.find(item => item.id === id); if (job) { setSelectedId(null); setEditor({ jobId: id, lineId: job.lineId }); } },
+    commit, undo, canUndo: canEdit && canUndo && !busy, toast, notify, resetDemo, isDemo, savedAt, storageWarning, restoreBackup, previousBackup,
     storageMode: databaseMode ? 'database' : 'offline', busy, refresh,
     hasConflict, resolveConflict, mutationLocked: busy || awaiting, confirmedRetry, rejectedRetry,
   }}>

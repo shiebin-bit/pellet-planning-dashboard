@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { createApp } from "./app";
@@ -8,17 +9,22 @@ import { runMigrations } from "./migrate";
 import { createDefaultSettings } from "../src/domain/defaults";
 import { WorkspaceStore } from "./store";
 import { AutomaticBackupService } from "./automaticBackup";
+import { AuthStore } from "./auth";
 
-export async function startServer(): Promise<{ close(): Promise<void> }> {
+export async function startServer(): Promise<{ close(): Promise<void>; bootstrapToken?: string }> {
   const config = loadConfig();
   const pool = createPool(config.databaseUrl);
   pool.on("error", () => process.stderr.write("PostgreSQL pool reported an idle connection error.\n"));
   let server;
   let automaticBackup: AutomaticBackupService | undefined;
+  let bootstrapToken: string | undefined;
   try {
     await runMigrations(pool);
     const store = new WorkspaceStore(pool);
     await store.initialize(createDefaultSettings());
+    const bootstrapProbe = new AuthStore(pool);
+    bootstrapToken = await bootstrapProbe.setupRequired() ? randomBytes(32).toString("base64url") : undefined;
+    const auth = new AuthStore(pool, bootstrapToken);
     automaticBackup = new AutomaticBackupService(config.automaticBackup, { exportBackup: () => store.getPortableBackup() });
     await automaticBackup.start();
     server = createServer(createApp({
@@ -27,6 +33,7 @@ export async function startServer(): Promise<{ close(): Promise<void> }> {
       distDir: config.distDir,
       allowedOrigins: config.allowedOrigins,
       automaticBackupStatus: () => automaticBackup!.getStatus(),
+      auth,
     }));
     await new Promise<void>((resolve, reject) => {
       server!.once("error", reject);
@@ -43,6 +50,7 @@ export async function startServer(): Promise<{ close(): Promise<void> }> {
   }
   let closed = false;
   return {
+    ...(bootstrapToken ? { bootstrapToken } : {}),
     async close() {
       if (closed) return;
       closed = true;

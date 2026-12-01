@@ -24,6 +24,8 @@ The six synthetic-history cases cover a bounded fictional month, preserved sourc
 
 ## Real PostgreSQL API tests
 
+`tests/auth-api.test.ts` uses real password/session flows and verifies anonymous/Viewer denials, temporary-password gating, reset and disable revocation, backup redaction, transactional last-Admin protection, reset-versus-login races, throttling and deduplicated command audit. Legacy business tests authenticate through the test-side client helper; there is no application test-mode bypass. `tests/browser-auth-setup.ts` creates and drops its own isolated database to verify private host bootstrap, remote setup denial, fragment removal and preservation of pre-existing production records. `tests/browser-auth.cjs` verifies Admin-created Viewer accounts, password change/sign-out, read-only navigation, export and session revocation.
+
 These tests **truncate their configured tables**. Use a dedicated database with a separated `test` token in its name, such as `millplan_test`. The guard rejects the configured application database even if its credentials/query parameters differ. With no TEST_DATABASE_URL the suite skips; skipped tests are not a successful database verification.
 
 ```powershell
@@ -37,7 +39,7 @@ The API tests exercise concurrent revisions, invalid-command rollback, duplicate
 
 ## Browser integration
 
-`npm run test:browser` runs 22 scripts covering the base workflow, efficiency, pause/audit, UI, Data, inventory, table UX, Settings, navigation, combined/split production, calendars, planning safety, live progress, reviews, backups, next-day imports and carryovers. Mutation suites replace the selected workspace and restore the starting state in `finally`. Use a **separate disposable database/server**, never the real planning service. Create `millplan_browser_test` using the same `createdb` command as above with that database name. Copy `.env` to ignored `.env.browser-test`; change only its DATABASE_URL database path to `/millplan_browser_test`, keep HOST=127.0.0.1 and set PORT=8091. Build `dist` first.
+`npm run test:browser` runs a real-login authorization scenario plus the 26 business workflow scripts listed in `tests/browser-suite.json`. A test-side client signs in with a fictional Admin and supplies its session cookie; the application has no authentication bypass. The runner locally provisions that Admin only in the explicitly disposable test database. Mutation suites replace the selected workspace and restore the starting state in `finally`. Use a **separate disposable database/server**, never the real planning service. Create `millplan_browser_test` in a separate native PostgreSQL test cluster on port 55432, using `createdb --host 127.0.0.1 --port 55432 --username millplan millplan_browser_test`. The browser account/bootstrap helpers refuse the production default database port 5434. Copy `.env` to ignored `.env.browser-test`; change only its DATABASE_URL database path to `/millplan_browser_test`, keep HOST=127.0.0.1 and set PORT=8091. Build `dist` first.
 
 ```powershell
 npx playwright install chromium
@@ -50,9 +52,10 @@ In another terminal:
 $env:BROWSER_BASE_URL='http://127.0.0.1:8091'
 $env:BROWSER_ALLOW_REPLACE='1'
 # Set TEST_DATABASE_URL privately to the exact disposable server database URL.
+# Set DATABASE_URL to that same disposable URL for the browser runner's host-local account provisioning.
 # Historical regression fixtures use direct test-only access; they never bypass the public SAP date gate.
 npm run test:browser
-Remove-Item Env:BROWSER_BASE_URL, Env:BROWSER_ALLOW_REPLACE, Env:TEST_DATABASE_URL
+Remove-Item Env:BROWSER_BASE_URL, Env:BROWSER_ALLOW_REPLACE, Env:TEST_DATABASE_URL, Env:DATABASE_URL
 ```
 
 Installed Chrome is a fallback if the bundled Chromium is absent. `PLAYWRIGHT_CHANNEL=chrome` can select it explicitly. Each suite closes its browser and saves ignored evidence under `output/playwright/database/`, `output/playwright/redesign/` or `output/playwright/data/`.

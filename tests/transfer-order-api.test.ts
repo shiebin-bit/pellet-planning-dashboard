@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -25,7 +26,7 @@ const url = process.env.TEST_DATABASE_URL;
     const address = server.address();
     assert.ok(address && typeof address !== "string");
     base = `http://127.0.0.1:${address.port}`;
-    server.on("request", createApp({ store, hostPorts: new Set([address.port]), distDir: "Z:/missing", allowedOrigins: new Set([base]) }));
+    server.on("request", createApp({ auth: createTestAuth(pool), store, hostPorts: new Set([address.port]), distDir: "Z:/missing", allowedOrigins: new Set([base]) }));
   });
   beforeEach(async () => {
     await pool.query("TRUNCATE command_receipts,history_events,jobs,workspace CASCADE");

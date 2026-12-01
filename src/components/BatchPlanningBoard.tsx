@@ -32,8 +32,8 @@ const orderCollision:CollisionDetection = args => {
 };
 
 export function useOrderTransfer(jobs:Job[],start:number) {
-  const {state,commit,mutationLocked,hasConflict,toast,confirmedRetry}=useWorkspace();
-  const disabled=mutationLocked||hasConflict;
+  const {state,commit,mutationLocked,hasConflict,toast,confirmedRetry,canEdit}=useWorkspace();
+  const disabled=mutationLocked||hasConflict||!canEdit;
   const [moving,setMoving]=useState<{jobId:string;sourceOrderId:string}|null>(null);
   const [feedback,setFeedback]=useState(''),[failed,setFailed]=useState(false),[saveFailed,setSaveFailed]=useState(false);
   const retrySeen=useRef(confirmedRetry?.nonce);
@@ -68,8 +68,8 @@ export function BatchPlanningBoard({lines,start,end,onOpen,onAdd,onMove}:{
   lines:LineSchedule[];start:number;end:number;onOpen:(id:string)=>void;
   onAdd:(lineId:LineId)=>void;onMove:(input:MoveImpactInput)=>void;
 }) {
-  const {state,storageMode,mutationLocked,hasConflict}=useWorkspace();
-  const disabled=mutationLocked||hasConflict;
+  const {state,storageMode,mutationLocked,hasConflict,canEdit}=useWorkspace();
+  const disabled=mutationLocked||hasConflict||!canEdit;
   const [active,setActive]=useState<DragItem|null>(null);
   const [overJob,setOverJob]=useState<string|null>(null);
   const [overLine,setOverLine]=useState<LineId|null>(null);
@@ -149,17 +149,18 @@ function BatchBox({job,disabled,active,overJob,allowed,onOpen,children}:{job:Job
 }
 
 export function OrderTile({job,allocation,customer,dueDate,disabled,active,onOpen,onMove,segmentKey='',dragDisabled=false,compact=false}:{compact?:boolean;dragDisabled?:boolean;segmentKey?:string;job:Job;allocation:JobSourceAllocation;customer:string;dueDate?:string;disabled:boolean;active:DragItem|null;onOpen:()=>void;onMove:()=>void}) {
+  const {canEdit}=useWorkspace();
   const source=allocation.sourceSnapshot;
   const {setNodeRef,attributes,listeners,isDragging}=useDraggable({id:`batch-order-${job.id}-${allocation.sourceOrderId}-${segmentKey}`,data:{kind:'order',jobId:job.id,sourceOrderId:allocation.sourceOrderId,date:job.date},disabled:disabled||dragDisabled});
   const partial=allocation.plannedQuantity!==source.quantity;
   return <div ref={setNodeRef} className={`batch-order ${isDragging?'dragging':''}`} data-order-id={allocation.sourceOrderId}>
     <button type="button" className="batch-order-main" {...(!disabled&&!dragDisabled?attributes:{})} {...(!disabled&&!dragDisabled?listeners:{})} onClick={()=>{if(!active)onOpen();}} aria-label={`Order ${source.doNo}, ${quantityLabel(allocation)}, ${customer}`} aria-description={disabled?'Order allocation is locked.':dragDisabled?'Use Move order to choose a destination.':'Drag to another batch or PM. Enter opens production details; Space starts a keyboard move.'}>
-      <span className="batch-order-top"><strong>DO {source.doNo}</strong><GripVertical size={14} aria-hidden="true"/></span>
+      <span className="batch-order-top"><strong>DO {source.doNo}</strong>{canEdit&&<GripVertical size={14} aria-hidden="true"/>}</span>
       <span className="batch-order-customer" title={customer}>{customer}</span>
       <span className="batch-order-bottom"><strong>{quantityLabel(allocation)}</strong><span title={dueDate?`Due ${dateLabel(dueDate)}`:'Due date unknown'} className={dueDate&&dueDate<localDate()?'overdue':''}>{dueDate?compact?dateLabel(dueDate,true).replace(/ \d{4}$/,''):`Due ${dateLabel(dueDate)}`:'Date unknown'}</span></span>
       {partial&&<span className="batch-order-share">of {numberLabel(source.quantity,source.unit==='Bags'?0:3)} {source.unit} ordered</span>}
     </button>
-    <button type="button" className="batch-order-move" disabled={disabled} onClick={onMove} aria-label={`Move order ${source.doNo}`} title="Move order without dragging"><ArrowRightLeft size={15}/></button>
+    {canEdit&&<button type="button" className="batch-order-move" disabled={disabled} onClick={onMove} aria-label={`Move order ${source.doNo}`} title="Move order without dragging"><ArrowRightLeft size={15}/></button>}
   </div>;
 }
 

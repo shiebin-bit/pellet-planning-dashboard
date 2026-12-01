@@ -1,3 +1,4 @@
+import { createTestAuth } from './api-auth-fixture';
 import assert from 'node:assert/strict';
 import {createServer,type Server} from 'node:http';
 import {after,before,beforeEach,describe,it} from 'node:test';
@@ -23,7 +24,7 @@ integration('next-day SAP admission and stock-only baseline',()=>{
     pool=new pg.Pool({connectionString:databaseUrl,max:4});await runMigrations(pool);store=new WorkspaceStore(pool);
     server=createServer();await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
     const address=server.address();if(!address||typeof address==='string')throw new Error('No test port');
-    server.removeAllListeners('request');server.on('request',createApp({store,hostPorts:new Set([address.port]),distDir:'Z:\\missing',allowedOrigins:new Set([`http://127.0.0.1:${address.port}`])}));baseUrl=`http://127.0.0.1:${address.port}`;
+    server.removeAllListeners('request');server.on('request',createApp({ auth: createTestAuth(pool),store,hostPorts:new Set([address.port]),distDir:'Z:\\missing',allowedOrigins:new Set([`http://127.0.0.1:${address.port}`])}));baseUrl=`http://127.0.0.1:${address.port}`;
   });
   beforeEach(async()=>{await pool.query('TRUNCATE command_receipts,history_events,jobs,workspace CASCADE');await store.initialize(createDefaultSettings())});
   after(async()=>{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await pool.end()});

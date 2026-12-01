@@ -106,7 +106,8 @@ async function runOwnerInstance() {
       server = await serverModule.startServer();
       mainWindow = createMainWindow(config.httpPort);
       tray = createTray();
-      await mainWindow.loadURL(`http://127.0.0.1:${config.httpPort}/`);
+      const setupFragment = server.bootstrapToken ? `#setup=${encodeURIComponent(server.bootstrapToken)}` : '';
+      await mainWindow.loadURL(`http://127.0.0.1:${config.httpPort}/${setupFragment}`);
       startupFinished = true;
       startupWindow?.destroy();
       startupWindow = undefined;
@@ -161,7 +162,7 @@ async function runOwnerInstance() {
     item.setContextMenu(Menu.buildFromTemplate([
       { label: "Open Millplan", click: showMainWindow },
       { label: "Back up database…", click: () => void chooseDatabaseBackup() },
-      { label: "Open backups folder", click: () => void shell.openPath(path.join(paths.dataRoot, "backups")) },
+      { label: "Open backups folder", click: () => void openBackupsFolder() },
       { type: "separator" },
       { label: "Quit", click: () => void requestFullQuit() },
     ]));
@@ -170,6 +171,7 @@ async function runOwnerInstance() {
   }
 
   async function chooseDatabaseBackup() {
+    if (!await requireDesktopAdministrator()) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
     const selection = owner
@@ -186,10 +188,30 @@ async function runOwnerInstance() {
     if (selection.canceled || !selection.filePath) return;
     backupQueue = backupQueue
       .catch(() => undefined)
-      .then(() => performBackup(selection.filePath))
+      .then(async () => { if (await requireDesktopAdministrator()) return performBackup(selection.filePath); throw new Error('Administrator sign-in is required.'); })
       .then(() => notifyUser("Database backup complete", `Saved to ${selection.filePath}`))
       .catch(error => notifyUser("Database backup failed", publicMessage(error), true));
     await backupQueue;
+  }
+
+  async function requireDesktopAdministrator() {
+    try {
+      const origin = `http://127.0.0.1:${config.httpPort}`;
+      const cookies = await session.defaultSession.cookies.get({ url: origin, name: 'millplan_session' });
+      const response = await fetch(origin + '/api/auth/session', {
+        headers: { Cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') },
+        signal: AbortSignal.timeout(5_000),
+      });
+      const { user } = await response.json();
+      if (response.ok && user?.active && user.role === 'admin' && !user.mustChangePassword) return true;
+    } catch { /* Fail closed if the local session cannot be checked. */ }
+    showMainWindow();
+    await dialog.showMessageBox({ type: 'info', title: 'Administrator sign-in required', message: 'Sign in to Millplan as an administrator to access database backups.' });
+    return false;
+  }
+
+  async function openBackupsFolder() {
+    if (await requireDesktopAdministrator()) await shell.openPath(path.join(paths.dataRoot, 'backups'));
   }
 
   async function requestFullQuit() {
@@ -324,5 +346,6 @@ async function logError(context, error) {
 
 function publicMessage(error) {
   const message = error instanceof Error ? error.message : "Unknown error.";
-  return message.replace(/postgres(?:ql)?:\/\/[^\s@]+@/gi, "postgresql://[redacted]@").slice(0, 2_000);
+  return message.replace(/postgres(?:ql)?:\/\/[^\s@]+@/gi, "postgresql://[redacted]@")
+    .replace(/#setup=[^\s"'<>]+/gi, '#setup=[redacted]').slice(0, 2_000);
 }

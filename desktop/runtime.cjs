@@ -322,7 +322,7 @@ async function createDatabaseBackup(paths, config, password, outputFile, options
   const temporary = `${absolute}.${process.pid}.${crypto.randomUUID()}.tmp`;
   try {
     await run(pgTool(paths, "pg_dump"), [
-      "-w", "-Fc", "--no-owner", "--no-privileges",
+      "-w", "-Fc", "--no-owner", "--no-privileges", "--exclude-table-data=public.auth_sessions",
       "-h", "127.0.0.1", "-p", String(config.postgresPort),
       "-U", config.database.user, "-d", config.database.name,
       "-f", temporary,

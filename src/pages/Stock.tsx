@@ -12,17 +12,17 @@ const tabs = [
 ] as const;
 
 export function StockPage() {
-  const { storageMode, openImport, mutationLocked, hasConflict } = useWorkspace();
+  const { storageMode, openImport, mutationLocked, hasConflict, canEdit } = useWorkspace();
   const [tab, setTab] = useListState<'stock' | 'daily'>('stock.tab','stock');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   return <div className="page data-page stock-page">
     <div className="page-heading">
       <div><h1>Stock</h1><p>Review finished-goods balances, stock policies and daily movements.</p></div>
-      <div className="inventory-toolbar">
+      {canEdit && <div className="inventory-toolbar">
         <AutoPlanningButton/>
         <button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={openImport}><Upload size={16}/>Import Excel</button>
-      </div>
+      </div>}
     </div>
     {storageMode === 'database' ? <>
       <div className="inventory-tabs" role="tablist" aria-label="Stock sections">

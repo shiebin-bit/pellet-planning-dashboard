@@ -8,12 +8,14 @@ import { packagingLabel, productLabel } from '../lib/productLabel';
 import { StatusBadge } from './Shared';
 import './ProductionList.css';
 import { LiveProduction } from './LiveProduction';
+import { useWorkspace } from '../lib/workspace';
 
 export function ProductionList({lines,start,end,date,settings,bagWeightKg,selectedId,disabled,onOpen,onAdd}: {
   lines: LineSchedule[]; start: number; end: number; date: string; settings: Settings;
   bagWeightKg: number; selectedId: string|null; disabled: boolean;
   onOpen: (id: string)=>void; onAdd: (lineId: LineId)=>void;
 }) {
+  const {canEdit}=useWorkspace();
   return <section className="production-list" aria-label="Production by line">
     <p className="production-list-context">{dateLabel(date,true)} · {fullDateTime(start)}–{fullDateTime(end)} MYT</p>
     {lines.map(line=>{
@@ -21,7 +23,7 @@ export function ProductionList({lines,start,end,date,settings,bagWeightKg,select
       const itemInterval=(item:Settings['downtime'][number])=>downtimeRange(item,getWorkingHoursForDate(settings,item.date,line.lineId).dayStart);
       const unavailable=settings.downtime.filter(item=>item.lineId===line.lineId||item.lineId==='all').filter(item=>{const interval=itemInterval(item);return interval.start<end&&interval.end>start;});
       return <section key={line.lineId} className="production-list-line" aria-labelledby={`production-list-${line.lineId}`}>
-        <header><div><h2 id={`production-list-${line.lineId}`}>{line.lineId}</h2><p>{numberLabel(line.plannedMt)} MT · {line.utilisation===null?'Utilisation unavailable':`${numberLabel(line.utilisation*100,0)}% planned`}</p></div><button type="button" className="button secondary" disabled={disabled} aria-label={`Add production to ${line.lineId}`} onClick={()=>onAdd(line.lineId)}><Plus size={17}/>Add</button></header>
+        <header><div><h2 id={`production-list-${line.lineId}`}>{line.lineId}</h2><p>{numberLabel(line.plannedMt)} MT · {line.utilisation===null?'Utilisation unavailable':`${numberLabel(line.utilisation*100,0)}% planned`}</p></div>{canEdit&&<button type="button" className="button secondary" disabled={disabled} aria-label={`Add production to ${line.lineId}`} onClick={()=>onAdd(line.lineId)}><Plus size={17}/>Add</button>}</header>
         {line.workingWindow.source==='override'&&<p className="production-list-hours">Working-hours exception · {line.workingWindow.start===line.workingWindow.end?'Closed':`${fullDateTime(line.workingWindow.start)}–${fullDateTime(line.workingWindow.end)}`}</p>}
         {unavailable.map(item=>{const interval=itemInterval(item);return <p className="production-list-unavailable" key={item.id}>Unavailable · {fullDateTime(Math.max(start,interval.start))}–{fullDateTime(Math.min(end,interval.end))} · {item.reason}</p>;})}
         {jobs.length?<ol>{jobs.map(job=>{
