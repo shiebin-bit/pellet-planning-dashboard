@@ -1,7 +1,7 @@
 {
   "name": "pellet-planning-dashboard",
   "private": true,
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "Four-line pellet planning dashboard with SAP Excel imports, stock ledger, order progress, reviewed automatic scheduling and PostgreSQL persistence.",
   "main": "desktop/bootstrap.cjs",
   "type": "module",
@@ -17,7 +17,7 @@
     "desktop:dev": "node scripts/desktop-dev.mjs",
     "desktop:pack": "node scripts/desktop-package.mjs dir",
     "desktop:dist": "node scripts/desktop-package.mjs nsis",
-    "test:desktop": "node --test tests/desktop-runtime.test.cjs tests/desktop-process.test.cjs",
+    "test:desktop": "node --test tests/desktop-runtime.test.cjs tests/desktop-process.test.cjs tests/desktop-updater.test.cjs tests/desktop-update-lifecycle.test.cjs",
     "test:desktop:packaged": "node tests/desktop-packaged-smoke.cjs",
     "seed:demo-history": "node --env-file-if-exists=.env --import tsx scripts/seed-demo-history.ts",
     "test:api": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/api.test.ts tests/inventory-api.test.ts tests/operations-summary-api.test.ts tests/production-progress-api.test.ts tests/source-review-api.test.ts tests/working-hours-api.test.ts tests/automatic-backup-db.test.ts tests/daily-import-api.test.ts tests/split-api.test.ts tests/transfer-order-api.test.ts tests/historical-fixture.test.ts tests/nextday-api.test.ts tests/auth-api.test.ts",
@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
+    "electron-updater": "6.8.11",
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "lucide-react": "^0.468.0",
@@ -75,6 +76,13 @@
       "output": "output/installer",
       "buildResources": "desktop/assets"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "shiebin-bit",
+        "repo": "pellet-planning-dashboard"
+      }
+    ],
     "files": [
       "desktop/**/*",
       "package.json"

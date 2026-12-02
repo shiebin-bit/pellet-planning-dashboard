@@ -140,6 +140,10 @@ Default working hours are **07:00–19:00 MYT (Asia/Kuala_Lumpur)**. Available h
 
 Demand priority and the earliest available date come before line preference. Same-day capacity can divert work to another PM. Preferences are exact matches, so 5220M, 5220MER and 5220CCB are not interchangeable. Changing rules affects regenerated drafts; it does not automatically move confirmed cards.
 
+Draft generation separates production dates from **Goods Issue Date**. Select one or more Issue Dates, including nonconsecutive dates, then include all matching eligible orders or select individual DOs. In-progress work and carryovers remain visible separately. **Preference first** keeps the usual PM allocation; **Balance capacity** favours the earliest same-day finish across PMs while accounting for rates, changeovers and unavailable time. MTS replenishment has its own option; balancing does not invent order demand or move confirmed cards.
+
+Admins can save independent **Order notes** on each DO. Viewers can read them, and the notes appear in order selection and production details. SAP imports preserve these notes and keep the original Excel Remark/status separately.
+
 Current-day drafts leave a short review window and display **Confirm before**. Expired or stale drafts must be regenerated, with specific rejection reasons shown. **Save draft to this browser** is separate from confirming cards to PostgreSQL. For uncertain saves, retry/check the original request so it cannot create a second batch.
 
 New draft cards can be searched by product/Material/DO and filtered by PM/date before pagination. Select individual cards or the current page, then preview a bulk PM/date change. Selection survives page changes and clears when filters change. The whole adjustment is blocked if any affected schedule cannot fit; applying changes updates the draft only. Quantities remain individually editable, and carryovers/continuations retain their existing workflow.
@@ -148,7 +152,9 @@ New draft cards can be searched by product/Material/DO and filtered by PM/date b
 
 ### Windows Desktop
 
-Download **Millplan-Setup-0.4.2.exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
+Download the latest **Millplan Setup .exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
+
+From 0.5.0, **Help → Check for updates** checks this repository's published releases. Download and restart/install are explicit choices; installation requires the current Millplan Admin session and a clean API/PostgreSQL shutdown. Updates preserve the private data directory. Versions before 0.5.0 require one manual upgrade to gain this feature.
 
 Version 0.4.2 aligns the desktop runtime with NDA Tracker's Electron 45.3.4 and ordinary-file packaging, and starts the API in a supervised background process. PostgreSQL 16, existing accounts/data, HTTP 8080 and PostgreSQL 5434 are retained. Early startup diagnostics are available when the main window cannot open; see [Troubleshooting](docs/OPERATIONS.md#troubleshooting). Company-PC compatibility still needs verification on the target machine.
 
@@ -202,7 +208,7 @@ flowchart LR
     UI --> API[Node.js / Express API]
     API --> Rules[Planning and inventory rules]
     API --> DB[(PostgreSQL 16)]
-    DB --> Snapshots[V7 workspace backups]
+    DB --> Snapshots[V8 workspace backups]
     DB --> Dumps[Full PostgreSQL dumps]
     UI --> Reports[Excel and print / PDF reports]
 ```
@@ -252,8 +258,8 @@ A configured Cloudflare Tunnel can route an HTTPS hostname to the local app. The
 
 | Backup | Contents and use |
 | --- | --- |
-| **V7 workspace JSON** | Planning, catalog, settings, orders, inventory/collection history, reviews, progress, accepted batches and continuation plans; download/restore through Settings |
-| **Automatic snapshots** | The desktop API writes V7 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
+| **V8 workspace JSON** | Planning, catalog, settings, orders, inventory/collection history, reviews, progress, accepted batches and continuation plans; download/restore through Settings |
+| **Automatic snapshots** | The desktop API writes V8 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
 | **PostgreSQL dump** | Full database recovery, including metadata and command receipts; use the tray's **Back up database…** action; maintainers can also run `.\scripts\backup.ps1` |
 | **Browser-local draft** | Proposal stored in one browser/origin; outside database and workspace backups |
 

@@ -25,6 +25,8 @@
 .production-order-customer { margin-top: 7px; font-size: 13px; line-height: 1.45; font-weight: 550; overflow-wrap: anywhere; }
 .production-order-customer.missing,.production-order-sold-to { color: var(--muted); font-size: 12px; font-weight: 400; }
 .production-order-sold-to { margin-top: 3px; overflow-wrap: anywhere; }
+.production-order-manual-notes { margin-top: 8px; padding: 7px 8px; border-left: 2px solid #8ca9bd; background: #f4f8fa; white-space: pre-wrap; color: var(--text); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.production-order-manual-notes strong { display: block; margin-bottom: 3px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
 .production-order-partial { margin-top: 5px; color: var(--muted); font-size: 12px; }
 .production-allocation-notes { padding: 11px 18px; background: #f8fafb; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .production-allocation-notes summary { padding-block: 3px; cursor: pointer; font-weight: 550; }

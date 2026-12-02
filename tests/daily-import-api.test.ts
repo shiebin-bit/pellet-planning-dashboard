@@ -9,7 +9,7 @@ import { runMigrations } from '../server/migrate';
 import { WorkspaceStore } from '../server/store';
 import { createDefaultSettings } from '../src/domain/defaults';
 import type { DailyReportInput } from '../src/domain/dailyImport';
-import { validatePortableBackupV7 } from '../server/sourceBackup';
+import { validatePortableBackupV8 } from '../server/sourceBackup';
 
 const databaseUrl=process.env.TEST_DATABASE_URL;
 const integration=databaseUrl?describe:describe.skip;
@@ -26,7 +26,7 @@ integration('stock-only daily import API',()=>{
   beforeEach(async()=>{await pool.query('TRUNCATE command_receipts,history_events,jobs,workspace CASCADE');await new WorkspaceStore(pool).initialize(createDefaultSettings())});
   after(async()=>{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));await pool.end()});
 
-  it('imports only anonymous stock history and round-trips V7 without any order projection',async()=>{
+  it('imports only anonymous stock history and round-trips V8 without any order projection',async()=>{
     const reports=[report('2026-10-26',30,10,5,35),report('2026-10-27',35,5,10,30)];
     const preview=await previewReports(reports);assert.equal(preview.requiresReconcile,false);assert.deepEqual(preview.formulaDifferences,[]);assert.deepEqual(preview.continuityDifferences,[]);
     assert.equal(preview.reports.length,2);assert.equal('newOrders' in preview,false);
@@ -35,7 +35,7 @@ integration('stock-only daily import API',()=>{
     const inventory=await get('/api/inventory');assert.equal(inventory.items[0].totalOnHand,30);assert.equal(inventory.baselineDate,'2026-10-26');
     assert.deepEqual((await get('/api/inventory/orders')).orders,[]);assert.equal((await get('/api/data')).total,0);
     const anonymous=await pool.query('SELECT count(*)::integer count FROM inventory_ledger WHERE source_order_id IS NULL AND job_id IS NULL');assert.ok(anonymous.rows[0].count>=5);
-    const backup=await get('/api/backup');assert.equal(backup.schemaVersion,7);assert.equal(backup.baselineHistory.observations.length,0);assert.equal(backup.baselineHistory.inventoryImports.length,2);validatePortableBackupV7(backup);
+    const backup=await get('/api/backup');assert.equal(backup.schemaVersion,8);assert.equal(backup.baselineHistory.observations.length,0);assert.equal(backup.baselineHistory.inventoryImports.length,2);validatePortableBackupV8(backup);
     await ok(await command(1,'stock-reset',{type:'workspace.resetDemo',date:'2026-11-16'}));
     await ok(await command(2,'stock-restore',{type:'workspace.restore',backup}));
     assert.equal((await get('/api/inventory')).items[0].totalOnHand,30);assert.deepEqual((await get('/api/inventory/orders')).orders,[]);

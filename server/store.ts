@@ -17,7 +17,7 @@ import type { SourceImportInput, SourceImportPreviewContext } from "../src/domai
 import type { PortableSourceData, PortableSourceDataWithReviews } from "../src/domain/sourceTypes";
 import type { PortableInventoryData, PortableWorkspaceBackupV4 } from "../src/domain/inventoryTypes";
 import type { PortableProductionProgress, PortableWorkspaceBackupV5 } from "../src/domain/productionProgress";
-import { clearInventoryData, exportBaselineHistory, exportInventoryData, exportSourceData, portableBackupV5, portableBackupV6, portableBackupV7, restoreBaselineHistory, restoreInventoryData, restoreSourceData, validatePortableBackupV3, validatePortableBackupV4, validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7 } from "./sourceBackup";
+import { clearInventoryData, exportBaselineHistory, exportInventoryData, exportSourceData, portableBackupV5, portableBackupV6, portableBackupV8, restoreBaselineHistory, restoreInventoryData, restoreSourceData, validatePortableBackupV3, validatePortableBackupV4, validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8 } from "./sourceBackup";
 import {
   clearSourceData,
   createJobFromSource,
@@ -25,6 +25,7 @@ import {
   getSourceOrder,
   listSourceOrders,
   setDeliveryStatus,
+  setOrderNotes,
 } from "./sourceData";
 import { executeSourceImportReview, getSourceImportReview, listSourceImportReviews } from "./sourceReview";
 import {
@@ -47,7 +48,7 @@ import type { DailyReportInput } from "../src/domain/dailyImport";
 import { importDailyReports, listSourceOrderObservations, previewDailyReports, setPlanningControl } from "./dailyImport";
 import { importNextDaySourceBatch, previewNextDaySourceImport, readSapImportContext } from './nextDayImport';
 import type { PortableBaselineHistory } from "../src/domain/dailyImport";
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7 } from "../src/domain/baselineBackup";
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8 } from "../src/domain/baselineBackup";
 import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
 
 export interface CommandActor {
@@ -195,13 +196,13 @@ export class WorkspaceStore {
     return result.rows.map(row => ({ id: row.id, fileName: row.file_name, asOfDate: String(row.as_of_date).slice(0, 10), importedAt: new Date(row.imported_at).toISOString(), rowCount: row.row_count }));
   }
 
-  async getPortableBackup(): Promise<PortableWorkspaceBackupV7> {
+  async getPortableBackup(): Promise<PortableWorkspaceBackupV8> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const loaded = await loadWorkspace(client, false);
       const sourceData = await exportSourceData(client);
-      const result = portableBackupV7(stripContinuationProjection(loaded.state), sourceData, await exportInventoryData(client), await exportProductionProgress(client), await exportBaselineHistory(client),await exportDailyPlanning(client));
+      const result = portableBackupV8(stripContinuationProjection(loaded.state), sourceData, await exportInventoryData(client), await exportProductionProgress(client), await exportBaselineHistory(client),await exportDailyPlanning(client));
       assertPortableBackupSize(result);
       await client.query("COMMIT");
       return result;
@@ -211,11 +212,11 @@ export class WorkspaceStore {
     } finally { client.release(); }
   }
 
-  async getPreviousPortableBackup(): Promise<PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | null> {
+  async getPreviousPortableBackup(): Promise<PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV8 | null> {
     const current = await this.getWorkspaceWithPreviousSource();
     if (!current.previousBackup) return null;
     const result = current.previousBaselineHistoryBackup
-      ? current.previousDailyPlanningBackup?portableBackupV7(stripContinuationProjection(current.previousBackup), current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup,current.previousDailyPlanningBackup)
+      ? current.previousDailyPlanningBackup?portableBackupV8(stripContinuationProjection(current.previousBackup), current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup,current.previousDailyPlanningBackup)
       : portableBackupV6(current.previousBackup, current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup)
       : portableBackupV5(current.previousBackup, current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress());
     assertPortableBackupSize(result);
@@ -312,7 +313,8 @@ export class WorkspaceStore {
             assertPortableBackupSize(command.backup);
             {
               const backup = "planning" in command.backup
-                ? (command.backup.schemaVersion === 7 ? validatePortableBackupV7(command.backup)
+                ? (command.backup.schemaVersion === 8 ? validatePortableBackupV8(command.backup)
+                  : command.backup.schemaVersion === 7 ? validatePortableBackupV7(command.backup)
                   : command.backup.schemaVersion === 6 ? validatePortableBackupV6(command.backup)
                   : command.backup.schemaVersion === 5 ? validatePortableBackupV5(command.backup)
                   : "inventory" in command.backup ? validatePortableBackupV4(command.backup) : validatePortableBackupV3(command.backup))
@@ -423,6 +425,11 @@ export class WorkspaceStore {
           }
           case "data.setDeliveryStatus": {
             const result = await setDeliveryStatus(client, current.state, command.sourceOrderId, command.delivered, command.reason, nowIso);
+            nextState = result.state;
+            break;
+          }
+          case "data.setOrderNotes": {
+            const result = await setOrderNotes(client, current.state, command.sourceOrderId, command.notes, nowIso);
             nextState = result.state;
             break;
           }

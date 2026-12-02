@@ -85,7 +85,11 @@ export interface InventoryDraftRequest {
   fromDate: string;
   toDate: string;
   demandThrough?: string;
+  /** Exact customer-order issue dates selected for this draft. Present and empty means no new demand. */
+  issueDates?: string[];
   sourceOrderIds?: string[];
+  planningMode?: "preference" | "balanced";
+  includeStockReplenishment?: boolean;
   /** Combine compatible orders with the same due date into one physical production batch. */
   combineSameProduct?: boolean;
 }
@@ -209,6 +213,8 @@ export interface InventoryOrderProgress extends InventoryBucketKey {
   netToPlan: number;
   historicalStatus: InventoryHistoricalStatus;
   needsReview: boolean;
+  planningEligible?: boolean;
+  manualNotes?: string;
   planningControl?: 'active' | 'hold' | 'cancel' | 'review';
   planningControlReason?: string;
 }

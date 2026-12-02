@@ -116,6 +116,8 @@ export type DeliverySource = "import" | "manual" | null;
 export type SourceProductionStatus = JobStatus | "unplanned" | "stock-ready" | "external-complete";
 
 export interface SourceOrderSummary extends SourceOrderFields {
+  /** Planner-owned notes. Independent from the imported SAP remark/status field. */
+  manualNotes: string;
   netToPlan?: number;
   /** True when stock reservations and ledger movements govern this order. */
   inventoryTracked: boolean;
@@ -196,7 +198,7 @@ export interface PortableSourceData {
   orders: Array<{
     id: string; doNo: string; materialCode: string; latestVersion: number; latestImportId: string;
     deliveryStatus: DeliveryStatus; deliverySource: DeliverySource; deliveryRecordedAt: string | null;
-    deliveryReason: string | null; needsReview: boolean; updatedAt: string;
+    deliveryReason: string | null; needsReview: boolean; manualNotes?: string; updatedAt: string;
   }>;
   versions: Array<{
     sourceOrderId: string; version: number; importId: string; fields: SourceOrderFields;

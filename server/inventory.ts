@@ -59,6 +59,7 @@ interface OrderRow {
   admission_ordinal:number|null;
   admission_target_date:string|Date|null;
   admission_priority_ordinal:number|null;
+  manual_notes:string;
 }
 
 interface BalanceRow { item_id: string; medication: string; fmr_omed: string; quantity_scaled: string }
@@ -645,12 +646,15 @@ export async function getOrderProgress(pool: pg.Pool, state: AppState): Promise<
       const reserved = numeric(reservations.rows.find(value => value.source_order_id === row.source_order_id)?.quantity_scaled ?? "0");
       const scheduled = (await Promise.all(state.jobs.filter(job => jobHasSourceOrder(job,row.source_order_id) && (job.status === "pending" || job.status === "running")).map(async job => Math.max(0, jobAllocationScaled(job,row.source_order_id,item.unit) - await jobSourceProductionTotal(client, job.id,row.source_order_id))))).reduce((a,b)=>a+b,0);
       const need = row.historical_status === "done" ? 0 : orderNeedScaled(ordered, delivered, reserved);
+      const netToPlan = Math.max(0, need - Math.max(0, scheduled));
+      const needsReview = row.needs_review || row.planning_control === "review" || (row.historical_status === "done" && reserved < Math.max(0, ordered-delivered));
       orders.push({ sourceOrderId: row.source_order_id, itemId: row.item_id, doNo: row.do_no, materialCode: row.material_code,
         description: row.description, dueDate: dbDate(row.due_date), unit: row.unit, medication: row.medication, fmrOmed: row.fmr_omed,
         ordered: scaledToQuantity(row.unit, ordered), produced: scaledToQuantity(row.unit, produced), delivered: scaledToQuantity(row.unit, delivered),
         reserved: scaledToQuantity(row.unit, reserved), orderNeed: scaledToQuantity(row.unit, need), scheduledUnreceived: scaledToQuantity(row.unit, Math.max(0, scheduled)),
-        netToPlan: scaledToQuantity(row.unit, Math.max(0, need - Math.max(0, scheduled))), historicalStatus: row.historical_status,
-        needsReview: row.needs_review || row.planning_control === "review" || (row.historical_status === "done" && reserved < Math.max(0, ordered-delivered)),
+        netToPlan: scaledToQuantity(row.unit, netToPlan), historicalStatus: row.historical_status,
+        needsReview, planningEligible: Boolean(row.admission_batch_id && row.historical_status === "pending" && row.planning_control === "active" && !needsReview && netToPlan > 0),
+        manualNotes: row.manual_notes,
         planningControl: row.planning_control, ...(row.planning_control_reason ? { planningControlReason: row.planning_control_reason } : {}) });
     }
     await client.query("COMMIT");
@@ -669,10 +673,12 @@ export async function buildPlanningDemand(client: pg.PoolClient, state: AppState
   const postedByJob=new Map(postedRows.rows.map(row=>[row.job_id,numeric(row.total)]));
   const movementTotals=await movementTotalsByOrder(client);const deliveredByOrder=new Map<string,number>();for(const order of rows)deliveredByOrder.set(order.source_order_id,order.historical_status==="out"?numeric(order.ordered_quantity_scaled):movementTotals.get(order.source_order_id)?.delivered??0);
   const selected = request.sourceOrderIds ? new Set(request.sourceOrderIds) : null;
+  const issueDates = request.issueDates ? new Set(request.issueDates) : null;
   const result: InventoryPlanningDemandRow[] = [];
   const details:Array<{order:OrderRow;item:ItemRow;core:number;scheduled:number}>=[],coreByItem=new Map<string,number>();
   for(const order of rows){
-    if(!order.admission_batch_id||order.historical_status!=="pending"||order.planning_control!=="active"||(selected?!selected.has(order.source_order_id):dbDate(order.due_date)>(request.demandThrough??request.toDate)))continue;
+    const issueDate=dbDate(order.due_date);
+    if(!order.admission_batch_id||order.historical_status!=="pending"||order.planning_control!=="active"||order.needs_review||(selected?!selected.has(order.source_order_id):issueDates?!issueDates.has(issueDate):issueDate>(request.demandThrough??request.toDate)))continue;
     const item=items.get(order.item_id)!;if(item.unit==="Bags"&&!item.bag_weight_kg)continue;
     const ordered=numeric(order.ordered_quantity_scaled),delivered=deliveredByOrder.get(order.source_order_id)??0;
     const reserved=numeric(reservationRows.rows.find(row=>row.source_order_id===order.source_order_id)?.quantity_scaled??"0");
@@ -680,6 +686,11 @@ export async function buildPlanningDemand(client: pg.PoolClient, state: AppState
     const scheduled=(await Promise.all(state.jobs.filter(job=>jobHasSourceOrder(job,order.source_order_id)&&(job.status==="pending"||job.status==="running")).map(async job=>Math.max(0,jobAllocationScaled(job,order.source_order_id,item.unit)-await jobSourceProductionTotal(client,job.id,order.source_order_id))))).reduce((total,value)=>total+value,0);
     const cohort=bucketKey(item.id,order.medication,order.fmr_omed);
     details.push({order,item,core,scheduled});coreByItem.set(cohort,(coreByItem.get(cohort)??0)+core);
+  }
+  if(selected){
+    const eligible=new Set(details.filter(detail=>detail.core-detail.scheduled>0&&(!issueDates||issueDates.has(dbDate(detail.order.due_date)))).map(detail=>detail.order.source_order_id));
+    const stale=request.sourceOrderIds!.filter(id=>!eligible.has(id));
+    if(stale.length)throw new ApiError(409,"STALE_ORDER_SELECTION","One or more selected orders are no longer eligible for planning. Refresh the order list and try again.");
   }
   const extraOwner=new Set<string>();
   for(const detail of details){
@@ -693,7 +704,7 @@ export async function buildPlanningDemand(client: pg.PoolClient, state: AppState
       unit:order.unit,bagWeightKg:item.bag_weight_kg,strategy:item.strategy??"mto",purpose:"mto",sourceOrderId:order.source_order_id,
       orderNo:order.do_no,dueDate:dbDate(order.due_date),priorityDate:dbDate(order.admission_target_date!),priorityOrdinal:order.admission_priority_ordinal!,notBefore:scheduleFloor(state.settings,request.fromDate,nowIso),sourceAllocationQuantity:scaledToQuantity(order.unit,orderDemand),quantity:scaledToQuantity(order.unit,demand),medication:order.medication,fmrOmed:order.fmr_omed});
   }
-  for(const item of items.values()){
+  if(request.includeStockReplenishment!==false)for(const item of items.values()){
     if(item.strategy!=="mts"||item.needs_review||!item.target_quantity_scaled||(item.unit==="Bags"&&!item.bag_weight_kg))continue;
     const physical=balances.filter(row=>row.item_id===item.id&&!row.medication&&!row.fmr_omed).reduce((total,row)=>total+numeric(row.quantity_scaled),0);
     const itemOrderIds=new Set(rows.filter(order=>order.item_id===item.id&&!order.medication&&!order.fmr_omed).map(order=>order.source_order_id));
@@ -865,7 +876,7 @@ async function findItemByMaterial(client: pg.PoolClient, materialCode: string, l
   return result.rows[0] ?? null;
 }
 async function allItems(client: pg.PoolClient): Promise<ItemRow[]> { return (await client.query<ItemRow>("SELECT * FROM inventory_items WHERE workspace_id=1 ORDER BY material_code")).rows; }
-async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*,o.do_no,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
+async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*,o.do_no,o.manual_notes,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
 async function orderById(client: pg.PoolClient, id: string, lock: boolean): Promise<OrderRow> { const result = await client.query<OrderRow>(`SELECT io.*,o.do_no,i.material_code,i.description,i.unit,b.target_date admission_target_date FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 AND io.source_order_id=$1${lock ? " FOR UPDATE OF io" : ""}`, [id]); if (!result.rowCount) throw new ApiError(400,"INVENTORY_ORDER_NOT_FOUND","Inventory order not found."); return result.rows[0]; }
 
 export interface MovementInput { itemId:string; medication:string; fmrOmed:string; movementType:string; quantityDeltaScaled:number; occurredOn:string; recordedAt:string; postingKey:string; sourceOrderId?:string|null; jobId?:string|null; reversesMovementId?:string|null; importId?:string|null; note?:string|null; metadata?:unknown }

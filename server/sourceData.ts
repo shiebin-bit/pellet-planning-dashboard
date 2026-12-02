@@ -423,6 +423,25 @@ export async function setDeliveryStatus(
   };
 }
 
+export async function setOrderNotes(
+  client: pg.PoolClient,
+  state: AppState,
+  sourceOrderId: string,
+  notes: string,
+  nowIso: string,
+): Promise<SourceCommandResult> {
+  const updated = await client.query(
+    `UPDATE source_orders SET manual_notes=$2,updated_at=$3::timestamptz
+      WHERE workspace_id=1 AND id=$1`,
+    [sourceOrderId, notes, nowIso],
+  );
+  if (!updated.rowCount) throw new ApiError(400, "SOURCE_NOT_FOUND", "The source order no longer exists.");
+  return {
+    state: appendEvent(state, nowIso, "data.order.notes", notes ? "Updated source order notes." : "Cleared source order notes."),
+    sourceChanged: true,
+  };
+}
+
 export async function listSourceOrders(
   pool: pg.Pool | pg.PoolClient,
   query: URLSearchParams,
@@ -545,7 +564,7 @@ function sourceListRowsCte(where: string[], today: string): string {
          o.delivery_source, o.delivery_recorded_at, o.delivery_reason,
          (o.needs_review OR EXISTS(SELECT 1 FROM source_order_discrepancies d WHERE d.source_order_id=o.id AND d.status='pending') OR ${sourcePlanningMismatchSql()} OR
            (COALESCE(ip.is_inventory_tracked, false) AND COALESCE(ip.inventory_needs_review, false))) AS needs_review,
-         o.updated_at,
+         o.updated_at, o.manual_notes,
          ${effectiveFieldsSql()} AS fields, j.id AS job_id, j.status AS job_status, j.source_order_version AS job_source_version,
          j.source_snapshot AS job_source_snapshot,
          ${effectiveDeliveryDateSql()} AS delivery_date, o.do_no, o.material_code,
@@ -624,6 +643,7 @@ interface SourceDbView {
   inventory_unit?: "MT" | "Bags" | null;
   planning_control?: 'active'|'hold'|'cancel'|'review'|null;
   planning_control_reason?: string|null;
+  manual_notes: string;
 }
 
 interface SourceListResult {
@@ -638,7 +658,7 @@ function sourceViewSql(where: string): string {
     o.delivery_source, o.delivery_recorded_at, o.delivery_reason,
     (o.needs_review OR EXISTS(SELECT 1 FROM source_order_discrepancies d WHERE d.source_order_id=o.id AND d.status='pending') OR ${sourcePlanningMismatchSql()} OR
       (COALESCE(ip.is_inventory_tracked, false) AND COALESCE(ip.inventory_needs_review, false))) AS needs_review,
-    o.updated_at,
+    o.updated_at, o.manual_notes,
     ${effectiveFieldsSql()} AS fields, ${productionStatusSql()} AS production_status, j.id AS job_id, j.status AS job_status, j.source_order_version AS job_source_version,
     j.source_snapshot AS job_source_snapshot,
     COALESCE(ip.is_inventory_tracked, false) AS is_inventory_tracked,
@@ -804,6 +824,7 @@ function toSummary(row: SourceDbView, today: string): SourceOrderSummary {
     importId: row.import_id,
     importFileName: row.file_name,
     importAsOfDate: asOfDate,
+    manualNotes: row.manual_notes,
     ...row.fields,
     deliveryStatus: row.delivery_status,
     deliverySource: row.delivery_source,

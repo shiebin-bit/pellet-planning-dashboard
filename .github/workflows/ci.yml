@@ -79,6 +79,7 @@ jobs:
             output/playwright/carryover/
             output/playwright/batch-orders/
             output/playwright/draft-bulk/
+            output/playwright/issue-selection/
           if-no-files-found: ignore
       - name: Stop native test database
         if: always()
@@ -106,5 +107,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Millplan-Windows-x64
-          path: output/installer/Millplan-Setup-*.exe
+          path: |
+            output/installer/Millplan-Setup-*.exe
+            output/installer/Millplan-Setup-*.exe.blockmap
+            output/installer/latest.yml
           if-no-files-found: error

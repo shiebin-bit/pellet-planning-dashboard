@@ -3,12 +3,14 @@ import { getJobSourceAllocations } from '../domain/jobSources';
 import type { Job } from '../domain/types';
 import type { SourceOrderDetail } from '../domain/sourceTypes';
 import { readSourceOrder } from './dataApi';
+import { useWorkspace } from './workspace';
 
 /** Fill legacy display gaps without changing saved allocations or source snapshots. */
-export function useOrderMetadata(jobs: Job[], enabled: boolean) {
+export function useOrderMetadata(jobs: Job[], enabled: boolean, forceMetadata = false) {
+  const { savedAt } = useWorkspace();
   const requests = new Map<string, string>();
   for (const job of jobs) for (const row of getJobSourceAllocations(job)) {
-    if (!row.sourceSnapshot.deliveryDate || !(row.sourceSnapshot.shipToParty || row.sourceSnapshot.soldToParty)) {
+    if (forceMetadata || !row.sourceSnapshot.deliveryDate || !(row.sourceSnapshot.shipToParty || row.sourceSnapshot.soldToParty)) {
       requests.set(row.sourceOrderId, job.productCode.trim().toLowerCase());
     }
   }
@@ -36,6 +38,6 @@ export function useOrderMetadata(jobs: Job[], enabled: boolean) {
     };
     void Promise.all(Array.from({length: Math.min(4, rows.length)}, worker)).then(() => {if (active) setLoading(false);});
     return () => {active = false;};
-  }, [requestKey, enabled, attempt]);
+  }, [requestKey, enabled, attempt, savedAt]);
   return {metadata, loading, failed, retry: () => setAttempt(value => value + 1)};
 }

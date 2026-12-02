@@ -22,6 +22,13 @@
 .detail-dialog .inventory-inline-form>div:first-child { flex-basis: 100%; overflow-wrap: anywhere; }
 .draft-combine-option { display: flex; align-items: center; gap: 9px; padding-block: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .draft-combine-option input { flex: 0 0 auto; width: 17px; height: 17px; }
+.draft-planning-options { display: grid; grid-template-columns: minmax(300px,1.35fr) minmax(260px,1fr); gap: 16px; margin: 16px 0 8px; }
+.draft-planning-options > fieldset { min-width: 0; padding: 12px; border: 1px solid var(--border); }
+.draft-planning-options legend { padding: 0 5px; font-size: 12px; font-weight: 700; }
+.draft-planning-options > fieldset > label { display: flex; align-items: flex-start; gap: 9px; padding: 7px; cursor: pointer; }
+.draft-planning-options > fieldset input { margin-top: 3px; }
+.draft-planning-options > fieldset span,.draft-planning-options > fieldset strong,.draft-planning-options > fieldset small { display: block; }
+.draft-planning-options > fieldset small { margin-top: 3px; color: var(--muted); line-height: 1.45; }
 .draft-edit-table details { margin-top: 8px; }
 .draft-edit-table td:first-child { min-width: 240px; max-width: 380px; overflow-wrap: anywhere; }
 .draft-edit-table td:first-child > strong { display: block; font-size: 16px; line-height: 1.4; }
@@ -47,5 +54,5 @@
 @media(max-width:600px) {
   .inventory-workspace .product-identity-details > summary { min-height: var(--control-touch-height,44px); }
   .stock-records-table .button { min-height: var(--control-touch-height,44px); }
-  .draft-card-filters,.draft-bulk-controls{grid-template-columns:1fr}.draft-selection-bar>*{width:100%}.draft-selection-bar .text-link{text-align:left}.draft-bulk-header{display:block}.draft-bulk-header .text-link{margin-top:10px}.draft-bulk-actions .button{width:100%}
+  .draft-card-filters,.draft-bulk-controls,.draft-planning-options{grid-template-columns:1fr}.draft-selection-bar>*{width:100%}.draft-selection-bar .text-link{text-align:left}.draft-bulk-header{display:block}.draft-bulk-header .text-link{margin-top:10px}.draft-bulk-actions .button{width:100%}
 }

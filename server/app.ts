@@ -165,7 +165,7 @@ export function createApp(options: AppOptions): express.Express {
   }));
 
   app.get("/api/backup", requireAdmin, asyncRoute(async (_request, response) => {
-    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v7.json"`);
+    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v8.json"`);
     response.json(await options.store.getPortableBackup());
   }));
 
@@ -265,7 +265,7 @@ export function createApp(options: AppOptions): express.Express {
 function disabledAutomaticBackupStatus(): AutomaticBackupStatus {
   return {
     enabled: false,
-    format: "portable-v7",
+    format: "portable-v8",
     intervalHours: 24,
     retentionCount: 14,
     state: "disabled",
@@ -365,7 +365,7 @@ function sourcePreviewContext(value: unknown): SourceImportPreviewContext {
 
 function inventoryDraftRequest(value: unknown): InventoryDraftRequest {
   if (!plainObject(value)) throw badRequest("Inventory draft request must be a JSON object.");
-  const allowed = new Set(["fromDate", "toDate", "sourceOrderIds", "demandThrough", "combineSameProduct"]);
+  const allowed = new Set(["fromDate", "toDate", "sourceOrderIds", "demandThrough", "issueDates", "planningMode", "includeStockReplenishment", "combineSameProduct"]);
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw badRequest(`Inventory draft field ${key} is not supported.`);
   if (!validDate(value.fromDate) || !validDate(value.toDate)) throw badRequest("Inventory draft dates must be valid YYYY-MM-DD dates.");
   if ((value.fromDate as string) > (value.toDate as string)) throw badRequest("Inventory draft fromDate cannot be after toDate.");
@@ -373,6 +373,23 @@ function inventoryDraftRequest(value: unknown): InventoryDraftRequest {
   if (days > 31) throw badRequest("Inventory drafts may span at most 31 days.");
   const result: InventoryDraftRequest = { fromDate: value.fromDate as string, toDate: value.toDate as string };
   if(value.demandThrough!==undefined){if(!validDate(value.demandThrough))throw badRequest("Order demand cutoff must be a valid date.");result.demandThrough=value.demandThrough as string;}
+  if (Object.prototype.hasOwnProperty.call(value, "issueDates")) {
+    if (!Array.isArray(value.issueDates) || value.issueDates.length > 366) throw badRequest("issueDates must be an array of 366 dates or fewer.");
+    const issueDates = value.issueDates.map((date, index) => {
+      if (!validDate(date)) throw badRequest(`issueDates[${index}] must be a valid YYYY-MM-DD date.`);
+      return date;
+    });
+    if (new Set(issueDates).size !== issueDates.length) throw badRequest("issueDates cannot contain duplicates.");
+    result.issueDates = issueDates;
+  }
+  if (value.planningMode !== undefined) {
+    if (value.planningMode !== "preference" && value.planningMode !== "balanced") throw badRequest("planningMode must be preference or balanced.");
+    result.planningMode = value.planningMode;
+  }
+  if (value.includeStockReplenishment !== undefined) {
+    if (typeof value.includeStockReplenishment !== "boolean") throw badRequest("includeStockReplenishment must be true or false.");
+    result.includeStockReplenishment = value.includeStockReplenishment;
+  }
   if (value.combineSameProduct !== undefined) {
     if (typeof value.combineSameProduct !== "boolean") throw badRequest("combineSameProduct must be true or false.");
     result.combineSameProduct = value.combineSameProduct;

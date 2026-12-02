@@ -65,6 +65,8 @@ integration("authentication and authorization API",()=>{
     }
     const command={expectedRevision:0,commandId:"viewer-write",command:{type:"workspace.resetDemo",date:"2026-11-30"}};
     assert.equal((await call("/api/commands",command,viewerCookie)).status,403);
+    const notesCommand={expectedRevision:1,commandId:"viewer-notes",command:{type:"data.setOrderNotes",sourceOrderId:"fictional-order",notes:"Not allowed"}};
+    assert.equal((await call("/api/commands",notesCommand,viewerCookie)).status,403);
     assert.equal((await call("/api/inventory/draft",{fromDate:"2026-12-01",toDate:"2026-12-01"},viewerCookie)).status,403);
     assert.equal((await call("/api/data/preview",{},viewerCookie)).status,403);
     assert.equal((await call("/api/inventory/daily-import/preview",{},viewerCookie)).status,403);

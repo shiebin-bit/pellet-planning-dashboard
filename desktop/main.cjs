@@ -2,9 +2,12 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { app, BrowserWindow, dialog, Menu, nativeImage, Notification, safeStorage, session, shell, Tray } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const { startBackend } = require("./backend-process.cjs");
 const runtime = require("./runtime.cjs");
 const { appendStartupLog, redactSensitive, registerSecret } = require("./startup-log.cjs");
+const { createUpdateController } = require("./updater.cjs");
+const { prepareUpdateInstallLifecycle } = require("./update-install.cjs");
 
 let paths;
 let initialArguments;
@@ -35,6 +38,7 @@ async function runOwnerInstance() {
   let mainWindow;
   let startupWindow;
   let tray;
+  let updateController;
   let quitting = false;
   let shutdownFinished = false;
   let startupFinished = false;
@@ -122,12 +126,26 @@ async function runOwnerInstance() {
       startupFinished = true;
       startupWindow?.destroy();
       startupWindow = undefined;
+      updateController = createUpdateController({
+        updater: autoUpdater,
+        currentVersion: app.getVersion(),
+        enabled: app.isPackaged && process.platform === "win32",
+        installDirectory: path.dirname(process.execPath),
+        showMessageBox: showDesktopMessageBox,
+        authorize: action => requireDesktopAdministrator(`${action} application updates`),
+        prepareInstall: prepareUpdateInstall,
+        onDownloadStarted: info => setUpdateProgress({ percent: 0, version: info.version }),
+        onProgress: progress => setUpdateProgress(progress),
+        logError,
+      });
+      installApplicationMenu();
       if (!initialArguments.hidden) mainWindow.show();
+      setTimeout(() => { void updateController.check(); }, 1_500).unref?.();
     } catch (error) {
       if (!quitting && !backendCrashHandled) await logError("Desktop startup failed", error);
       const cleaned = await shutdownRuntime({ stopAdopted: false });
       if (quitting || backendCrashHandled) break;
-      if (!cleaned) {
+      if (!cleaned.ok) {
         await requestFullQuit();
         break;
       }
@@ -203,6 +221,27 @@ async function runOwnerInstance() {
     return item;
   }
 
+  function installApplicationMenu() {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      {
+        label: "File",
+        submenu: [
+          { label: "Open Millplan", click: showMainWindow },
+          { type: "separator" },
+          { label: "Quit", click: () => void requestFullQuit() },
+        ],
+      },
+      {
+        label: "Help",
+        submenu: [
+          { label: "Check for updates…", click: () => void updateController.check({ manual: true }) },
+          { type: "separator" },
+          { label: `Millplan ${app.getVersion()}`, enabled: false },
+        ],
+      },
+    ]));
+  }
+
   async function chooseDatabaseBackup() {
     if (!await requireDesktopAdministrator()) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -227,7 +266,7 @@ async function runOwnerInstance() {
     await backupQueue;
   }
 
-  async function requireDesktopAdministrator() {
+  async function requireDesktopAdministrator(action = "access desktop administration features") {
     try {
       const origin = `http://127.0.0.1:${config.httpPort}`;
       const cookies = await session.defaultSession.cookies.get({ url: origin, name: 'millplan_session' });
@@ -239,7 +278,12 @@ async function runOwnerInstance() {
       if (response.ok && user?.active && user.role === 'admin' && !user.mustChangePassword) return true;
     } catch { /* Fail closed if the local session cannot be checked. */ }
     showMainWindow();
-    await dialog.showMessageBox({ type: 'info', title: 'Administrator sign-in required', message: 'Sign in to Millplan as an administrator to access database backups.' });
+    await showDesktopMessageBox({
+      type: 'info',
+      title: 'Administrator sign-in required',
+      message: `Sign in to Millplan as an administrator to ${action}.`,
+      buttons: ['OK'],
+    });
     return false;
   }
 
@@ -260,15 +304,58 @@ async function runOwnerInstance() {
     app.quit();
   }
 
+  async function prepareUpdateInstall() {
+    if (quitting) return false;
+    quitting = true;
+    tray?.destroy();
+    tray = undefined;
+    startupWindow?.hide();
+    mainWindow?.hide();
+    const prepared = await prepareUpdateInstallLifecycle({
+      waitForBackup: () => backupQueue.catch(() => undefined),
+      shutdownRuntime,
+      handleUnsafeState: handleUnsafeUpdateCleanup,
+    });
+    if (prepared.ready) shutdownFinished = true;
+    return prepared;
+  }
+
+  async function handleUnsafeUpdateCleanup(serviceState) {
+    const choice = await showDesktopMessageBox({
+      type: "error",
+      title: "Update installation stopped",
+      message: "Millplan could not safely stop all local services.",
+      detail: `The update was not started.\n\nBackend: ${serviceState.backend}\nDatabase: ${serviceState.database}\n\nMillplan must close because its workspace is no longer fully operational. Restart it after closing; the existing private database will be reused.`,
+      buttons: ["Retry cleanup", "Close Millplan"],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (choice.response === 0) {
+      const retried = await shutdownRuntime();
+      if (!retried.ok) await showDesktopMessageBox({
+        type: "error",
+        title: "Cleanup is still incomplete",
+        message: "Millplan still could not confirm that all local services stopped.",
+        detail: `Backend: ${retried.backend}\nDatabase: ${retried.database}\n\nThe update remains cancelled. Close Millplan, then restart it before trying again.`,
+        buttons: ["Close Millplan"],
+        noLink: true,
+      });
+    }
+    shutdownFinished = true;
+    app.quit();
+  }
+
   function shutdownRuntime(options = {}) {
     const operation = shutdownRuntimeTail.then(() => shutdownRuntimeOnce(options));
-    shutdownRuntimeTail = operation.catch(() => false);
+    shutdownRuntimeTail = operation.catch(() => ({ ok: false, backend: "unknown", database: "unknown" }));
     return operation;
   }
 
   async function shutdownRuntimeOnce({ stopAdopted = true } = {}) {
     let failure;
     let backendExited = true;
+    let databaseState = databaseRunning ? "running" : "stopped";
     if (server) {
       try {
         await server.shutdown();
@@ -282,11 +369,35 @@ async function runOwnerInstance() {
       try {
         await runtime.stopDatabase(paths, config, password);
         databaseRunning = false;
-      } catch (error) { failure ||= error; }
+        databaseState = "stopped";
+      } catch (error) {
+        databaseState = "unknown";
+        failure ||= error;
+      }
     }
     if (backendExited) database = undefined;
     if (failure) await logError("Desktop shutdown was incomplete", failure);
-    return backendExited;
+    return {
+      ok: backendExited && !failure,
+      backend: backendExited ? "stopped" : "unknown",
+      database: databaseState,
+    };
+  }
+
+  function setUpdateProgress(progress) {
+    if (!progress) {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
+      tray?.setToolTip("Millplan");
+      return;
+    }
+    const percent = Math.round(progress.percent || 0);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(percent / 100);
+    tray?.setToolTip(`Millplan — downloading update ${percent}%`);
+  }
+
+  function showDesktopMessageBox(options) {
+    const owner = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : undefined;
+    return owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options);
   }
 
   function createMainWindow(port) {

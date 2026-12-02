@@ -75,6 +75,17 @@ integration("inventory API", () => {
     assert.equal(draft.demand.filter((row: any) => row.purpose === "mto").reduce((n: number, row: any) => n + row.quantity, 0), 70);
     assert.equal(draft.demand.filter((row: any) => row.purpose === "mts").reduce((n: number, row: any) => n + row.quantity, 0), 20);
     assert.equal(draft.demand.reduce((n: number, row: any) => n + row.quantity, 0), 90);
+    for (const emptySelection of [{ issueDates: [] }, { sourceOrderIds: [] }]) {
+      for (const includeStockReplenishment of [true, false]) {
+        const response = await fetch(`${baseUrl}/api/inventory/draft`, {
+          method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+          body: JSON.stringify({ fromDate: malaysiaToday(), toDate: addDays(malaysiaToday(), 3), ...emptySelection, includeStockReplenishment }),
+        });
+        const emptyDraft = await json(response);
+        assert.equal(emptyDraft.demand.filter((row: any) => row.purpose === "mto").length, 0);
+        assert.equal(emptyDraft.demand.filter((row: any) => row.purpose === "mts").reduce((sum: number, row: any) => sum + row.quantity, 0), includeStockReplenishment ? 20 : 0);
+      }
+    }
     const invalidCombine = await fetch(`${baseUrl}/api/inventory/draft`, {
       method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
       body: JSON.stringify({ fromDate: malaysiaToday(), toDate: addDays(malaysiaToday(), 3), combineSameProduct: "yes" }),
@@ -91,13 +102,13 @@ integration("inventory API", () => {
     assert.equal((await get<any[]>("/api/inventory/ledger")).filter(row => row.movementType === "baseline").length, 1);
 
     const backup = await get<any>("/api/backup");
-    assert.equal(backup.schemaVersion, 7);
+    assert.equal(backup.schemaVersion, 8);
     assert.equal(backup.inventory.items.length, 1);
     assert.equal(backup.inventory.ledger.length, 1);
     await ok(await command(2, "reset-after-backup", { type: "workspace.resetDemo", date: malaysiaToday() }));
     assert.equal((await get<InventorySnapshot>("/api/inventory")).items.length, 0);
     const previous = await get<any>("/api/backup/previous");
-    assert.equal(previous.schemaVersion, 7);
+    assert.equal(previous.schemaVersion, 8);
     assert.equal(previous.inventory.ledger.length, 1);
     await ok(await command(3, "restore-v4", { type: "workspace.restore", backup }));
     const restored = await get<InventorySnapshot>("/api/inventory");
@@ -122,6 +133,107 @@ integration("inventory API", () => {
     assert.deepEqual(await get<InventoryProductionSummary>("/api/inventory/production-summary?date=2026-10-18"), {
       revision: 1, date: "2026-10-18", netQuantityMt: 0, jobCount: 0, unconvertedCount: 0,
     });
+  });
+
+  it("filters nonconsecutive issue dates and rejects stale selected orders atomically", async () => {
+    await ok(await command(0, "seed-issue-dates", { type: "inventory.importBaseline", input: multiDateBaselineInput() }));
+    const progress = (await get<InventoryOrderProgressSnapshot>("/api/inventory/orders")).orders;
+    assert.equal(progress.length, 3);
+    assert.ok(progress.every(order => order.planningEligible === true));
+    const firstDate = addDays(malaysiaToday(), 1), lastDate = addDays(malaysiaToday(), 3);
+    let response = await fetch(`${baseUrl}/api/inventory/draft`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ fromDate: firstDate, toDate: lastDate, issueDates: [firstDate, lastDate], includeStockReplenishment: false }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    let draft = await response.json();
+    assert.deepEqual(draft.demand.map((row: any) => row.dueDate), [firstDate, lastDate]);
+
+    for (const emptySelection of [{ issueDates: [] }, { sourceOrderIds: [] }]) {
+      response = await fetch(`${baseUrl}/api/inventory/draft`, {
+        method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+        body: JSON.stringify({ fromDate: firstDate, toDate: lastDate, ...emptySelection, includeStockReplenishment: true }),
+      });
+      draft = await json(response);
+      assert.deepEqual(draft.demand, []);
+      assert.deepEqual(draft.jobs, []);
+    }
+    for (const invalid of [
+      { issueDates: [firstDate, firstDate] },
+      { issueDates: ["2026-02-30"] },
+      { issueDates: Array.from({ length: 367 }, (_, index) => addDays(firstDate, index)) },
+      { planningMode: "fastest" },
+      { includeStockReplenishment: "yes" },
+    ]) {
+      response = await fetch(`${baseUrl}/api/inventory/draft`, {
+        method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+        body: JSON.stringify({ fromDate: firstDate, toDate: lastDate, ...invalid }),
+      });
+      assert.equal(response.status, 400);
+    }
+
+    const middle = progress.find(order => order.dueDate === addDays(malaysiaToday(), 2))!;
+    response = await fetch(`${baseUrl}/api/inventory/draft`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ fromDate: firstDate, toDate: lastDate, issueDates: [firstDate], sourceOrderIds: [middle.sourceOrderId] }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, "STALE_ORDER_SELECTION");
+
+    const first = progress.find(order => order.dueDate === firstDate)!;
+    await ok(await command(1, "hold-selected-order", { type: "data.setPlanningControl", sourceOrderId: first.sourceOrderId, action: "hold", reason: "Planner review" }));
+    response = await fetch(`${baseUrl}/api/inventory/draft`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ fromDate: firstDate, toDate: lastDate, issueDates: [firstDate], sourceOrderIds: [first.sourceOrderId] }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, "STALE_ORDER_SELECTION");
+  });
+
+  it("stores independent notes idempotently, preserves them across import, and restores them from V8", async () => {
+    await ok(await command(0, "seed-order-notes", { type: "inventory.importBaseline", input: baselineInput() }));
+    const initial = (await get<InventoryOrderProgressSnapshot>("/api/inventory/orders")).orders[0];
+    assert.equal(initial.manualNotes, "");
+    const sourceBefore = await get<any>(`/api/data/${initial.sourceOrderId}`);
+    const auditBefore = Number((await pool.query<{ count: string }>("SELECT count(*)::text AS count FROM security_audit WHERE action='business.command' AND details->>'commandId'='set-order-notes'")).rows[0]?.count ?? 0);
+    const tooLong = await command(1, "reject-long-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "x".repeat(2_001) });
+    assert.equal(tooLong.status, 400);
+    assert.equal((await tooLong.json()).error.code, "INVALID_COMMAND");
+    const saved = await command(1, "set-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "Load after silo 3 clears." });
+    assert.equal(saved.status, 200, await saved.clone().text());
+    assert.equal((await saved.json()).revision, 2);
+    const stale = await command(1, "stale-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "Stale change" });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).error.code, "STALE_REVISION");
+    const retry = await command(1, "set-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "Load after silo 3 clears." });
+    assert.equal((await retry.json()).revision, 2);
+    const conflict = await command(2, "set-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "Different" });
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).error.code, "COMMAND_ID_CONFLICT");
+    let source = await get<any>(`/api/data/${initial.sourceOrderId}`);
+    assert.equal(source.manualNotes, "Load after silo 3 clears.");
+    assert.equal((await get<any>("/api/data")).items[0].manualNotes, "Load after silo 3 clears.");
+    assert.equal(source.version, sourceBefore.version);
+    assert.equal((await get<InventoryOrderProgressSnapshot>("/api/inventory/orders")).orders[0].manualNotes, "Load after silo 3 clears.");
+
+    await ok(await command(2, "reimport-with-notes", { type: "inventory.importBaseline", input: baselineInput() }));
+    source = await get<any>(`/api/data/${initial.sourceOrderId}`);
+    assert.equal(source.manualNotes, "Load after silo 3 clears.");
+    assert.equal(source.version, sourceBefore.version);
+    const backup = await get<any>("/api/backup");
+    assert.equal(backup.schemaVersion, 8);
+    assert.equal(backup.sourceData.orders[0].manualNotes, "Load after silo 3 clears.");
+    await ok(await command(3, "clear-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "" }));
+    assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "");
+    await ok(await command(4, "restore-notes-backup", { type: "workspace.restore", backup }));
+    assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "Load after silo 3 clears.");
+    const legacy = structuredClone(backup);
+    legacy.schemaVersion = 7;
+    for (const order of legacy.sourceData.orders) delete order.manualNotes;
+    await ok(await command(5, "restore-legacy-notes-backup", { type: "workspace.restore", backup: legacy }));
+    assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "");
+    const audits = await pool.query<{ count: string }>("SELECT count(*)::text AS count FROM security_audit WHERE action='business.command' AND details->>'commandId'='set-order-notes'");
+    assert.equal(Number(audits.rows[0]?.count), auditBefore + 1);
   });
 
   it("summarizes partial bag receipts and production reversals with immutable weights and explicit unknown coverage", async () => {
@@ -429,7 +541,7 @@ integration("inventory API", () => {
     summary=await get<InventoryProductionSummary>(`/api/inventory/production-summary?date=${malaysiaToday()}`);assert.equal(summary.netQuantityMt,30);assert.equal(summary.jobCount,1);
     assert.deepEqual(production.orderTotals.filter((row:any)=>row.total>0).map((row:any)=>[row.sourceOrderId,row.total]),[[source[0].id,30]]);
     const ledger=(await get<any[]>("/api/inventory/ledger")).filter(row=>row.jobId===job.id);assert.equal(ledger.reduce((sum,row)=>sum+row.quantityDelta,0),30);
-    const backup=await get<any>("/api/backup");assert.equal(backup.schemaVersion,7);assert.equal(backup.planning.jobs[0].sourceAllocations.length,2);
+    const backup=await get<any>("/api/backup");assert.equal(backup.schemaVersion,8);assert.equal(backup.planning.jobs[0].sourceAllocations.length,2);
   });
 
   it("rejects an edited draft that overbooks an order across multiple cards atomically",async()=>{
@@ -489,6 +601,22 @@ function baselineInput(): InventoryWorkbookInput {
       needsReview: false, opening: 30, production: 0, received: 0, salesReturn: 0, rework: 0, issue: 0, closing: 30, medication: "", fmrOmed: "" }],
     annotations: [],
   };
+}
+
+function multiDateBaselineInput(): InventoryWorkbookInput {
+  const input = baselineInput();
+  const template = input.orders[0].rows[0];
+  input.orders[0].rows = [
+    { ...template, doNo: "DO-DATE-1", materialCode: "7.101", description: "Date one feed", deliveryDate: addDays(malaysiaToday(), 1) },
+    { ...template, doNo: "DO-DATE-2", materialCode: "7.102", description: "Date two feed", deliveryDate: addDays(malaysiaToday(), 2) },
+    { ...template, doNo: "DO-DATE-3", materialCode: "7.103", description: "Date three feed", deliveryDate: addDays(malaysiaToday(), 3) },
+  ];
+  input.items = input.orders[0].rows.map(row => ({
+    materialCode: row.materialCode, description: row.description, unit: "MT" as const, bagWeightKg: null,
+    strategy: "mto" as const, targetQuantity: 0, needsReview: false, opening: 0, production: 0, received: 0,
+    salesReturn: 0, rework: 0, issue: 0, closing: 0, medication: "", fmrOmed: "",
+  }));
+  return input;
 }
 
 function manualDraftJob(sourceOrderId: string, itemId: string, quantity: number): InventoryDraftJob {

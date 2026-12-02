@@ -1,3 +1,4 @@
+const { selectIssueDatesThrough } = require('./issue-date-selection.cjs');
 const { historicalFixtureCommand } = require('./historical-fixture.cjs');
 const {planningAction}=require('./planning-actions.cjs');
 // Fictional data only. This suite refuses production and restores its isolated workspace.
@@ -132,12 +133,12 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   await command({type:'inventory.importBaseline',input:{fileName:'fictional-batches.xlsm',digest:'d'.repeat(64),asOfDate:yesterday,includeBaseline:true,orders:[{...sourceInput,rows:dueRows}],items:[dueRows[0],dueRows[2]].map(row=>({materialCode:row.materialCode,description:row.description,unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:0,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:0,medication:'',fmrOmed:''})),annotations:[],packingBinTotal:null}});
   await page.reload();await page.getByRole('button',{name:'Generate planning',exact:true}).click();
   const batchDialog=page.getByRole('dialog',{name:'Generate planning draft',exact:true});
-  await batchDialog.getByLabel('Plan from',{exact:true}).fill(tomorrow);await batchDialog.getByLabel('Plan through',{exact:true}).fill(tomorrow);await batchDialog.getByLabel('Orders due by',{exact:true}).fill(dueRows[3].deliveryDate);
-  const combineOption=batchDialog.getByRole('checkbox',{name:'Combine same-product orders with the same due date',exact:true});assert.equal(await combineOption.isChecked(),true);
+  await batchDialog.getByLabel('Plan from',{exact:true}).fill(tomorrow);await batchDialog.getByLabel('Plan through',{exact:true}).fill(tomorrow);await selectIssueDatesThrough(batchDialog, dueRows[3].deliveryDate);
+  const combineOption=batchDialog.getByRole('checkbox',{name:'Combine same-product orders with the same Goods Issue Date',exact:true});assert.equal(await combineOption.isChecked(),true);
   await batchDialog.getByRole('button',{name:'Generate draft',exact:true}).click();await batchDialog.locator('.draft-edit-table tbody tr').first().waitFor();
   assert.equal(await batchDialog.locator('.draft-edit-table tbody tr').count(),3);
   assert.deepEqual(await batchDialog.getByTestId('draft-new-card-table').locator('tbody tr td:nth-child(2) > strong').allTextContents(),['5220','5811','5220']);
-  await batchDialog.locator('.draft-edit-table details summary').first().click();const previewText=await batchDialog.locator('.draft-edit-table tbody tr').first().innerText();for(const expected of ['QA-BATCH-A1','QA-BATCH-A2','Due'])assert.ok(previewText.includes(expected));
+  await batchDialog.locator('.draft-edit-table details summary').first().click();const previewText=await batchDialog.locator('.draft-edit-table tbody tr').first().innerText();for(const expected of ['QA-BATCH-A1','QA-BATCH-A2','Issue'])assert.ok(previewText.includes(expected));
   await page.screenshot({path:path.join(output,'due-date-batches.png'),animations:'disabled'});
   await combineOption.uncheck();assert.equal(await batchDialog.locator('.draft-edit-table').count(),0);await batchDialog.getByRole('button',{name:'Generate draft',exact:true}).click();await batchDialog.locator('.draft-edit-table tbody tr').first().waitFor();assert.equal(await batchDialog.locator('.draft-edit-table tbody tr').count(),4);
   await combineOption.check();await batchDialog.getByRole('button',{name:'Generate draft',exact:true}).click();await batchDialog.locator('.draft-edit-table tbody tr').first().waitFor();

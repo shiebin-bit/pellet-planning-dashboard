@@ -25,6 +25,36 @@ describe('inventory draft scheduling', () => {
     expect(result.jobs.every(j => Number.isInteger(j.quantity))).toBe(true);
     expect(result.backlog).toEqual([]);
   });
+  it('keeps preference routing by default and water-fills exact demand across PMs in balanced mode', () => {
+    const state = createJob(createEmptyState(), {
+      date: FROM, lineId: 'PM1', orderNo: 'FIXED', productCode: 'OLD', description: 'Existing load', bin: '',
+      mode: 'bulk', bagCount: null, quantityMt: 5, remarks: '', inventoryItemId: 'old-item', productionPurpose: 'mto',
+    });
+    state.settings.rates = { PM1: 12, PM2: 10, PM3: 8, PM4: 6 };
+    const row = demand({ description: 'Unmatched feed', unit: 'MT', bagWeightKg: null, quantity: 60, sourceAllocationQuantity: 60 });
+    const preferred = planInventoryDraft(state, [row], { fromDate: FROM, toDate: FROM }, 1, NOW);
+    const balanced = planInventoryDraft(state, [row], { fromDate: FROM, toDate: FROM, planningMode: 'balanced' }, 1, NOW);
+    expect(preferred.jobs).toHaveLength(1);
+    expect(preferred.jobs[0]).toMatchObject({ lineId: 'PM3', quantity: 60 });
+    expect(balanced.jobs).toHaveLength(4);
+    expect(new Set(balanced.jobs.map(job => job.lineId))).toEqual(new Set(['PM1','PM2','PM3','PM4']));
+    expect(balanced.jobs.reduce((sum, job) => sum + job.quantity, 0)).toBe(row.quantity);
+    expect(balanced.jobs.flatMap(job=>job.sourceAllocations??[]).reduce((sum,allocation)=>sum+allocation.plannedQuantity,0)).toBe(60);
+    const finish=(draft:typeof balanced)=>Math.max(...getScheduledJobs(draft.jobs.reduce((current,job)=>createJob(current,{
+      date:job.date,lineId:job.lineId,orderNo:job.orderNo,productCode:job.materialCode,description:job.description,
+      bin:'',mode:'bulk',bagCount:null,quantityMt:job.quantity,remarks:'',inventoryItemId:job.itemId,
+      productionPurpose:'mto',notBefore:job.notBefore,medication:job.medication,fmrOmed:job.fmrOmed,
+    }),state)).filter(job=>job.orderNo!=='FIXED').map(job=>job.plannedEnd!));
+    expect(finish(balanced)).toBeLessThan(finish(preferred));
+  });
+  it('assigns an indivisible one-bag balanced demand exactly once', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:12,PM2:10,PM3:8,PM4:6};
+    const result=planInventoryDraft(state,[demand({quantity:1,sourceAllocationQuantity:1,description:'Unmatched feed'})],{fromDate:FROM,toDate:FROM,planningMode:'balanced'},1,NOW);
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]).toMatchObject({lineId:'PM1',quantity:1});
+    expect(result.jobs[0].sourceAllocations).toEqual([{sourceOrderId:'order-1',plannedQuantity:1}]);
+  });
   it('splits large demands across lines/days without planning outside the horizon', () => {
     const result = planInventoryDraft(createEmptyState(), [demand({ quantity: 100000 })], { fromDate: FROM, toDate: FROM }, 3, NOW);
     expect(result.jobs.length).toBe(4);

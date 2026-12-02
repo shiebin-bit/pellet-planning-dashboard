@@ -67,7 +67,7 @@ async function fits(locator) {
     const modal = page.getByRole('dialog', { name: 'Generate planning draft', exact: true });
     await modal.getByLabel('Plan from', { exact: true }).fill(tomorrow);
     await modal.getByLabel('Plan through', { exact: true }).fill(nextDay);
-    await modal.getByLabel('Combine same-product orders with the same due date', { exact: true }).uncheck();
+    await modal.getByLabel('Combine same-product orders with the same Goods Issue Date', { exact: true }).uncheck();
     await modal.getByRole('button', { name: 'Generate draft', exact: true }).click();
     const table = modal.getByTestId('draft-new-card-table');
     await table.waitFor();
@@ -77,7 +77,7 @@ async function fits(locator) {
     const summary = modal.getByTestId('draft-selection-summary');
     const checkboxes = () => table.getByRole('checkbox', { name: /^Select draft card / });
     await checkboxes().first().check();
-    await modal.getByRole('button', { name: 'Next', exact: true }).click();
+    await modal.getByRole('region', { name: 'New production cards', exact: true }).getByRole('button', { name: 'Next', exact: true }).click();
     assert.equal(await checkboxes().count(), 2);
     await checkboxes().first().check();
     assert.match(await summary.innerText(), /2\s+(?:cards?\s+)?selected/i, 'Selection survives page changes');

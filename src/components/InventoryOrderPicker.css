@@ -1,0 +1,35 @@
+.inventory-order-picker { margin: 18px 0; padding: 16px; border: 1px solid var(--border); border-radius: 5px; background: #fbfcfd; }
+.inventory-order-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.inventory-order-picker-heading h3 { margin: 0; font-size: 16px; }
+.inventory-order-picker-toggle { padding: 0; border: 0; background: transparent; color: var(--action); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.inventory-order-picker-heading p { max-width: 760px; margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.inventory-order-picker-heading .button { flex: 0 0 auto; }
+.inventory-order-date-actions,.inventory-order-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.inventory-order-date-actions > span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.inventory-order-dates { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 8px; max-height: 170px; margin-top: 10px; padding: 10px; overflow: auto; border: 1px solid var(--border); background: #fff; }
+.inventory-order-dates > label { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 8px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+.inventory-order-dates > label:has(input:checked) { border-color: #9bb7ca; background: #edf5fa; }
+.inventory-order-dates input { flex: 0 0 auto; margin-top: 2px; }
+.inventory-order-dates span,.inventory-order-dates strong,.inventory-order-dates small { display: block; min-width: 0; }
+.inventory-order-dates strong { font-size: 13px; }
+.inventory-order-dates small { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.inventory-order-dates > p { grid-column: 1 / -1; margin: 8px; color: var(--muted); font-size: 12px; }
+.inventory-order-toolbar > label { display: flex; align-items: center; gap: 7px; flex: 1 1 260px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
+.inventory-order-toolbar input { width: 100%; min-width: 0; padding: 9px 0; border: 0; outline: 0; font: inherit; }
+.inventory-order-toolbar > span { flex: 1 1 280px; color: var(--muted); font-size: 12px; }
+.inventory-order-table { max-height: 310px; margin-top: 12px; border: 1px solid var(--border); background: #fff; }
+.inventory-order-table table { min-width: 880px; width: 100%; table-layout: fixed; white-space: normal; }
+.inventory-order-table th { position: sticky; top: 0; z-index: 1; background: #f3f6f8; }
+.inventory-order-table th:first-child,.inventory-order-table td:first-child { width: 64px; text-align: center; }
+.inventory-order-table th:nth-child(2) { width: 13%; }.inventory-order-table th:nth-child(3) { width: 23%; }.inventory-order-table th:nth-child(4) { width: 15%; }.inventory-order-table th:nth-child(5) { width: 14%; }
+.inventory-order-table td { vertical-align: top; overflow-wrap: anywhere; }
+.inventory-order-table td small { display: block; margin-top: 4px; color: var(--muted); }
+.inventory-order-notes { white-space: pre-wrap; }.inventory-order-notes > span { color: var(--muted); }
+.inventory-order-picker .data-pagination { margin-bottom: 0; }
+@media(max-width: 700px) {
+  .inventory-order-picker { padding: 12px; }
+  .inventory-order-picker-heading { display: grid; }
+  .inventory-order-picker-heading .button { width: 100%; justify-content: center; }
+  .inventory-order-date-actions > span { width: 100%; margin-left: 0; }
+  .inventory-order-toolbar > * { flex-basis: 100%; }
+}

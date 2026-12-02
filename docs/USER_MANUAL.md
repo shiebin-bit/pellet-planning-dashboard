@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 1 December 2026
+**Last reviewed:** 2 December 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -34,6 +34,8 @@ Button names in **bold** match the English interface. All examples are fictional
 4. Confirm **PostgreSQL workspace** in the sidebar. A new installation starts empty; an Admin imports stock before generating production plans.
 
 Closing the window keeps Millplan in the Windows system tray. Open it again from the tray or shortcut; choose **Quit** to stop the application and database. Saved data remains under `%LOCALAPPDATA%\FFM\MillPlan`, separately from the installed program. Updates and normal uninstall/reinstall preserve this directory.
+
+Starting with 0.5.0, the desktop can check GitHub Releases for updates. Use **Help → Check for updates** and review the version offered. Downloading and installing are separate choices; choose a suitable time to restart. Sign in as a Millplan Admin before installing. The app waits for backup work and shuts down the API and PostgreSQL before handing over to the installer. If checking or downloading fails, continue using the current version and retry later. Older versions need one manual upgrade to 0.5.0 or later before in-app updates are available.
 
 The local browser address remains **http://127.0.0.1:8080** while Millplan is running. A configured remote address also needs the host computer, Millplan tray process and tunnel to remain running. Browser-saved drafts stay in the browser/profile that created them; opening the desktop window does not transfer drafts from another browser. Confirmed PostgreSQL records are shared.
 
@@ -171,6 +173,12 @@ Use the views **All orders**, **Needs production**, **Ready for pickup** and **N
 
 Open the DO number to inspect the customer, full material, order quantity, inventory progress, associated production, import history and daily production/collection journal. Maintain Medication and FMR / OMED manually after checking the required variant.
 
+### Order notes
+
+Use the order details' **Manual notes** field for instructions or comments specific to that DO, then choose **Save notes**. Admin can edit, save or clear up to 2,000 characters; Viewer can read the saved note. Saved notes also appear beside that order in production details and when choosing orders for a draft. Check that changes have saved before leaving.
+
+These notes are separate from **Remark (Excel)**, which retains the imported source/status information. Re-importing a SAP order does not replace a manually saved note. Portable backups include notes; restoring a backup created before notes were supported leaves the restored notes blank.
+
 ### Read order progress correctly
 
 | Field or status | Meaning |
@@ -254,9 +262,9 @@ The baseline/latest count date is a reference point, not an automatic live stock
 ### 7.1 Generate a stock-aware draft
 
 1. Open **Generate planning** from Orders or Planning board.
-2. Choose the demand range and planning dates. Check the existing schedule and stock position first.
-3. Choose whether to **Combine same-product orders with the same due date**.
-4. Generate the preview.
+2. Choose **Plan from** and **Plan through** for the production dates. Separately, open **Goods Issue Date** and tick the order dates you want to include. Dates do not have to be consecutive: for example, on 2 December you can produce orders with Issue Dates of 3 and 5 December.
+3. Review the matching orders. Include all matching orders or select individual DOs; check each remaining quantity and any order notes. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
+4. Choose **Preference first** to favour the saved PM rules, or **Balance capacity** to favour the earliest same-day finish across available PMs, using preferences to break ties. Choose whether to replenish MTS safety stock, and whether to combine compatible same-product orders with the same Issue Date. Generate the preview.
 5. Review **Continue / Carry over / New**, quantities, dates, PMs, order allocations, extra stock, utilisation, estimated completion, late risks and **Unscheduled demand**.
 6. Adjust editable quantities, dates or lines. Check that changes still meet the demand and available capacity.
 7. Select **Confirm** before the displayed **Confirm before** time and wait for the save confirmation.
@@ -264,6 +272,10 @@ The baseline/latest count date is a reference point, not an automatic live stock
 The planning order is **work in progress → unfinished earlier accepted batches → new accepted batches → MTS replenishment**. Orders within a batch keep their original acceptance order. Held, cancelled or review-blocked demand is excluded. Legacy orders without acceptance records do not automatically enter the new-demand queue.
 
 The calculation considers compatible stock reservations and already planned, unreceived quantities. It uses line rates, working hours, changeovers, unavailable periods and line preferences. All four PMs can produce all products; preferences guide assignment rather than prohibit alternatives.
+
+Balanced planning can give an idle PM work usually assigned to another line. It creates no extra order demand and does not move confirmed cards. MTS replenishment is controlled separately and uses the existing stock targets. A selected order that changed or became ineligible requires refreshing the selection before generating again.
+
+Old browser drafts remain available for review, including an uncertain save's original retry. Before regenerating an older draft, choose Issue Dates explicitly; the former date cutoff cannot represent a list of selected dates.
 
 An overdue unstarted/unreceived card can be proposed for rescheduling with its original identity. Started or partially received work continues on its original PM with remaining capacity only. Actual records and historical locked times remain. Confirmation applies the proposed batch; midnight alone does not move cards or duplicate demand.
 
@@ -466,7 +478,7 @@ Configure extra output as a fixed quantity or percentage where needed; no settin
 
 ### Download a backup
 
-Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V7** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches and continuation plans. Browser-local planning drafts are separate.
+Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V8** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches and continuation plans. Browser-local planning drafts are separate.
 
 Automatic backup status shows recent success, the next attempt and failures. The desktop application creates a copy every **24 hours** and retains **14** managed successful snapshots; the maintainer can change these settings. The host must be running. Keep a protected copy outside the host disk as well.
 

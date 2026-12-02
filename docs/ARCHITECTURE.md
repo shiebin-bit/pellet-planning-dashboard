@@ -88,7 +88,7 @@ Only health, static UI and the authentication endpoints are public. Every busine
 
 The Electron host receives a random, one-use first-Admin ticket directly from `startServer()` when no accounts exist. Its 15-minute ticket is passed in the URL fragment, stripped immediately by the client and redacted from load errors. Public session responses expose only whether setup is required. Standalone setup/recovery uses the local maintainer CLI. The last active Admin is protected transactionally; disable, role change and password changes revoke sessions.
 
-The client mounts the workspace only after authentication and mandatory password change. Logout/expiry unmounts dialogs, reports and workspace state, clears Millplan browser storage and signals other tabs. Different account owners do not inherit stored planning drafts. Direct `file:` entry is blocked. Auth tables are deliberately separate from portable V7 business backups/restores. The native tray checks the actual desktop cookie session before backup/folder actions; CLI maintenance remains a trusted host-OS operation.
+The client mounts the workspace only after authentication and mandatory password change. Logout/expiry unmounts dialogs, reports and workspace state, clears Millplan browser storage and signals other tabs. Different account owners do not inherit stored planning drafts. Direct `file:` entry is blocked. Auth tables are deliberately separate from portable V8 business backups/restores. The native tray checks the actual desktop cookie session before backup/folder actions; CLI maintenance remains a trusted host-OS operation.
 
 ## Current deployment limits
 
@@ -149,7 +149,7 @@ Planning reuses `ProductionList` across screen sizes. Desktop Timeline and mobil
 
 ## Automatic recovery copies
 
-The single application process owns one optional automatic-backup service. It exports the existing repeatable-read portable V6 business graph, validates it and enforces the portable size limit before publishing a file. A private host bind mount survives application-container replacement independently of the database volume. Startup finds the newest valid managed snapshot, schedules the next24-hour interval or one immediate catch-up, and never replays every missed interval.
+The desktop API child owns one optional automatic-backup service. It exports the repeatable-read portable V8 business graph, validates it and enforces the portable size limit before publishing a file. The private data directory survives replacement of installed application files. Startup finds the newest valid managed snapshot, schedules the next 24-hour interval or one immediate catch-up, and never replays every missed interval.
 
 A single-flight job writes an exclusive temporary file, syncs/closes it and renames in the same directory. Managed-only retention runs after successful publication; export/write failures retain existing copies and schedule a15-minute retry. Shutdown cancels future timers and awaits the in-flight export before closing the database pool. `GET /api/backup/status` exposes sanitized operational metadata; it never exposes the absolute directory or raw errors. No SQL migration or workspace revision is involved. Multiple application replicas would require a shared scheduler/advisory-lock design before enabling this service on every replica. Portable copies intentionally remain separate from full `pg_dump` release/disaster-recovery backups.
 
@@ -158,3 +158,17 @@ A single-flight job writes an exclusive temporary file, syncs/closes it and rena
 Migration014 adds immutable order observations, planning control events, import modes and per-report reconciliation diagnostics. Raw workbook facts and current accepted operational state are separate projections: SAP appends identities; dated reports retain observations without replaying completed/collected statuses as physical movements. The first empty-ledger history batch uses Opening plus daily anonymous flows. Existing-ledger reports only affect stock through explicit count reconciliation. Reservations and planner/start guards honour hold/cancel/review controls.
 
 `job.splitPending` runs as a pure conservation mutation inside the existing store transaction. The database checks posting history, then cancels the original and inserts linked children. Job payloads preserve `derivedFromJobId`; source allocations retain their saved versions and snapshots. Recombining matching portions aggregates quantities by source ID without changing that ID's allocation key. Backup V6 contains the full graph, observation/control history, import modes and diagnostics. Legacy formats retain explicit compatibility readers.
+
+## Selected demand, balancing and manual notes
+
+Draft requests use an explicit set of Goods Issue Dates and optionally a subset of source-order IDs. The server intersects both with current admitted, active, pending demand; an invalid explicit selection fails the whole preview rather than silently omitting orders. An empty date set excludes new MTO demand. In-progress and carryover candidates remain separately derived, and MTS target replenishment has its own option. The stored `deliveryDate` / `due_date` fields retain their compatible representation of the SAP Goods Issue Date.
+
+Preference mode retains the previous line ranking. Balanced mode shares new demand across same-day capacity using scaled integer quantities and the earliest feasible finish horizon, accounting for rates, changeovers, available slots and fixed work. PM preferences break ties. This changes proposals only; confirmation still uses the existing revision/transaction/idempotency checks.
+
+Migration 018 stores independent `source_orders.manual_notes`. `data.setOrderNotes` follows the Admin-only command path, workspace revision and receipt checks, and records a change event without copying note text into operational logs. Source version snapshots and SAP remarks remain unchanged. Portable V8 exports/restores notes; earlier backups supply empty notes. Browser draft V2 retains the new selection criteria while preserving concrete V1 pending commands for their original retry.
+
+## Desktop updates
+
+The Electron main process owns `electron-updater` and a fixed public GitHub release feed. The renderer has no arbitrary updater URL or privileged update bridge. Native Help-menu checks and dialogs separate availability, download and installation; ordinary exit never installs an update. Download/install recheck the current Millplan Admin session, and installation waits for backups and confirmed API then PostgreSQL shutdown. Failures abort handoff. The installation directory and private data directory remain separate.
+
+Each published version includes its generated NSIS installer, blockmap and `latest.yml` from the same build. Standard SHA-512 artifact validation is retained. Windows builds currently have no signing certificate or publisher-name configuration; publishing credentials are never included in the app. Installed-release upgrade behavior and company endpoint policy remain target-machine rollout checks.

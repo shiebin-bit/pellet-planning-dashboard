@@ -11,3 +11,7 @@ export interface PortableWorkspaceBackupV7 extends Omit<PortableWorkspaceBackupV
   schemaVersion:7;
   dailyPlanning:PortableDailyPlanning;
 }
+
+export interface PortableWorkspaceBackupV8 extends Omit<PortableWorkspaceBackupV7,'schemaVersion'> {
+  schemaVersion:8;
+}

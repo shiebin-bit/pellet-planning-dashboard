@@ -40,7 +40,7 @@ function preview(): InventoryDraftPreview {
   return {
     revision: 5,
     generatedAt: UPDATED,
-    request: { fromDate: "2026-11-01", toDate: "2026-11-02", demandThrough: "2026-11-05", combineSameProduct: true },
+    request: { fromDate: "2026-11-01", toDate: "2026-11-02", issueDates: ["2026-11-05"], planningMode: "preference", includeStockReplenishment: true, combineSameProduct: true },
     demand: [{
       key: "demand-1", itemId: "item-1", materialCode: "MAT-1", description: "Feed", unit: "MT", bagWeightKg: null,
       strategy: "mto", purpose: "mto", sourceOrderId: "source-1", orderNo: "DO-1", dueDate: "2026-11-05",
@@ -56,7 +56,7 @@ function saved() {
   const p = preview();
   return createPlanningDraft({
     baseRevision: 5, baseUpdatedAt: UPDATED, preview: p, jobs: p.jobs,
-    ui: { from: "2026-11-01", to: "2026-11-02", demandThrough: "2026-11-05", combineSameProduct: true },
+    ui: { from: "2026-11-01", to: "2026-11-02", issueDates: ["2026-11-05"], planningMode: "preference", includeStockReplenishment: true, combineSameProduct: true },
     draftInstanceId: "draft-instance-1", savedAt: "2026-10-31T02:00:00.000Z",
   });
 }
@@ -77,7 +77,7 @@ describe("browser planning draft storage", () => {
     expect(() => parsePlanningDraft(JSON.stringify(tampered))).toThrow(/exactly match/);
   });
 
-  it("round trips one strict v1 draft and reports workspace staleness without rebasing", () => {
+  it("round trips one strict v2 draft and reports workspace staleness without rebasing", () => {
     const storage = new MemoryStorage(); const draft = saved();
     expect(savePlanningDraft(storage, draft, { draftInstanceId: null }).ok).toBe(true);
     const current = readPlanningDraft(storage, { revision: 5, updatedAt: UPDATED });
@@ -89,6 +89,39 @@ describe("browser planning draft storage", () => {
     const regenerated = regeneratePlanningDraftIdentity(draft, "2026-10-31T03:00:00.000Z");
     expect(regenerated.draftInstanceId).not.toBe(draft.draftInstanceId);
     expect(regenerated.pendingCommit).toBeUndefined();
+  });
+
+  it("migrates v1 criteria without changing concrete jobs or an exact pending retry", () => {
+    const original = saved();
+    const preparedStorage = new MemoryStorage();
+    expect(savePlanningDraft(preparedStorage, original).ok).toBe(true);
+    const prepared = preparePlanningDraftCommit(preparedStorage, original, "legacy-command");
+    if (!prepared.ok) throw new Error(prepared.error);
+    const legacy = structuredClone(prepared.value.draft) as any;
+    legacy.schemaVersion = 1; delete legacy.criteriaMigrationRequired;
+    legacy.ui = { from: legacy.ui.from, to: legacy.ui.to, demandThrough: "2026-11-05", combineSameProduct: legacy.ui.combineSameProduct };
+    legacy.preview.request = { fromDate: legacy.preview.request.fromDate, toDate: legacy.preview.request.toDate, demandThrough: "2026-11-05", combineSameProduct: legacy.preview.request.combineSameProduct };
+    const pendingBefore = structuredClone(legacy.pendingCommit);
+    const parsed = parsePlanningDraft(JSON.stringify(legacy));
+    expect(parsed).toMatchObject({ schemaVersion: 2, criteriaMigrationRequired: true, ui: { issueDates: [], planningMode: "preference", includeStockReplenishment: true } });
+    expect(parsed.jobs).toEqual(original.jobs);
+    expect(parsed.pendingCommit).toEqual(pendingBefore);
+    const storage = new MemoryStorage(); storage.setItem(PLANNING_DRAFT_STORAGE_KEY, JSON.stringify(legacy));
+    expect(readPlanningDraft(storage)).toMatchObject({ ok: true, value: { canRetryPendingCommit: true, draft: { criteriaMigrationRequired: true } } });
+  });
+
+  it("preserves explicit empty order selection separately from all selected-date orders", () => {
+    const explicitNone = saved();
+    explicitNone.ui.issueDates = [];
+    explicitNone.ui.sourceOrderIds = [];
+    explicitNone.preview.request.issueDates = [];
+    explicitNone.preview.request.sourceOrderIds = [];
+    const parsed = parsePlanningDraft(JSON.stringify(explicitNone));
+    expect(parsed.ui).toMatchObject({ issueDates: [], sourceOrderIds: [] });
+    expect(parsed.preview.request).toMatchObject({ issueDates: [], sourceOrderIds: [] });
+    const allMatching = structuredClone(explicitNone);
+    delete allMatching.ui.sourceOrderIds; delete allMatching.preview.request.sourceOrderIds;
+    expect(parsePlanningDraft(JSON.stringify(allMatching)).ui).not.toHaveProperty("sourceOrderIds");
   });
 
   it("persists an exact retryable command before returning it and reloads it unchanged", () => {
@@ -125,6 +158,12 @@ describe("browser planning draft storage", () => {
     expect(() => parsePlanningDraft(JSON.stringify(invalidQuantity))).toThrow(/at most 3 decimals/i);
     const invalidLine = structuredClone(saved()) as any; invalidLine.jobs[0].lineId = "PM9";
     expect(() => parsePlanningDraft(JSON.stringify(invalidLine))).toThrow(/lineId.*invalid/i);
+    const duplicateDate = structuredClone(saved()); duplicateDate.ui.issueDates = ["2026-11-05", "2026-11-05"];
+    expect(() => parsePlanningDraft(JSON.stringify(duplicateDate))).toThrow(/distinct dates/i);
+    const duplicateId = structuredClone(saved()); duplicateId.ui.sourceOrderIds = ["source-1", "source-1"];
+    expect(() => parsePlanningDraft(JSON.stringify(duplicateId))).toThrow(/distinct IDs/i);
+    const invalidMode = structuredClone(saved()) as any; invalidMode.ui.planningMode = "fastest";
+    expect(() => parsePlanningDraft(JSON.stringify(invalidMode))).toThrow(/preference or balanced/i);
     expect(() => parsePlanningDraft(`{"padding":"${"x".repeat(8 * 1024 * 1024)}"}`)).toThrow(/8 MB/i);
   });
 
@@ -134,13 +173,13 @@ describe("browser planning draft storage", () => {
       key: "partial-order", itemId: "item-1", materialCode: "MAT-1", description: "Feed", unit: "MT", bagWeightKg: null,
       strategy: "mto", purpose: "mto", sourceOrderId: "source-1", orderNo: "DO-PARTIAL", dueDate: "2026-11-01",
       notBefore: "2026-11-01T00:00:00.000Z", sourceAllocationQuantity: 1, quantity: 10_000, medication: "", fmrOmed: "",
-    }], { fromDate: "2026-11-01", toDate: "2026-11-01" }, 5, "2026-10-31T01:00:00.000Z");
+    }], { fromDate: "2026-11-01", toDate: "2026-11-01", issueDates: ["2026-11-01"], planningMode: "preference", includeStockReplenishment: true, combineSameProduct: true }, 5, "2026-10-31T01:00:00.000Z");
     expect(generated.backlog).toHaveLength(1);
     expect(generated.backlog[0].key).toBe(generated.demand[0].key);
     expect(generated.backlog[0].sourceAllocationQuantity).toBe(0);
     const parsed = createPlanningDraft({
       baseRevision: 5, baseUpdatedAt: UPDATED, preview: generated, jobs: generated.jobs,
-      ui: { from: "2026-11-01", to: "2026-11-01", demandThrough: "2026-11-01", combineSameProduct: true },
+      ui: { from: "2026-11-01", to: "2026-11-01", issueDates: ["2026-11-01"], planningMode: "preference", includeStockReplenishment: true, combineSameProduct: true },
       draftInstanceId: "partial-planner", savedAt: "2026-10-31T02:00:00.000Z",
     });
     expect(parsed.preview.backlog[0]).toMatchObject({ key: "partial-order", sourceAllocationQuantity: 0 });

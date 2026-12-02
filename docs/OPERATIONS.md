@@ -10,6 +10,16 @@ The application and database run as the current user, not a Windows service. The
 
 Starting with 0.4.2, Millplan uses Electron 45.3.4, ordinary application files rather than an ASAR archive, and a supervised API child process, following NDA Tracker's desktop deployment approach. PostgreSQL 16 is retained; this release does not migrate data to SQLite. These compatibility changes do not establish the cause of a previous company-PC startup failure; test the new installer on that PC when available.
 
+## Desktop release updates
+
+From 0.5.0, the native **Help → Check for updates** action checks the fixed public `shiebin-bit/pellet-planning-dashboard` GitHub release feed. Checking is read-only; downloads and installation require explicit confirmation. Installation checks the current Millplan Admin session, waits for backup work, and requires confirmed API and PostgreSQL shutdown. It does not run when the app simply quits. A network/update error must not prevent normal startup or use of the installed version.
+
+Publish the actual versioned NSIS installer, `latest.yml` and its `.exe.blockmap` together. Build these from the same reviewed commit and publish only after CI passes. The manifest's version and SHA-512 must match the uploaded EXE; do not hand-edit a checksum to fit a different build. Keep GitHub publishing credentials in the release environment, never in the installed app. The current Windows builds are unsigned: HTTPS, release-account control and the manifest checksum are the current distribution trust boundary; configure publisher verification when a signing certificate is introduced.
+
+Release publishing is a maintainer step; CI uploads a verified workflow artifact and does not itself publish a release. Download **Millplan-Windows-x64** from the successful run for the intended commit. Create a draft GitHub Release with the matching version tag, attach all three files from that artifact and the release notes, then publish the release after checking the manifest and asset names. Do not distribute an updater-enabled installer while its published release is missing `latest.yml` or the matching EXE. Repeat this procedure for every subsequent version; do not publish only the Setup file.
+
+The updater-enabled version must be installed manually once on 0.4.x machines. Subsequent updates use the existing installation location and retain `%LOCALAPPDATA%\FFM\MillPlan`. Maintain a verified backup before upgrading, especially when a release contains a database migration. Migration 018 adds a separate manual-notes column without rewriting imported SAP fields. Portable V8 preserves these notes; older formats restore them as empty strings. Company endpoint policy, proxies or blocked GitHub download hosts may still require IT support or a manually downloaded installer.
+
 ## Data and configuration
 
 All mutable files live under `%LOCALAPPDATA%\FFM\MillPlan`, outside the installation directory:
@@ -18,7 +28,7 @@ All mutable files live under `%LOCALAPPDATA%\FFM\MillPlan`, outside the installa
 | --- | --- |
 | `config/desktop.json` | Desktop ports, exact allowed origins and Windows-encrypted database credential |
 | `postgres/data/` | PostgreSQL cluster; do not edit, move or delete while running |
-| `backups/automatic/` | Managed portable V7 snapshots |
+| `backups/automatic/` | Managed portable V8 snapshots |
 | `backups/database/` | Full database dumps |
 | `logs/` | Desktop and PostgreSQL startup/shutdown diagnostics |
 
@@ -51,11 +61,11 @@ PostgreSQL stays on major version 16. A future major upgrade requires a separate
 
 Backup downloads, recovery and desktop tray backup/folder actions require a signed-in Admin. Scheduled snapshots and host-local maintenance commands run with the trusted Windows user's operating-system privileges.
 
-**Portable workspace:** Settings → Backup & recovery → Download backup. V7 includes planning, settings, products, source orders/versions, import reviews, stock ledger, collection records, progress samples/resets, retained daily history, accepted SAP batches and continuation plans. It omits database migration history, command receipts, revision metadata, recovery copies and browser-only drafts. Restoration previews and replaces the workspace rather than merging. V1–V6 remain readable with warnings about absent sections; old orders without acceptance metadata do not automatically enter the new-demand queue.
+**Portable workspace:** Settings → Backup & recovery → Download backup. V8 includes planning, settings, products, source orders/versions, import reviews, stock ledger, collection records, progress samples/resets, retained daily history, accepted SAP batches and continuation plans. It omits database migration history, command receipts, revision metadata, recovery copies and browser-only drafts. Restoration previews and replaces the workspace rather than merging. V1–V7 remain readable with warnings about absent sections; old orders without acceptance metadata do not automatically enter the new-demand queue.
 
-**Automatic snapshots:** the desktop API creates V7 JSON snapshots every 24 hours by default and retains 14 successful managed copies. The first enabled start queues a copy immediately. On later starts, a missed interval produces one catch-up copy. Settings displays success/failure and the next attempt. The process must be running; there are no backups while the PC is off. Existing validated V5/V6 snapshots remain discoverable. Writes use exclusive temporary files, sync and atomic rename before managed-file pruning. Manual files are not pruned. Failures retain earlier backups and retry after 15 minutes.
+**Automatic snapshots:** the desktop API creates V8 JSON snapshots every 24 hours by default and retains 14 successful managed copies. The first enabled start queues a copy immediately. On later starts, a missed interval produces one catch-up copy. Settings displays success/failure and the next attempt. The process must be running; there are no backups while the PC is off. Existing validated V5/V6/V7 snapshots remain discoverable. Writes use exclusive temporary files, sync and atomic rename before managed-file pruning. Manual files are not pruned. Failures retain earlier backups and retry after 15 minutes.
 
-**Full PostgreSQL dump:** includes database tables, account password hashes, security audit, receipts, recovery metadata and migrations; live `auth_sessions` rows are excluded so restored copies cannot reuse sessions. Protect these dumps as credentials. Portable V7 snapshots contain business data only: they omit accounts, passwords, sessions and security audit, and their restore leaves authentication intact. Use the desktop database-backup action or this source-checkout helper:
+**Full PostgreSQL dump:** includes database tables, account password hashes, security audit, receipts, recovery metadata and migrations; live `auth_sessions` rows are excluded so restored copies cannot reuse sessions. Protect these dumps as credentials. Portable V8 snapshots contain business data only: they omit accounts, passwords, sessions and security audit, and their restore leaves authentication intact. Use the desktop database-backup action or this source-checkout helper:
 
 ```powershell
 .\scripts\backup.ps1
@@ -76,7 +86,7 @@ pg_restore --host 127.0.0.1 --port 5434 --username millplan --dbname millplan_re
 
 Run a matching standalone API on a different loopback port against the restored database. Compare complete portable sections, workspace revision, migration versions and table contents/counts. Only after verification and a coordinated write freeze should a maintainer switch the active database. Retain the preceding recovery source. Do not direct mutation test suites at company data.
 
-For the former container installation, the maintenance migration freezes old writes, creates a custom-format dump, restores into an isolated native cluster, compares all persisted rows and the V7 workspace, and verifies a second dump/restore before removing the project's old containers/volume. Re-importing spreadsheets is not an equivalent migration: receipts, audits and historical progress must survive.
+For the former container installation, the maintenance migration freezes old writes, creates a custom-format dump, restores into an isolated native cluster, compares all persisted rows and the V8 workspace, and verifies a second dump/restore before removing the project's old containers/volume. Re-importing spreadsheets is not an equivalent migration: receipts, audits and historical progress must survive.
 
 ## Cloudflare Tunnel
 

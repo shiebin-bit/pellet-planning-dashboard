@@ -11,6 +11,19 @@ const addDay = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_4
 const malaysiaDate = (timestamp: number) => new Date(timestamp + 8 * 60 * MINUTE).toISOString().slice(0, 10);
 const identity = (row: { materialCode: string; medication?: string; fmrOmed?: string }) => [row.materialCode, row.medication ?? '', row.fmrOmed ?? ''].map(x => x.trim().toLowerCase()).join('\u0000');
 
+type PlanningCandidate = {
+  date: string;
+  lineId: LineId;
+  quantity: number;
+  start: number;
+  end: number;
+  slots: Array<[number,number]>;
+  change: number;
+  rate: number;
+  maxScaled: number;
+  preference: number;
+};
+
 /** Bounded, deterministic append-only draft. It never moves an existing task. */
 export function planInventoryDraft(state: AppState, demands: InventoryPlanningDemandRow[], request: InventoryDraftRequest, revision: number, nowIso: string, context?: CarryoverPlanningContext): InventoryDraftPreview {
   const days: string[] = [];
@@ -72,34 +85,36 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
     const mtPerBase = demand.unit === 'Bags' ? (demand.bagWeightKg ?? 0) / 1000 : 1;
     if (mtPerBase <= 0) continue;
     const notBefore = Math.max(Date.parse(nowIso), ...batch.map(row => Date.parse(row.demand.notBefore)));
+    let balancedShares: PlanningCandidate[] = [];
     while (batchRemaining(batch) > 0 && jobs.length < 2000) {
       const pendingAllocations = batch.filter(row => row.allocationRemaining > 0);
       const allocationWindow = pendingAllocations.slice(0, 500);
       const iterationLimit = pendingAllocations.length > allocationWindow.length
         ? allocationWindow.reduce((sum, row) => sum + row.allocationRemaining, 0)
         : batchRemaining(batch);
-      const candidates: Array<{ date: string; lineId: LineId; quantity: number; start: number; end: number }> = [];
-      for (const date of days) for (const lineId of LINE_IDS) {
-        const settings = getWorkingHoursForDate(state.settings, date, lineId);
-        const shift = getShiftWindow(settings, date);
-        const start = Math.max(shift.start, cursor[lineId], notBefore);
-        if (start >= shift.end) continue;
-        const slots = getAvailableIntervals(state.settings, lineId, date)
-          .map(interval => [Math.max(start, interval.start), interval.end] as [number, number])
-          .filter(([slotStart, slotEnd]) => slotStart < slotEnd);
-        const free = slots.reduce((sum, [a, b]) => sum + (b - a) / MINUTE, 0);
-        const change = previous[lineId] && previous[lineId] !== identity(demand) ? state.settings.changeoverMinutes : 0;
-        const rate = getRate(state.settings, lineId, demand.materialCode);
-        const maxScaled = Math.floor(Math.max(0, free - change) / 60 * rate / mtPerBase * scale + 1e-7);
-        const quantity = Math.min(iterationLimit, maxScaled) / scale;
-        if (quantity <= 0) continue;
-        const minutes = change + quantity * mtPerBase / rate * 60;
-        let needed = minutes * MINUTE, finish = start;
-        for (const [a, b] of slots) { const used = Math.min(needed, b - a); finish = a + used; needed -= used; if (needed < 0.01) break; }
-        candidates.push({ date, lineId, quantity, start, end: finish });
+      if (!balancedShares.length) {
+        const candidates: PlanningCandidate[] = [];
+        for (const date of days) for (const lineId of LINE_IDS) {
+          const settings = getWorkingHoursForDate(state.settings, date, lineId);
+          const shift = getShiftWindow(settings, date);
+          const start = Math.max(shift.start, cursor[lineId], notBefore);
+          if (start >= shift.end) continue;
+          const slots = getAvailableIntervals(state.settings, lineId, date)
+            .map(interval => [Math.max(start, interval.start), interval.end] as [number, number])
+            .filter(([slotStart, slotEnd]) => slotStart < slotEnd);
+          const free = slots.reduce((sum, [a, b]) => sum + (b - a) / MINUTE, 0);
+          const change = previous[lineId] && previous[lineId] !== identity(demand) ? state.settings.changeoverMinutes : 0;
+          const rate = getRate(state.settings, lineId, demand.materialCode);
+          const maxScaled = Math.floor(Math.max(0, free - change) / 60 * rate / mtPerBase * scale + 1e-7);
+          const quantity = Math.min(iterationLimit, maxScaled) / scale;
+          if (quantity <= 0) continue;
+          candidates.push({ date, lineId, quantity, start, end: finishForQuantity(slots, change, rate, mtPerBase, scale, Math.round(quantity*scale)), slots, change, rate, maxScaled, preference: getLinePreferenceTier(state.settings, demand, lineId) });
+        }
+        if (request.planningMode === 'balanced') balancedShares = balancedDayShares(candidates, iterationLimit, scale, mtPerBase);
+        else candidates.sort((a, b) => a.date.localeCompare(b.date) || a.preference - b.preference || a.end - b.end || a.start - b.start || a.lineId.localeCompare(b.lineId));
+        if (request.planningMode !== 'balanced') balancedShares = candidates.slice(0,1);
       }
-      candidates.sort((a, b) => a.date.localeCompare(b.date) || getLinePreferenceTier(state.settings, demand, a.lineId) - getLinePreferenceTier(state.settings, demand, b.lineId) || a.end - b.end || a.start - b.start || a.lineId.localeCompare(b.lineId));
-      const best = candidates[0];
+      const best = balancedShares.shift();
       if (!best) break;
       let capacity = Math.round(best.quantity * scale);
       const sourceAllocations: Array<{ sourceOrderId: string; plannedQuantity: number }> = [];
@@ -208,4 +223,58 @@ function demandBatches(rows: DemandWork[], combine: boolean): DemandWork[][] {
 
 function batchRemaining(batch: DemandWork[]): number {
   return batch.reduce((sum, row) => sum + row.allocationRemaining + row.extraRemaining, 0);
+}
+
+function balancedDayShares(candidates: PlanningCandidate[], requestedScaled: number, scale: number, mtPerBase: number): PlanningCandidate[] {
+  const firstDate = candidates[0]?.date;
+  if (!firstDate) return [];
+  const day = candidates.filter(candidate => candidate.date === firstDate);
+  const targetScaled = Math.min(requestedScaled, day.reduce((sum,candidate)=>sum+candidate.maxScaled,0));
+  if (!targetScaled) return [];
+  const earliest = Math.min(...day.map(candidate=>candidate.slots[0][0]));
+  const latest = Math.max(...day.map(candidate=>candidate.slots.at(-1)![1]));
+  let low=earliest,high=latest;
+  while(low<high){
+    const middle=Math.floor((low+high)/2);
+    const capacity=day.reduce((sum,candidate)=>sum+capacityAt(candidate,middle,scale,mtPerBase),0);
+    if(capacity>=targetScaled)high=middle;else low=middle+1;
+  }
+  const target=low;
+  const shares=new Map<LineId,number>();
+  let assigned=0;
+  for(const candidate of day){
+    const base=capacityAt(candidate,target-1,scale,mtPerBase);
+    shares.set(candidate.lineId,base);assigned+=base;
+  }
+  let residual=targetScaled-assigned;
+  const residualOrder=[...day].sort((a,b)=>{
+    const aEnd=finishForQuantity(a.slots,a.change,a.rate,mtPerBase,scale,(shares.get(a.lineId)??0)+1);
+    const bEnd=finishForQuantity(b.slots,b.change,b.rate,mtPerBase,scale,(shares.get(b.lineId)??0)+1);
+    return aEnd-bEnd||a.preference-b.preference||a.lineId.localeCompare(b.lineId);
+  });
+  for(const candidate of residualOrder){
+    if(!residual)break;
+    const available=capacityAt(candidate,target,scale,mtPerBase)-(shares.get(candidate.lineId)??0);
+    const added=Math.min(residual,available);
+    shares.set(candidate.lineId,(shares.get(candidate.lineId)??0)+added);residual-=added;
+  }
+  if(residual)throw new Error('Balanced planning could not conserve the requested quantity.');
+  return day.flatMap(candidate=>{
+    const quantityScaled=shares.get(candidate.lineId)??0;
+    return quantityScaled>0?[{...candidate,quantity:quantityScaled/scale,end:finishForQuantity(candidate.slots,candidate.change,candidate.rate,mtPerBase,scale,quantityScaled)}]:[];
+  }).sort((a,b)=>a.end-b.end||a.start-b.start||a.preference-b.preference||a.lineId.localeCompare(b.lineId));
+}
+
+function capacityAt(candidate: PlanningCandidate, target: number, scale: number, mtPerBase: number): number {
+  const availableMinutes=candidate.slots.reduce((sum,[start,end])=>sum+Math.max(0,Math.min(end,target)-start)/MINUTE,0);
+  return Math.min(candidate.maxScaled,Math.floor(Math.max(0,availableMinutes-candidate.change)/60*candidate.rate/mtPerBase*scale+1e-7));
+}
+
+function finishForQuantity(slots: Array<[number,number]>, change: number, rate: number, mtPerBase: number, scale: number, quantityScaled: number): number {
+  let needed=(change+quantityScaled/scale*mtPerBase/rate*60)*MINUTE;
+  let finish=slots[0]?.[0]??Number.POSITIVE_INFINITY;
+  for(const [start,end] of slots){
+    const used=Math.min(needed,end-start);finish=start+used;needed-=used;if(needed<0.01)break;
+  }
+  return finish;
 }

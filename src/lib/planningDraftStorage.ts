@@ -13,7 +13,10 @@ export const PLANNING_DRAFT_MAX_BYTES = 8 * 1024 * 1024;
 export interface PlanningDraftUiState {
   from: string;
   to: string;
-  demandThrough: string;
+  issueDates: string[];
+  sourceOrderIds?: string[];
+  planningMode: "preference" | "balanced";
+  includeStockReplenishment: boolean;
   combineSameProduct: boolean;
 }
 
@@ -29,7 +32,9 @@ export interface PreparedPlanningDraftCommit {
 }
 
 export interface SavedPlanningDraft {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  /** V1's due-date cutoff cannot be reproduced as a distinct date selection. */
+  criteriaMigrationRequired: boolean;
   draftInstanceId: string;
   baseRevision: number;
   baseUpdatedAt: string;
@@ -46,6 +51,7 @@ export interface CreatePlanningDraftInput {
   preview: InventoryDraftPreview;
   jobs: InventoryDraftJob[];
   ui: PlanningDraftUiState;
+  criteriaMigrationRequired?: boolean;
   draftInstanceId?: string;
   savedAt?: string;
 }
@@ -98,7 +104,8 @@ export interface PreparedPlanningDraftValue {
 
 export function createPlanningDraft(input: CreatePlanningDraftInput): SavedPlanningDraft {
   return validateDraft({
-    schemaVersion: 1,
+    schemaVersion: 2,
+    criteriaMigrationRequired: input.criteriaMigrationRequired ?? false,
     draftInstanceId: input.draftInstanceId ?? newUuid(),
     baseRevision: input.baseRevision,
     baseUpdatedAt: input.baseUpdatedAt,
@@ -278,24 +285,28 @@ function expectationConflict(
 
 function parseDraft(value: unknown): SavedPlanningDraft {
   const source = record(value, "draft");
+  const legacy = source.schemaVersion === 1;
+  if (!legacy && source.schemaVersion !== 2) throw new Error("draft.schemaVersion must be 1 or 2.");
   exactOptional(source,
-    ["schemaVersion", "draftInstanceId", "baseRevision", "baseUpdatedAt", "savedAt", "preview", "jobs", "ui"],
+    legacy
+      ? ["schemaVersion", "draftInstanceId", "baseRevision", "baseUpdatedAt", "savedAt", "preview", "jobs", "ui"]
+      : ["schemaVersion", "criteriaMigrationRequired", "draftInstanceId", "baseRevision", "baseUpdatedAt", "savedAt", "preview", "jobs", "ui"],
     ["pendingCommit"], "draft");
-  if (source.schemaVersion !== 1) throw new Error("draft.schemaVersion must be 1.");
   const baseRevision = integer(source.baseRevision, "draft.baseRevision", 0);
-  const preview = previewValue(source.preview, "draft.preview");
+  const preview = previewValue(source.preview, "draft.preview", legacy);
   if (preview.revision !== baseRevision) throw new Error("draft.preview.revision must match draft.baseRevision.");
   const jobs = list(source.jobs, "draft.jobs", 2_000).map((job, index) => draftJob(job, `draft.jobs[${index}]`));
   validateJobReferences(preview, jobs);
   const result: SavedPlanningDraft = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    criteriaMigrationRequired: legacy ? true : boolean(source.criteriaMigrationRequired, "draft.criteriaMigrationRequired"),
     draftInstanceId: boundedText(source.draftInstanceId, "draft.draftInstanceId", 200, true),
     baseRevision,
     baseUpdatedAt: isoTimestamp(source.baseUpdatedAt, "draft.baseUpdatedAt"),
     savedAt: isoTimestamp(source.savedAt, "draft.savedAt"),
     preview,
     jobs,
-    ui: uiValue(source.ui, "draft.ui"),
+    ui: uiValue(source.ui, "draft.ui", legacy),
   };
   if (has(source, "pendingCommit")) result.pendingCommit = pendingCommit(source.pendingCommit, result);
   return result;
@@ -322,10 +333,10 @@ function pendingCommit(value: unknown, draft: SavedPlanningDraft): PreparedPlann
   return { expectedRevision, commandId, command: { ...parsed, carryovers: parsed.carryovers ?? [] } };
 }
 
-function previewValue(value: unknown, path: string): InventoryDraftPreview {
+function previewValue(value: unknown, path: string, legacy = false): InventoryDraftPreview {
   const source = record(value, path);
   exactOptional(source, ["revision", "generatedAt", "request", "demand", "jobs", "backlog", "utilization", "late"], ["carryovers", "carryoverBacklog"], path);
-  const request = requestValue(source.request, `${path}.request`);
+  const request = requestValue(source.request, `${path}.request`, legacy);
   const demand = list(source.demand, `${path}.demand`, 10_000).map((row, index) => demandRow(row, `${path}.demand[${index}]`));
   const jobs = list(source.jobs, `${path}.jobs`, 2_000).map((job, index) => draftJob(job, `${path}.jobs[${index}]`));
   const backlog = list(source.backlog, `${path}.backlog`, 10_000).map((row, index) => demandRow(row, `${path}.backlog[${index}]`));
@@ -361,17 +372,22 @@ function previewValue(value: unknown, path: string): InventoryDraftPreview {
   return result;
 }
 
-function requestValue(value: unknown, path: string): InventoryDraftPreview["request"] {
+function requestValue(value: unknown, path: string, legacy: boolean): InventoryDraftPreview["request"] {
   const source = record(value, path);
-  exactOptional(source, ["fromDate", "toDate"], ["demandThrough", "sourceOrderIds", "combineSameProduct"], path);
-  const result: InventoryDraftPreview["request"] = { fromDate: date(source.fromDate, `${path}.fromDate`), toDate: date(source.toDate, `${path}.toDate`) };
+  if (legacy) exactOptional(source, ["fromDate", "toDate"], ["demandThrough", "sourceOrderIds", "combineSameProduct"], path);
+  else exactOptional(source, ["fromDate", "toDate", "issueDates", "planningMode", "includeStockReplenishment", "combineSameProduct"], ["sourceOrderIds"], path);
+  const result = {
+    fromDate: date(source.fromDate, `${path}.fromDate`),
+    toDate: date(source.toDate, `${path}.toDate`),
+    issueDates: legacy ? [] : distinctDates(source.issueDates, `${path}.issueDates`, 366),
+    planningMode: legacy ? "preference" as const : planningMode(source.planningMode, `${path}.planningMode`),
+    includeStockReplenishment: legacy ? true : boolean(source.includeStockReplenishment, `${path}.includeStockReplenishment`),
+    combineSameProduct: legacy ? (has(source, "combineSameProduct") ? boolean(source.combineSameProduct, `${path}.combineSameProduct`) : true) : boolean(source.combineSameProduct, `${path}.combineSameProduct`),
+  } as InventoryDraftPreview["request"] & { issueDates: string[]; planningMode: "preference" | "balanced"; includeStockReplenishment: boolean; combineSameProduct: boolean };
   if (result.toDate < result.fromDate) throw new Error(`${path}.toDate cannot be before fromDate.`);
-  if (has(source, "demandThrough")) result.demandThrough = date(source.demandThrough, `${path}.demandThrough`);
   if (has(source, "sourceOrderIds")) {
-    result.sourceOrderIds = list(source.sourceOrderIds, `${path}.sourceOrderIds`, 10_000).map((id, index) => boundedText(id, `${path}.sourceOrderIds[${index}]`, 200, true));
-    if (new Set(result.sourceOrderIds).size !== result.sourceOrderIds.length) throw new Error(`${path}.sourceOrderIds must be distinct.`);
+    result.sourceOrderIds = distinctIds(source.sourceOrderIds, `${path}.sourceOrderIds`, 10_000);
   }
-  if (has(source, "combineSameProduct")) result.combineSameProduct = boolean(source.combineSameProduct, `${path}.combineSameProduct`);
   return result;
 }
 
@@ -471,9 +487,19 @@ function validateAllocationTotals(
   }
 }
 
-function uiValue(value: unknown, path: string): PlanningDraftUiState {
-  const source = record(value, path); exact(source, ["from", "to", "demandThrough", "combineSameProduct"], path);
-  const result = { from: date(source.from, `${path}.from`), to: date(source.to, `${path}.to`), demandThrough: date(source.demandThrough, `${path}.demandThrough`), combineSameProduct: boolean(source.combineSameProduct, `${path}.combineSameProduct`) };
+function uiValue(value: unknown, path: string, legacy: boolean): PlanningDraftUiState {
+  const source = record(value, path);
+  if (legacy) exact(source, ["from", "to", "demandThrough", "combineSameProduct"], path);
+  else exactOptional(source, ["from", "to", "issueDates", "planningMode", "includeStockReplenishment", "combineSameProduct"], ["sourceOrderIds"], path);
+  const result: PlanningDraftUiState = {
+    from: date(source.from, `${path}.from`),
+    to: date(source.to, `${path}.to`),
+    issueDates: legacy ? [] : distinctDates(source.issueDates, `${path}.issueDates`, 366),
+    planningMode: legacy ? "preference" : planningMode(source.planningMode, `${path}.planningMode`),
+    includeStockReplenishment: legacy ? true : boolean(source.includeStockReplenishment, `${path}.includeStockReplenishment`),
+    combineSameProduct: boolean(source.combineSameProduct, `${path}.combineSameProduct`),
+  };
+  if (!legacy && has(source, "sourceOrderIds")) result.sourceOrderIds = distinctIds(source.sourceOrderIds, `${path}.sourceOrderIds`, 10_000);
   if (result.to < result.from) throw new Error(`${path}.to cannot be before from.`);
   return result;
 }
@@ -499,6 +525,9 @@ function positive(value: unknown, path: string): number { const result = finite(
 function positiveQuantity(value: unknown, unit: "Bags" | "MT", path: string): number { return quantityValue(value, unit, path, false); }
 function quantityValue(value: unknown, unit: "Bags" | "MT", path: string, allowZero: boolean): number { const result = allowZero ? nonnegative(value, path) : positive(value, path); const scaled = unit === "Bags" ? result : result * 1_000; if (!Number.isSafeInteger(Math.round(scaled)) || Math.abs(scaled - Math.round(scaled)) > 1e-8) throw new Error(`${path} must be whole Bags or MT with at most 3 decimals.`); return result; }
 function boolean(value: unknown, path: string): boolean { if (typeof value !== "boolean") throw new Error(`${path} must be true or false.`); return value; }
+function planningMode(value: unknown, path: string): "preference" | "balanced" { if (value !== "preference" && value !== "balanced") throw new Error(`${path} must be preference or balanced.`); return value; }
+function distinctDates(value: unknown, path: string, max: number): string[] { const result = list(value, path, max).map((item, index) => date(item, `${path}[${index}]`)); if (new Set(result).size !== result.length) throw new Error(`${path} must contain distinct dates.`); return result; }
+function distinctIds(value: unknown, path: string, max: number): string[] { const result = list(value, path, max).map((item, index) => boundedText(item, `${path}[${index}]`, 200, true)); if (new Set(result).size !== result.length) throw new Error(`${path} must contain distinct IDs.`); return result; }
 function date(value: unknown, path: string): string { const result = boundedText(value, path, 10, true); if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) throw new Error(`${path} must be a valid YYYY-MM-DD date.`); const [year, month, day] = result.split("-").map(Number); if (new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) !== result) throw new Error(`${path} must be a valid YYYY-MM-DD date.`); return result; }
 function isoTimestamp(value: unknown, path: string): string { const result = boundedText(value, path, 100, true); const parsed = Date.parse(result); if (!Number.isFinite(parsed) || new Date(parsed).toISOString() !== result) throw new Error(`${path} must be a normalized ISO timestamp.`); return result; }
 function inventoryUnit(value: unknown, path: string): "Bags" | "MT" { if (value !== "Bags" && value !== "MT") throw new Error(`${path} must be Bags or MT.`); return value; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { InventoryDraftJob, InventoryDraftPreview } from '../domain/inventoryTypes';
+import type { InventoryDraftJob, InventoryDraftPreview, InventoryOrderProgress } from '../domain/inventoryTypes';
 import { readDatabaseWorkspace } from './api';
-import { previewInventoryDraft } from './inventoryApi';
+import { previewInventoryDraft, readInventoryOrders } from './inventoryApi';
 import { useWorkspace } from './workspace';
 import { localDate } from './format';
 import { useCurrentTime } from './useCurrentTime';
@@ -19,7 +19,13 @@ export function usePlanningDraft(onClose: () => void) {
   const [initial] = useState(() => readPlanningDraft(storage));
   const initialSaved = initial.ok ? initial.value.draft : null;
   const start = date < localDate() ? localDate() : date;
-  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), demandThrough: new Date(Date.parse(localDate() + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10), combineSameProduct: true });
+  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], planningMode: 'preference', includeStockReplenishment: true, combineSameProduct: true });
+  const [criteriaMigrationRequired, setCriteriaMigrationRequired] = useState(initialSaved?.pendingCommit ? initialSaved.criteriaMigrationRequired : false);
+  const [eligibleOrders, setEligibleOrders] = useState<InventoryOrderProgress[]>([]);
+  const [eligibleOrderRevision, setEligibleOrderRevision] = useState<number | null>(null);
+  const [eligibleOrdersLoading, setEligibleOrdersLoading] = useState(true);
+  const [eligibleOrdersError, setEligibleOrdersError] = useState('');
+  const initialDateSeeded = useRef(!!initialSaved?.pendingCommit);
   const [stored, setStored] = useState(initialSaved);
   const storedRef = useRef(stored); storedRef.current = stored;
   const [preview, setPreview] = useState<InventoryDraftPreview | null>(initialSaved?.pendingCommit ? initialSaved.preview : null);
@@ -42,6 +48,24 @@ export function usePlanningDraft(onClose: () => void) {
   const confirmationDeadline = draftConfirmationDeadline(timedRows);
   const startPassed = !!preview && isDraftStartPassed(timedRows,now);
   const stale = !!preview && (datePassed || startPassed || isPlanningDraftStale({ baseRevision: preview.revision, baseUpdatedAt } as SavedPlanningDraft, { revision, updatedAt: workspaceUpdatedAt }));
+  const eligibleOrdersStale = eligibleOrderRevision === null || eligibleOrderRevision !== revision;
+  async function refreshEligibleOrders() {
+    setEligibleOrdersLoading(true); setEligibleOrdersError('');
+    try {
+      const [snapshot] = await Promise.all([readInventoryOrders(), refresh()]);
+      setEligibleOrders(snapshot.orders); setEligibleOrderRevision(snapshot.revision);
+      if (!initialDateSeeded.current) {
+        initialDateSeeded.current = true;
+        const tomorrow = new Date(Date.parse(localDate() + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+        if (snapshot.orders.some(order => order.planningEligible === true && order.dueDate === tomorrow)) {
+          setUi(previous => previous.issueDates.length ? previous : {...previous, issueDates: [tomorrow]});
+        }
+      }
+    } catch (reason) {
+      setEligibleOrdersError(reason instanceof Error ? reason.message : 'Eligible orders could not be loaded.');
+    } finally { setEligibleOrdersLoading(false); }
+  }
+  useEffect(() => { void refreshEligibleOrders(); }, []);
   useEffect(() => {
     const changed = (event: StorageEvent) => { if (event.key === PLANNING_DRAFT_STORAGE_KEY || event.key === null) { setCrossTab(true); setLocalStatus(''); } };
     window.addEventListener('storage', changed); return () => window.removeEventListener('storage', changed);
@@ -49,7 +73,7 @@ export function usePlanningDraft(onClose: () => void) {
   const expectation = () => stored ? { draftInstanceId: stored.draftInstanceId, savedAt: stored.savedAt, draftFingerprint: planningDraftFingerprint(stored), pendingCommandId: stored.pendingCommit?.commandId ?? null } : { draftInstanceId: null };
   function snapshot() {
     if (!preview || !baseUpdatedAt) throw new Error('Generate a planning draft before saving it.');
-    return createPlanningDraft({ baseRevision: preview.revision, baseUpdatedAt, preview, jobs, ui, draftInstanceId: identity });
+    return createPlanningDraft({ baseRevision: preview.revision, baseUpdatedAt, preview, jobs, ui, criteriaMigrationRequired, draftInstanceId: identity });
   }
   function saveLocal() {
     if (pending || crossTab) return false;
@@ -66,7 +90,7 @@ export function usePlanningDraft(onClose: () => void) {
     const draft = result.value.draft; setInvalidSaved(false);
     setStored(draft); setCrossTab(false); setError('');
     if (!draft) { setPreview(null); setJobs([]); setLocalStatus('No saved planning draft remains in this browser.'); clearLeaveGuard('planning-draft'); return; }
-    setPreview(draft.preview); setJobs(draft.jobs); setUi(draft.ui); setIdentity(draft.draftInstanceId); setBaseUpdatedAt(draft.baseUpdatedAt); setSavedContent(content(draft)); setLocalStatus('Saved in this browser only. Review before confirming production.'); clearLeaveGuard('planning-draft');
+    setPreview(draft.preview); setJobs(draft.jobs); setUi(draft.ui); setCriteriaMigrationRequired(draft.criteriaMigrationRequired); setIdentity(draft.draftInstanceId); setBaseUpdatedAt(draft.baseUpdatedAt); setSavedContent(content(draft)); setLocalStatus('Saved in this browser only. Review before confirming production.'); clearLeaveGuard('planning-draft');
   }
   function discard() {
     if (stored?.pendingCommit) { setError('Check the previous save before discarding or generating another draft.'); return; }
@@ -141,10 +165,12 @@ export function usePlanningDraft(onClose: () => void) {
     if (dirty && !window.confirm('Regenerate this draft and replace its unsaved edits?')) return;
     setBusy(true); setError('');
     try {
-      const p = await previewInventoryDraft({ fromDate: ui.from, toDate: ui.to, demandThrough: ui.demandThrough, combineSameProduct: ui.combineSameProduct });
+      if (eligibleOrdersLoading || eligibleOrdersError || eligibleOrdersStale) throw new Error('Refresh eligible orders before generating a new draft.');
+      if (criteriaMigrationRequired) throw new Error('This older saved draft used a due-date cutoff. Choose Goods Issue Dates, or explicitly choose None, before regenerating.');
+      const p = await previewInventoryDraft({ fromDate: ui.from, toDate: ui.to, issueDates: ui.issueDates, ...(ui.sourceOrderIds === undefined ? {} : {sourceOrderIds: ui.sourceOrderIds}), planningMode: ui.planningMode, includeStockReplenishment: ui.includeStockReplenishment, combineSameProduct: ui.combineSameProduct });
       const current = await readDatabaseWorkspace();
       if (current.revision !== p.revision) throw new Error('The workspace changed during generation. Generate the draft again.');
-      await refresh(); resolveConflict(); setPreview(p); setJobs(p.jobs); setBaseUpdatedAt(current.updatedAt); setIdentity(crypto.randomUUID()); setSavedContent(''); setLocalStatus('');
+      await refresh(); resolveConflict(); setPreview(p); setJobs(p.jobs); setCriteriaMigrationRequired(false); setBaseUpdatedAt(current.updatedAt); setIdentity(crypto.randomUUID()); setSavedContent(''); setLocalStatus('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Draft could not be generated.'); }
     finally { setBusy(false); }
   }
@@ -152,7 +178,7 @@ export function usePlanningDraft(onClose: () => void) {
   function changeUi(patch: Partial<PlanningDraftUiState>) {
     if (pending || crossTab) return;
     if (preview && !confirmLeave('planning-draft')) return;
-    setUi(previous => ({ ...previous, ...patch })); setPreview(null); setJobs([]); setLocalStatus(''); clearLeaveGuard('planning-draft');
+    setUi(previous => ({ ...previous, ...patch })); if (patch.issueDates !== undefined) setCriteriaMigrationRequired(false); setPreview(null); setJobs([]); setLocalStatus(''); clearLeaveGuard('planning-draft');
   }
-  return { ui, changeUi, preview, jobs, setJobs, error, busy, stored, pending, stale, datePassed, startPassed, confirmationDeadline, invalidSaved, crossTab, localStatus, dirty, saveLocal, resume, discard, generate, submit, close };
+  return { ui, changeUi, preview, jobs, setJobs, error, busy, stored, pending, stale, datePassed, startPassed, confirmationDeadline, invalidSaved, crossTab, localStatus, dirty, criteriaMigrationRequired, eligibleOrders, eligibleOrdersLoading, eligibleOrdersError, eligibleOrdersStale, refreshEligibleOrders, saveLocal, resume, discard, generate, submit, close };
 }

@@ -1,3 +1,4 @@
+const { selectIssueDatesThrough } = require('./issue-date-selection.cjs');
 const { historicalFixtureCommand } = require('./historical-fixture.cjs');
 // Fictional fixtures only. Working-hours mutation tests must use the disposable test workspace.
 const { chromium } = require('playwright');
@@ -32,7 +33,7 @@ async function generateOneDayDraft(page, date) {
   const draft = page.getByRole('dialog', { name: 'Generate planning draft', exact: true });
   await draft.getByLabel('Plan from', { exact: true }).fill(date);
   await draft.getByLabel('Plan through', { exact: true }).fill(date);
-  await draft.getByLabel('Orders due by', { exact: true }).fill(date);
+  await selectIssueDatesThrough(draft, date);
   await draft.getByRole('button', { name: 'Generate draft', exact: true }).click();
   await draft.locator('.draft-edit-table tbody tr').first().waitFor();
   return draft;
