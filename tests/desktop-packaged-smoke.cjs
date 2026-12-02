@@ -77,6 +77,11 @@ async function request(page, route, body) {
       if (page) { page.setDefaultTimeout(30_000); return page; }
       await new Promise(resolve => setTimeout(resolve, 200));
     }
+    const { redactSensitive } = require('../desktop/startup-log.cjs');
+    for (const name of ['startup.log', 'desktop.log']) {
+      const diagnostic = await fs.readFile(path.join(root, 'logs', name), 'utf8').catch(() => 'Unavailable');
+      console.error(`Packaged startup diagnostic (${name}):\n${redactSensitive(diagnostic).slice(-16000)}`);
+    }
     throw new Error('Packaged dashboard did not open; inspect the isolated private startup logs.');
   }
   async function close() {
