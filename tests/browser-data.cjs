@@ -78,7 +78,7 @@ async function fits(locator,width,height){const box=await locator.boundingBox();
     if(await scroll.evaluate(el=>el.scrollWidth>el.clientWidth)){await scroll.focus();await page.keyboard.press('ArrowRight');await wait(async()=>await scroll.evaluate(el=>el.scrollLeft>0));}
     const action=picker.getByRole('button',{name:'Plan production',exact:true}).first();await action.scrollIntoViewIfNeeded();await fits(action,viewport.width,viewport.height);
     await scroll.evaluate(el=>{el.scrollLeft=el.scrollWidth;});await fits(action,viewport.width,viewport.height);
-    await picker.getByRole('button',{name:'Filters',exact:true}).click();await picker.getByLabel('Delivery from',{exact:true}).waitFor();await picker.getByRole('button',{name:'Filters',exact:true}).click();
+    await picker.getByRole('button',{name:'Filters',exact:true}).click();await picker.getByLabel('Issue date from',{exact:true}).waitFor();await picker.getByRole('button',{name:'Filters',exact:true}).click();
     await page.screenshot({path:path.join(output,'order-picker-'+viewport.width+'.png')});await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
   }
   await page.setViewportSize({width:1366,height:768});
@@ -99,7 +99,7 @@ async function fits(locator,width,height){const box=await locator.boundingBox();
   await page.getByRole('button',{name:'Import Excel',exact:true}).click();await fits(modal,1366,768);for(let i=0;i<8;i++){await page.keyboard.press('Tab');assert.ok(await modal.evaluate(el=>el.contains(document.activeElement)));}await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
   for(const viewport of [{width:390,height:844},{width:320,height:760}]){await page.setViewportSize(viewport);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.getByRole('button',{name:'Import Excel',exact:true}).click();await fits(modal,viewport.width,viewport.height);await page.screenshot({path:path.join(output,`import-${viewport.width}.png`),animations:'disabled'});await page.keyboard.press('Escape');}
   await page.setViewportSize({width:1366,height:768});await page.screenshot({path:path.join(output,'data-desktop.png'),fullPage:true});assert.deepEqual(errors,[]);
-  console.log('PASS Backup v7 includes complete source history and links; Data/import dialogs fit desktop and mobile and contain keyboard focus; no browser errors');
+  console.log('PASS Backup v8 includes complete source history and links; Data/import dialogs fit desktop and mobile and contain keyboard focus; no browser errors');
  }catch(error){if(page)await page.screenshot({path:path.join(output,'data-failure.png'),fullPage:true}).catch(()=>{});throw error;}
  finally{if(browser)await browser.close();await command({type:'workspace.restore',backup:baseline});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

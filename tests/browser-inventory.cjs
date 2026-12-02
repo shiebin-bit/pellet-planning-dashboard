@@ -144,7 +144,7 @@ async function fixture(file) {
   await page.getByLabel('Search order data').fill('9900100');const bagProgress=page.getByLabel('Production progress 9900100',{exact:true});await bagProgress.locator('summary').waitFor();await bagProgress.locator('summary').click();assert.doesNotMatch(await bagProgress.innerText(),/\d\.\d+ Bags/);
   await page.getByRole('button',{name:'Planning board',exact:true}).click();await planningAction(page, 'Plan from Orders');const picker=page.getByRole('dialog',{name:'Choose an order to plan',exact:true});await picker.getByLabel('Search order data').fill('9900020');await picker.getByText('0.001 MT to plan',{exact:true}).waitFor();assert.equal(await picker.locator('thead th').count(),9);assert.match(await picker.getByLabel('Production progress 9900020').innerText(),/19\.999 MT reserved/);await page.keyboard.press('Escape');
   console.log('PASS Readable seven-column orders and full picker preserve 0.001 MT shortages, exact reserved quantities and integer Bags');
-  assert.deepEqual(errors,[]);console.log('PASS stock ledger, daily stock, backup v7, desktop/mobile rendering and browser console');
+  assert.deepEqual(errors,[]);console.log('PASS stock ledger, daily stock, backup v8, desktop/mobile rendering and browser console');
  } catch(e) {if(page)await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});throw e;}
  finally {if(page)await page.unrouteAll({behavior:'ignoreErrors'});if(browser)await browser.close();await command({type:'workspace.restore',backup});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

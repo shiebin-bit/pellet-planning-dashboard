@@ -55,7 +55,7 @@ const item = (materialCode,unit,strategy,targetQuantity,closing,medication='') =
     await openOverview();await priority('overdueToPlan').click();
     await page.locator('.orders-table tbody tr').first().waitFor();
     assert.equal(await page.getByLabel('Search order data').inputValue(),'');
-    assert.equal(await page.getByLabel('Delivery to',{exact:true}).inputValue(),day(-1));
+    assert.equal(await page.getByLabel('Issue date to',{exact:true}).inputValue(),day(-1));
     assert.equal(await page.getByRole('button',{name:'Needs production',exact:true}).getAttribute('aria-pressed'),'true');
     assert.match(await page.getByRole('navigation',{name:'Order data pages'}).innerText(),/Page 1 of 2/);
     await page.getByRole('button',{name:'Next',exact:true}).click();await wait(async()=>await page.locator('.orders-table tbody tr').count()===1);
@@ -68,8 +68,8 @@ const item = (materialCode,unit,strategy,targetQuantity,closing,medication='') =
     console.log('PASS Overdue-to-plan count covers all51 rows; navigation clears stale search/page and compact Orders exposes data earlier');
 
     await openOverview();await priority('dueSoon').click();await wait(async()=>await page.locator('.orders-table tbody tr').count()===2);
-    assert.equal(await page.getByLabel('Delivery from',{exact:true}).inputValue(),today);
-    assert.equal(await page.getByLabel('Delivery to',{exact:true}).inputValue(),day(3));
+    assert.equal(await page.getByLabel('Issue date from',{exact:true}).inputValue(),today);
+    assert.equal(await page.getByLabel('Issue date to',{exact:true}).inputValue(),day(3));
     await openOverview();await priority('stockShortages').click();await page.getByRole('button',{name:'Manage stock'}).first().waitFor();
     assert.equal(await page.getByLabel('Below safety stock',{exact:true}).isChecked(),true);
     assert.equal(await page.locator('.source-table tbody tr').count(),2);
