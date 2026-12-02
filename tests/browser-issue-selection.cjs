@@ -86,6 +86,7 @@ async function command(value) {
     await dialog.getByTestId('draft-new-card-table').waitFor();
     await page.screenshot({ path: output + '/desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: output + '/mobile.png', fullPage: true });
     await page.setViewportSize({ width: 1366, height: 900 });
