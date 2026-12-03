@@ -13,12 +13,10 @@ test("a stopped backend plus failed PostgreSQL stop closes through recovery and 
   });
   updater.downloadUpdate = async () => ["fixture.exe"];
   updater.quitAndInstall = (...args) => updater.installArgs = args;
-  const dialogs = [0, 0];
   const unsafeStates = [];
   const controller = createUpdateController({
     updater,
     currentVersion: "0.5.0",
-    showMessageBox: async () => ({ response: dialogs.shift() ?? 0 }),
     authorize: async () => true,
     logError: async () => undefined,
     prepareInstall: () => prepareUpdateInstallLifecycle({
@@ -28,7 +26,9 @@ test("a stopped backend plus failed PostgreSQL stop closes through recovery and 
     }),
   });
 
-  assert.equal((await controller.check()).status, "cleanup-failed");
+  await controller.check();
+  await controller.download();
+  assert.equal((await controller.install()).status, "error");
   assert.deepEqual(unsafeStates, [{ ok: false, backend: "stopped", database: "unknown" }]);
   assert.equal(updater.installArgs, undefined);
 });

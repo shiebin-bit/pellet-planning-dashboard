@@ -12,14 +12,16 @@ import { BackupPanel } from '../components/BackupPanel';
 import { StockBrowser } from '../components/InventoryWorkspace';
 import { CatalogPanel } from '../components/CatalogPanel';
 import { UserManagement } from '../components/UserManagement';
+import { DesktopSettingsPanel } from '../components/DesktopSettingsPanel';
 import './Settings.css';
 
-type SettingsTab = 'general' | 'rates' | 'downtime' | 'catalog' | 'stock' | 'backup' | 'users';
+type SettingsTab = 'general' | 'rates' | 'downtime' | 'catalog' | 'stock' | 'backup' | 'users' | 'desktop';
 const TABS: {id: SettingsTab; label: string}[] = [
   {id:'general',label:'Workspace'}, {id:'rates',label:'Production rules'},
   {id:'downtime',label:'Unavailable periods'}, {id:'catalog',label:'Products'},
   {id:'stock',label:'Stock policies'}, {id:'backup',label:'Backup & recovery'},
   {id:'users',label:'Users & access'},
+  {id:'desktop',label:'Desktop'},
 ];
 
 type WorkingHoursMode = 'inherit' | 'custom' | 'closed';
@@ -45,7 +47,7 @@ export function SettingsPage() {
   const shiftEndLabel=Number.isFinite(shiftEnd)?`${String(Math.floor(shiftEnd/60)%24).padStart(2,'0')}:${String(Math.round(shiftEnd%60)).padStart(2,'0')}${shiftEnd>=1440?' (+1 day)':''}`:'—';
   const [tab,setTab]=useState<SettingsTab>('general');
   const formRef=useRef<HTMLFormElement>(null);
-  const tabs=TABS.filter(item=>item.id!=='stock'||storageMode==='database');
+  const tabs=TABS.filter(item=>(item.id!=='stock'||storageMode==='database')&&(item.id!=='desktop'||!!window.millplanDesktop));
   const panelProps=(id:SettingsTab)=>({id:`settings-panel-${id}`,role:'tabpanel',hidden:tab!==id,'aria-labelledby':`settings-tab-${id}`});
   function changeTab(id:SettingsTab){setTab(id);setConfirmReset(false);}
   function tabKey(event:React.KeyboardEvent,index:number){
@@ -132,7 +134,7 @@ export function SettingsPage() {
   }
   return <div className="page settings-page"><div className="page-heading"><div><h1>Workspace settings</h1><p>Set the working calendar, line capacities and planning rules.</p></div><span className="outline-badge">{storageMode==='database'?'Database configuration':'Local configuration'}</span></div>
     <div className="settings-controls">
-      <div className="settings-savebar"><div className="settings-save-state" role="status"><i className={dirty?'unsaved':''}/><strong>{dirty?'Unsaved planning settings':'Planning settings saved'}</strong><span>{dirty?'Workspace, production rules and unavailable periods share this save.':'Product and stock changes save separately.'}</span></div><button className="button primary" type="submit" form="planning-settings" disabled={mutationLocked||hasConflict||!dirty}><Save size={16}/>{busy?'Saving…':'Save settings'}</button></div>
+      <div className="settings-savebar" hidden={tab==='desktop'&&!dirty}><div className="settings-save-state" role="status"><i className={dirty?'unsaved':''}/><strong>{dirty?'Unsaved planning settings':'Planning settings saved'}</strong><span>{dirty?'Workspace, production rules and unavailable periods share this save.':'Product and stock changes save separately.'}</span></div><button className="button primary" type="submit" form="planning-settings" disabled={mutationLocked||hasConflict||!dirty}><Save size={16}/>{busy?'Saving…':'Save settings'}</button></div>
       <div className="settings-tabs" role="tablist" aria-label="Settings sections">{tabs.map((item,index)=><button key={item.id} id={'settings-tab-'+item.id} role="tab" type="button" aria-selected={tab===item.id} aria-controls={'settings-panel-'+item.id} tabIndex={tab===item.id?0:-1} onKeyDown={event=>tabKey(event,index)} onClick={()=>changeTab(item.id)}>{item.label}</button>)}</div>
     </div>
     {hasConflict&&<div className="notice warning" role="alert">Your settings drafts are preserved. <button type="button" className="text-link" onClick={reloadLatestSettings}>Reload latest settings</button></div>}
@@ -158,6 +160,7 @@ export function SettingsPage() {
     </form>
     <div {...panelProps('catalog')}><CatalogPanel/></div>
     <div {...panelProps('users')}><UserManagement/></div>
+    {window.millplanDesktop && <div {...panelProps('desktop')}><DesktopSettingsPanel/></div>}
     {storageMode==='database'&&<div {...panelProps('stock')}><section className="panel form-panel"><h2>Stock policies</h2><p>Set per-product bag weight, make-for-stock targets and production extra. Each change saves separately.</p><StockBrowser policiesOnly/></section></div>}
     <div {...panelProps('backup')} className="settings-backup-layout"><BackupPanel/><div className="reset-area"><h4>Reset sample schedule</h4><p>{storageMode==='database'?'Replaces all database records with the demo for the selected day. A recovery copy is kept.':'Replaces all locally saved records with the original demo for the selected day.'}</p>{confirmReset?<div className="reset-confirm"><strong>Replace the {storageMode==='database'?'database':'local'} workspace?</strong><button type="button" className="button danger" disabled={mutationLocked||hasConflict} onClick={async()=>{if(await resetDemo())setConfirmReset(false);}}>Replace with demo</button><button type="button" className="text-link" disabled={mutationLocked} onClick={()=>setConfirmReset(false)}>Keep my records</button></div>:<button type="button" className="text-link danger-text" disabled={mutationLocked||hasConflict} onClick={()=>setConfirmReset(true)}><RotateCcw size={14}/>Reset demo</button>}</div></div>
     <p className="settings-footnote">Running and completed tasks keep their locked schedule. Switching settings sections keeps your drafts.</p>

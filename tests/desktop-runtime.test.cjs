@@ -42,9 +42,14 @@ test("empty first launch creates stable encrypted configuration outside the inst
   const onDisk = await fs.readFile(paths.configFile, "utf8");
   assert.equal(first.httpPort, 8080);
   assert.equal(first.postgresPort, 5434);
+  assert.equal(first.closeToTray, true);
   assert.ok(secret.length >= 40);
   assert.ok(!onDisk.includes(secret));
+  const legacyConfig = JSON.parse(onDisk);
+  delete legacyConfig.closeToTray;
+  await fs.writeFile(paths.configFile, JSON.stringify(legacyConfig));
   const second = await runtime.loadDesktopConfig(paths, safeStorage);
+  assert.equal(second.closeToTray, true);
   assert.equal(await runtime.loadDatabaseSecretAsync(second, safeStorage, paths), secret);
 });
 

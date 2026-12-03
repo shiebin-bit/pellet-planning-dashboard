@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 2 December 2026
+**Last reviewed:** 3 December 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -33,11 +33,13 @@ Button names in **bold** match the English interface. All examples are fictional
 3. Sign in with the account provided by your Admin. On a new installation, create the first Admin from the host desktop window. If assigned a temporary password, change it and sign in again.
 4. Confirm **PostgreSQL workspace** in the sidebar. A new installation starts empty; an Admin imports stock before generating production plans.
 
-Closing the window keeps Millplan in the Windows system tray. Open it again from the tray or shortcut; choose **Quit** to stop the application and database. Saved data remains under `%LOCALAPPDATA%\FFM\MillPlan`, separately from the installed program. Updates and normal uninstall/reinstall preserve this directory.
+By default, closing the window keeps Millplan in the Windows system tray. Open it again from the tray or shortcut; choose **Quit** to stop the application and database. Saved data remains under `%LOCALAPPDATA%\FFM\MillPlan`, separately from the installed program. Updates and normal uninstall/reinstall preserve this directory.
 
-Starting with 0.5.0, the desktop can check GitHub Releases for updates. Use **Help → Check for updates** and review the version offered. Downloading and installing are separate choices; choose a suitable time to restart. Sign in as a Millplan Admin before installing. The app waits for backup work and shuts down the API and PostgreSQL before handing over to the installer. If checking or downloading fails, continue using the current version and retry later. Older versions need one manual upgrade to 0.5.0 or later before in-app updates are available.
+Starting with 0.5.0, the desktop can check GitHub Releases for updates. Use **Settings → Desktop → Check for updates** and review the version offered. Downloading and installing are separate choices; choose a suitable time to restart. Sign in as a Millplan Admin before installing. The app waits for backup work and shuts down the API and PostgreSQL before handing over to the installer. If checking or downloading fails, continue using the current version and retry later. Older versions need one manual upgrade to 0.5.0 or later before in-app updates are available.
 
 The local browser address remains **http://127.0.0.1:8080** while Millplan is running. A configured remote address also needs the host computer, Millplan tray process and tunnel to remain running. Browser-saved drafts stay in the browser/profile that created them; opening the desktop window does not transfer drafts from another browser. Confirmed PostgreSQL records are shared.
+
+In version 0.5.1 and later, **Settings → Desktop** replaces the desktop File/Help menu. It shows the installed version, update availability, download progress and release notes. Choose **Download update**, then **Install and restart** when ready. Installation asks for confirmation before closing services. Under **Closing the window**, **Keep running in the system tray** saves immediately on this computer; switching it off means closing the window also stops the database and remote access. **Local tools** contains **Back up database**, **Open backup folder**, **Open logs folder** and **Quit Millplan**. These controls are available in the desktop application to an Admin; browser-only sessions do not show a Desktop tab. The tray menu remains available when the window is hidden.
 
 For company installation, copy the installer. Do not copy another computer's private application directory or credentials. Use an explicit backup/restore to transfer approved business records.
 
@@ -443,6 +445,8 @@ Coordinate shared setting changes with the person responsible for production pla
 | **Products** | Search, add, edit, deactivate or reactivate catalog products and default packaging |
 | **Stock policies** | Inventory product parameters, MTO/MTS strategy, bag weights, safety stock and default extra output |
 | **Backup & recovery** | Download/restore workspace backups and review automatic backup status |
+| **Users & access** | Admin-managed accounts and roles |
+| **Desktop** | Installed version, updates, system-tray preference and local tools; desktop application only |
 
 Use **Save settings** for ordinary workspace/rule/downtime edits. Switching tabs keeps the form draft, but leaving the page may prompt about unsaved changes. Catalog and stock-policy forms have their own save controls.
 

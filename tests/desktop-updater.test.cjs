@@ -32,101 +32,136 @@ class FakeUpdater extends EventEmitter {
   quitAndInstall(...args) { this.installs.push(args); }
 }
 
-function fixture({ updater = new FakeUpdater(), responses = [], authorize = async () => true, prepareInstall = async () => true } = {}) {
-  const dialogs = [];
+function fixture({ updater = new FakeUpdater(), authorize = async () => true, prepareInstall = async () => true, onInstallError, enabled = true } = {}) {
   const progress = [];
   const authorization = [];
+  const states = [];
   const controller = createUpdateController({
     updater,
+    enabled,
     currentVersion: "0.5.0",
     installDirectory: "C:\\Custom Millplan",
-    showMessageBox: async options => {
-      dialogs.push(options);
-      return { response: responses.shift() ?? 0 };
-    },
     authorize: async action => { authorization.push(action); return authorize(action); },
     prepareInstall,
     onProgress: value => progress.push(value),
+    onStateChanged: value => states.push(value),
+    onInstallError,
     logError: async () => undefined,
   });
-  return { updater, controller, dialogs, progress, authorization };
+  return { updater, controller, progress, authorization, states };
 }
 
-test("new version uses the pinned public GitHub feed and downloads only after confirmation", async () => {
-  const run = fixture({ responses: [0, 1] });
-  const result = await run.controller.check({ manual: true });
+test("check reports a new version without downloading or prompting", async () => {
+  const run = fixture();
+  assert.deepEqual(await run.controller.check(), {
+    status: "available",
+    version: "0.5.1",
+    notes: "Safer desktop updates.",
+  });
   assert.deepEqual(run.updater.feed, GITHUB_FEED);
   assert.equal(run.updater.autoDownload, false);
   assert.equal(run.updater.autoInstallOnAppQuit, false);
   assert.equal(run.updater.disableWebInstaller, true);
   assert.equal(run.updater.installDirectory, "C:\\Custom Millplan");
+  assert.deepEqual(run.authorization, []);
+  assert.deepEqual(run.updater.downloads, []);
+  assert.deepEqual(run.states.map(state => state.status), ["checking", "available"]);
+});
+
+test("no-change, offline, and disabled checks produce plain UI state", async () => {
+  const current = fixture({ updater: new FakeUpdater({ isUpdateAvailable: false, updateInfo: { version: "0.5.0" } }) });
+  assert.deepEqual(await current.controller.check(), { status: "current" });
+
+  const offline = fixture({ updater: new FakeUpdater(new Error("network unavailable")) });
+  const failed = await offline.controller.check();
+  assert.equal(failed.status, "error");
+  assert.match(failed.message, /continue to be used offline/);
+
+  const disabled = fixture({ enabled: false });
+  assert.deepEqual(await disabled.controller.check(), { status: "disabled" });
+});
+
+test("download requires a current administrator and publishes progress", async () => {
+  const denied = fixture({ authorize: async () => false });
+  await denied.controller.check();
+  const deniedState = await denied.controller.download();
+  assert.equal(deniedState.status, "available");
+  assert.match(deniedState.message, /Administrator sign-in/);
+  assert.deepEqual(denied.updater.downloads, []);
+
+  const run = fixture();
+  await run.controller.check();
+  const downloaded = await run.controller.download();
+  assert.equal(downloaded.status, "downloaded");
+  assert.equal(downloaded.percent, 100);
   assert.deepEqual(run.authorization, ["download"]);
-  assert.equal(run.updater.downloads.length, 1);
-  assert.equal(run.updater.installs.length, 0);
-  assert.equal(result.status, "downloaded");
-  assert.match(run.dialogs[0].detail, /Installed version: 0\.5\.0/);
-  assert.match(run.dialogs[0].detail, /Safer desktop updates/);
   assert.equal(run.progress[0].percent, 52.4);
   assert.equal(run.progress.at(-1), null);
 });
 
-test("no-change and offline checks are non-fatal and explain manual results", async () => {
-  const current = fixture({ updater: new FakeUpdater({ isUpdateAvailable: false, updateInfo: { version: "0.5.0" } }) });
-  assert.equal((await current.controller.check({ manual: true })).status, "current");
-  assert.match(current.dialogs[0].message, /0\.5\.0/);
-
-  const offline = fixture({ updater: new FakeUpdater(new Error("network unavailable")) });
-  assert.equal((await offline.controller.check({ manual: true })).status, "error");
-  assert.match(offline.dialogs[0].detail, /continue to be used offline/);
-
-  const startupOffline = fixture({ updater: new FakeUpdater(new Error("network unavailable")) });
-  assert.equal((await startupOffline.controller.check()).status, "error");
-  assert.deepEqual(startupOffline.dialogs, []);
-});
-
-test("declining an update performs no privileged or download action", async () => {
-  const run = fixture({ responses: [1] });
-  assert.equal((await run.controller.check()).status, "declined");
-  assert.deepEqual(run.authorization, []);
-  assert.deepEqual(run.updater.downloads, []);
-});
-
-test("a current Millplan administrator is required before downloading", async () => {
-  const run = fixture({ responses: [0], authorize: async () => false });
-  assert.equal((await run.controller.check({ manual: true })).status, "unauthorized");
-  assert.deepEqual(run.authorization, ["download"]);
-  assert.deepEqual(run.updater.downloads, []);
-});
-
-test("administrator access is revalidated before installing a downloaded update", async () => {
+test("install revalidates admin, aborts failed cleanup, and silently hands off only after success", async () => {
   let checks = 0;
-  let prepared = false;
-  const run = fixture({
-    responses: [0, 0],
-    authorize: async () => ++checks === 1,
-    prepareInstall: async () => { prepared = true; return true; },
-  });
-  assert.equal((await run.controller.check()).status, "unauthorized");
-  assert.deepEqual(run.authorization, ["download", "install"]);
-  assert.equal(prepared, false);
-  assert.deepEqual(run.updater.installs, []);
-});
+  const denied = fixture({ authorize: async () => ++checks === 1 });
+  await denied.controller.check();
+  await denied.controller.download();
+  const deniedState = await denied.controller.install();
+  assert.equal(deniedState.status, "downloaded");
+  assert.match(deniedState.message, /Administrator sign-in/);
+  assert.deepEqual(denied.updater.installs, []);
 
-test("failed serialized service cleanup aborts installation", async () => {
-  const run = fixture({ responses: [0, 0], prepareInstall: async () => false });
-  assert.equal((await run.controller.check()).status, "cleanup-failed");
-  assert.deepEqual(run.authorization, ["download", "install"]);
-  assert.deepEqual(run.updater.installs, []);
-  assert.match(run.dialogs.at(-1).message, /could not safely stop/);
-});
+  const aborted = fixture({ prepareInstall: async () => false });
+  await aborted.controller.check();
+  await aborted.controller.download();
+  assert.equal((await aborted.controller.install()).status, "error");
+  assert.deepEqual(aborted.updater.installs, []);
 
-test("confirmed cleanup hands the downloaded update to NSIS in silent update mode", async () => {
-  const lifecycle = [];
-  const run = fixture({
-    responses: [0, 0],
-    prepareInstall: async () => { lifecycle.push("backup-backend-postgres-stopped"); return true; },
-  });
-  assert.equal((await run.controller.check()).status, "installing");
-  assert.deepEqual(lifecycle, ["backup-backend-postgres-stopped"]);
+  const run = fixture();
+  await run.controller.check();
+  await run.controller.download();
+  assert.equal((await run.controller.install()).status, "installing");
+  assert.deepEqual(run.authorization, ["download", "install"]);
   assert.deepEqual(run.updater.installs, [[true, true]]);
+});
+
+test("downloaded state survives rechecks and update mutations are serialized across concurrent IPC calls", async () => {
+  let releaseDownloadAuth;
+  let downloadAuthCalls = 0;
+  const downloadGate = new Promise(resolve => { releaseDownloadAuth = resolve; });
+  const run = fixture({ authorize: async action => {
+    if (action === "download") { downloadAuthCalls += 1; await downloadGate; }
+    return true;
+  } });
+  await run.controller.check();
+  const firstDownload = run.controller.download();
+  const secondDownload = run.controller.download();
+  releaseDownloadAuth();
+  await Promise.all([firstDownload, secondDownload]);
+  assert.equal(downloadAuthCalls, 1);
+  assert.equal(run.updater.downloads.length, 1);
+  assert.equal((await run.controller.check()).status, "downloaded");
+
+  let releaseCleanup;
+  let cleanupCalls = 0;
+  const cleanupGate = new Promise(resolve => { releaseCleanup = resolve; });
+  const installing = fixture({ prepareInstall: async () => { cleanupCalls += 1; await cleanupGate; return true; } });
+  await installing.controller.check();
+  await installing.controller.download();
+  const firstInstall = installing.controller.install();
+  const secondInstall = installing.controller.install();
+  releaseCleanup();
+  await Promise.all([firstInstall, secondInstall]);
+  assert.equal(cleanupCalls, 1);
+  assert.deepEqual(installing.updater.installs, [[true, true]]);
+});
+
+test("installer handoff exceptions publish an error and invoke safe main-process recovery", async () => {
+  const updater = new FakeUpdater();
+  updater.quitAndInstall = () => { throw new Error("installer launch failed"); };
+  const failures = [];
+  const run = fixture({ updater, onInstallError: async error => failures.push(error.message) });
+  await run.controller.check();
+  await run.controller.download();
+  const failed = await run.controller.install();
+  assert.equal(failed.status, "error");
+  assert.deepEqual(failures, ["installer launch failed"]);
 });

@@ -43,7 +43,7 @@ async function request(page, route, body) {
   assert.equal(packagedManifest.main, expectedManifest.main);
   assert.equal(await fs.access(path.join(path.dirname(artifactRoot), 'app.asar')).then(() => true, () => false), false);
   // A stale artifact without the override would risk opening the normal workspace.
-  for (const name of ['bootstrap.cjs', 'runtime.cjs', 'backend.cjs', 'backend-process.cjs', 'startup-log.cjs', 'main.cjs']) {
+  for (const name of ['bootstrap.cjs', 'runtime.cjs', 'backend.cjs', 'backend-process.cjs', 'startup-log.cjs', 'main.cjs', 'preload.cjs', 'desktop-api.cjs', 'updater.cjs', 'update-install.cjs']) {
     const shipped = await fs.readFile(path.join(artifactRoot, 'desktop', name));
     const source = await fs.readFile(path.join(__dirname, '../desktop', name));
     assert.ok(shipped.equals(source), `Rebuild the artifact: ${name} does not match the reviewed source`);
@@ -65,16 +65,25 @@ async function request(page, route, body) {
   let completed = false;
   async function open() {
     app = await electron.launch({ executablePath: executable, env, timeout: 120_000 });
-    const actual = await app.evaluate(({ app }) => ({
+    const actual = await app.evaluate(({ app, Menu }) => ({
       version: app.getVersion(), electron: process.versions.electron, dataRoot: app.getPath('userData'),
+      menuHidden: Menu.getApplicationMenu() === null,
     }));
     assert.equal(actual.version, expectedManifest.version);
     assert.equal(actual.electron, expectedManifest.devDependencies.electron);
     assert.equal(path.resolve(actual.dataRoot), path.resolve(root), 'Packaged app uses only the isolated workspace');
+    assert.equal(actual.menuHidden, true, 'Packaged app has no File/Help menu bar');
     const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       const page = app.windows().find(window => window.url().startsWith(origin));
-      if (page) { page.setDefaultTimeout(30_000); return page; }
+      if (page) {
+        page.setDefaultTimeout(30_000);
+        assert.deepEqual(await page.evaluate(() => Object.keys(window.millplanDesktop || {}).sort()), [
+          'backupDatabase', 'checkForUpdates', 'downloadUpdate', 'getState', 'installUpdate',
+          'onStateChanged', 'openBackupFolder', 'openLogsFolder', 'quitApp', 'setCloseToTray',
+        ]);
+        return page;
+      }
       await new Promise(resolve => setTimeout(resolve, 200));
     }
     const { redactSensitive } = require('../desktop/startup-log.cjs');
@@ -90,6 +99,19 @@ async function request(page, route, body) {
     app = undefined;
     assert.equal(await runtime.isPortAvailable(config.httpPort), true, 'API exited');
     assert.equal(await runtime.isPortAvailable(config.postgresPort), true, 'Owned PostgreSQL exited');
+  }
+  async function closeWindowAndExpectQuit(page) {
+    await page.evaluate(() => window.millplanDesktop.setCloseToTray(false));
+    const closed = app.waitForEvent('close');
+    await app.evaluate(({ BrowserWindow }) => {
+      const dashboard = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().startsWith('http://127.0.0.1:'));
+      if (!dashboard) throw new Error('Packaged dashboard window is unavailable');
+      dashboard.close();
+    });
+    await closed;
+    app = undefined;
+    assert.equal(await runtime.isPortAvailable(config.httpPort), true, 'API exited when close-to-tray was disabled');
+    assert.equal(await runtime.isPortAvailable(config.postgresPort), true, 'PostgreSQL exited when close-to-tray was disabled');
   }
   try {
     let page = await open();
@@ -112,7 +134,7 @@ async function request(page, route, body) {
     assert.equal(saved.status, 200);
     const expectedRevision = saved.data.revision;
     assert.equal((await request(page, '/api/backup')).status, 200);
-    await close();
+    await closeWindowAndExpectQuit(page);
 
     page = await open();
     // A retained valid session is acceptable; otherwise the same account must sign in.

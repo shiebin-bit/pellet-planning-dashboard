@@ -1,0 +1,33 @@
+.desktop-settings { display: grid; gap: 18px; max-width: 960px; }
+.desktop-settings .form-panel { margin: 0; }
+.desktop-version-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.desktop-eyebrow { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.desktop-version-row strong { font-size: 21px; }
+.desktop-update-state { margin: 22px 0 16px; padding: 16px; border-left: 3px solid var(--border); background: #f6f8fa; }
+.desktop-update-state > strong { display: flex; align-items: center; gap: 6px; }
+.desktop-update-state.current { border-color: #477a5c; }
+.desktop-update-state.available,.desktop-update-state.downloaded { border-color: var(--action); }
+.desktop-update-state.error { border-color: #bc792b; }
+.desktop-update-state p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.desktop-download-progress { display: flex; align-items: center; gap: 14px; margin-top: 15px; }
+.desktop-download-progress progress { width: 100%; height: 10px; accent-color: var(--action); }
+.desktop-download-progress span { min-width: 40px; text-align: right; font-size: 13px; }
+.desktop-release-notes { margin-top: 12px; }
+.desktop-release-notes summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.desktop-release-notes p { max-height: 220px; overflow: auto; white-space: pre-wrap; }
+.desktop-tray-toggle { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.desktop-tray-toggle input { flex: 0 0 auto; margin-top: 3px; width: 17px; height: 17px; accent-color: var(--action); }
+.desktop-tray-toggle strong,.desktop-tray-toggle small { display: block; }
+.desktop-tray-toggle small { max-width: 650px; margin-top: 7px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.desktop-local-tools { display: flex; flex-wrap: wrap; gap: 10px; }
+.desktop-quit-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.desktop-quit-row p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.desktop-action-confirm { margin-top: 18px; padding: 20px; border: 1px solid #d5bd94; background: #fffaf0; border-radius: 5px; }
+.desktop-action-confirm p { font-size: 13px; line-height: 1.6; }
+.desktop-action-confirm > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.desktop-saved-notice { margin: 0; color: #356345; font-size: 13px; }
+@media(max-width:600px) {
+  .desktop-version-row,.desktop-quit-row { flex-direction: column; align-items: stretch; }
+  .desktop-local-tools { display: grid; }
+  .desktop-settings .button { min-height: 44px; white-space: normal; justify-content: center; }
+}

@@ -154,7 +154,9 @@ New draft cards can be searched by product/Material/DO and filtered by PM/date b
 
 Download the latest **Millplan Setup .exe** from **Assets** on [GitHub Releases](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/latest). Open the downloaded file to start the setup wizard: choose an installation folder, choose whether to create a desktop shortcut, then install. A Start menu shortcut is also created. Downloading the file alone does not install the app. The application starts its own local PostgreSQL database and opens the planning workspace in a desktop window. Daily operation uses the shortcut and tray menu; no launch/stop scripts are needed.
 
-From 0.5.0, **Help → Check for updates** checks this repository's published releases. Download and restart/install are explicit choices; installation requires the current Millplan Admin session and a clean API/PostgreSQL shutdown. Updates preserve the private data directory. Versions before 0.5.0 require one manual upgrade to gain this feature.
+From 0.5.1, **Settings → Desktop → Check for updates** checks this repository's published releases. Download and restart/install are explicit choices; installation requires the current Millplan Admin session and a clean API/PostgreSQL shutdown. Updates preserve the private data directory. Versions before 0.5.0 require one manual upgrade to gain this feature.
+
+Version 0.5.1 moves updates into **Settings → Desktop**, with inline release notes and download progress. This tab also controls whether closing the window keeps Millplan in the system tray and provides local backup, log-folder and quit actions. Desktop preferences save immediately on this computer, separately from shared planning settings. The File/Help menu bar is removed; the tray menu remains available.
 
 Version 0.4.2 aligns the desktop runtime with NDA Tracker's Electron 45.3.4 and ordinary-file packaging, and starts the API in a supervised background process. PostgreSQL 16, existing accounts/data, HTTP 8080 and PostgreSQL 5434 are retained. Early startup diagnostics are available when the main window cannot open; see [Troubleshooting](docs/OPERATIONS.md#troubleshooting). Company-PC compatibility still needs verification on the target machine.
 
@@ -162,7 +164,7 @@ Version 0.4.2 aligns the desktop runtime with NDA Tracker's Electron 45.3.4 and 
 - No separate Docker, Node.js, PostgreSQL or browser setup is required on the destination PC.
 - Company orders and stock are **not** bundled in the installer. A fresh installation starts empty.
 - Data and backups are stored separately under `%LOCALAPPDATA%\FFM\MillPlan`, surviving application updates and normal uninstall/reinstall.
-- Closing the window keeps the application in the system tray. Use **Quit** to shut down the API and PostgreSQL safely.
+- By default, closing the window keeps the application in the system tray. Use **Quit** to shut down the API and PostgreSQL safely.
 - The local dashboard is also available at `http://127.0.0.1:8080` while the desktop app is running. PostgreSQL remains on `127.0.0.1:5434` for DataGrip.
 
 For company rollout, copy the installer rather than this repository or your private data directory. To transfer a workspace, use an explicitly selected backup through Settings. For full database migration and recovery, see [Operations](docs/OPERATIONS.md).

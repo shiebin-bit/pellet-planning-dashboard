@@ -25,5 +25,6 @@
   "tests/browser-planning-retry-rejection.cjs",
   "tests/browser-batch-orders.cjs",
   "tests/browser-draft-bulk.cjs",
-  "tests/browser-issue-selection.cjs"
+  "tests/browser-issue-selection.cjs",
+  "tests/browser-desktop-settings.cjs"
 ]

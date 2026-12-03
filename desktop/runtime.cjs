@@ -151,6 +151,7 @@ function defaultConfig() {
     httpPort: DEFAULT_HTTP_PORT,
     postgresPort: DEFAULT_POSTGRES_PORT,
     allowedOrigins: [],
+    closeToTray: true,
     closeToTrayExplained: false,
     database: { user: "millplan", name: "millplan", encryptedPassword: "" },
   };
@@ -158,7 +159,7 @@ function defaultConfig() {
 
 function validateConfig(value) {
   if (!plainObject(value) || value.version !== CONFIG_VERSION) throw new Error(`desktop.json must use version ${CONFIG_VERSION}.`);
-  const allowed = new Set(["version", "httpPort", "postgresPort", "allowedOrigins", "closeToTrayExplained", "database"]);
+  const allowed = new Set(["version", "httpPort", "postgresPort", "allowedOrigins", "closeToTray", "closeToTrayExplained", "database"]);
   for (const key of Object.keys(value)) if (!allowed.has(key)) throw new Error(`desktop.json contains unsupported field ${key}.`);
   integerPort(value.httpPort, "httpPort");
   integerPort(value.postgresPort, "postgresPort");
@@ -168,6 +169,7 @@ function validateConfig(value) {
   }
   const origins = value.allowedOrigins.map(normalizeOrigin);
   if (new Set(origins).size !== origins.length) throw new Error("allowedOrigins cannot contain duplicates.");
+  if (value.closeToTray !== undefined && typeof value.closeToTray !== "boolean") throw new Error("closeToTray must be true or false.");
   if (typeof value.closeToTrayExplained !== "boolean") throw new Error("closeToTrayExplained must be true or false.");
   if (!plainObject(value.database)) throw new Error("database configuration is required.");
   const databaseAllowed = new Set(["user", "name", "encryptedPassword"]);
@@ -185,6 +187,7 @@ function validateConfig(value) {
     httpPort: value.httpPort,
     postgresPort: value.postgresPort,
     allowedOrigins: origins,
+    closeToTray: value.closeToTray ?? true,
     closeToTrayExplained: value.closeToTrayExplained,
     database: { ...value.database },
   };

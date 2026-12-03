@@ -1,13 +1,14 @@
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
-const { app, BrowserWindow, dialog, Menu, nativeImage, Notification, safeStorage, session, shell, Tray } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, Tray } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { startBackend } = require("./backend-process.cjs");
 const runtime = require("./runtime.cjs");
 const { appendStartupLog, redactSensitive, registerSecret } = require("./startup-log.cjs");
 const { createUpdateController } = require("./updater.cjs");
 const { prepareUpdateInstallLifecycle } = require("./update-install.cjs");
+const { IPC_CHANNELS, registerDesktopApi } = require("./desktop-api.cjs");
 
 let paths;
 let initialArguments;
@@ -39,6 +40,8 @@ async function runOwnerInstance() {
   let startupWindow;
   let tray;
   let updateController;
+  let canManage;
+  let unregisterDesktopApi = () => undefined;
   let quitting = false;
   let shutdownFinished = false;
   let startupFinished = false;
@@ -74,6 +77,7 @@ async function runOwnerInstance() {
   });
   app.on("activate", () => showMainWindow());
   await app.whenReady();
+  Menu.setApplicationMenu(null);
 
   if (initialArguments.quit) {
     shutdownFinished = true;
@@ -115,6 +119,20 @@ async function runOwnerInstance() {
       await server.ready;
       appendStartupLog("http-ready", `port=${server.port}`);
       mainWindow = createMainWindow(config.httpPort);
+      updateController = createUpdateController({
+        updater: autoUpdater,
+        currentVersion: app.getVersion(),
+        enabled: app.isPackaged && process.platform === "win32",
+        installDirectory: path.dirname(process.execPath),
+        authorize: authorizeUpdateAction,
+        prepareInstall: prepareUpdateInstall,
+        onDownloadStarted: info => setUpdateProgress({ percent: 0, version: info.version }),
+        onProgress: progress => setUpdateProgress(progress),
+        onStateChanged: broadcastDesktopState,
+        onInstallError: handleUpdateInstallError,
+        logError,
+      });
+      registerDashboardDesktopApi(config.httpPort);
       tray = createTray();
       const bootstrapToken = server.takeBootstrapToken();
       const setupFragment = bootstrapToken ? `#setup=${encodeURIComponent(bootstrapToken)}` : '';
@@ -126,19 +144,6 @@ async function runOwnerInstance() {
       startupFinished = true;
       startupWindow?.destroy();
       startupWindow = undefined;
-      updateController = createUpdateController({
-        updater: autoUpdater,
-        currentVersion: app.getVersion(),
-        enabled: app.isPackaged && process.platform === "win32",
-        installDirectory: path.dirname(process.execPath),
-        showMessageBox: showDesktopMessageBox,
-        authorize: action => requireDesktopAdministrator(`${action} application updates`),
-        prepareInstall: prepareUpdateInstall,
-        onDownloadStarted: info => setUpdateProgress({ percent: 0, version: info.version }),
-        onProgress: progress => setUpdateProgress(progress),
-        logError,
-      });
-      installApplicationMenu();
       if (!initialArguments.hidden) mainWindow.show();
       setTimeout(() => { void updateController.check(); }, 1_500).unref?.();
     } catch (error) {
@@ -221,29 +226,8 @@ async function runOwnerInstance() {
     return item;
   }
 
-  function installApplicationMenu() {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {
-        label: "File",
-        submenu: [
-          { label: "Open Millplan", click: showMainWindow },
-          { type: "separator" },
-          { label: "Quit", click: () => void requestFullQuit() },
-        ],
-      },
-      {
-        label: "Help",
-        submenu: [
-          { label: "Check for updates…", click: () => void updateController.check({ manual: true }) },
-          { type: "separator" },
-          { label: `Millplan ${app.getVersion()}`, enabled: false },
-        ],
-      },
-    ]));
-  }
-
-  async function chooseDatabaseBackup() {
-    if (!await requireDesktopAdministrator()) return;
+  async function chooseDatabaseBackup({ initiallyAuthorized = false } = {}) {
+    if (!initiallyAuthorized && !await requireDesktopAdministrator()) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
     const selection = owner
@@ -267,16 +251,7 @@ async function runOwnerInstance() {
   }
 
   async function requireDesktopAdministrator(action = "access desktop administration features") {
-    try {
-      const origin = `http://127.0.0.1:${config.httpPort}`;
-      const cookies = await session.defaultSession.cookies.get({ url: origin, name: 'millplan_session' });
-      const response = await fetch(origin + '/api/auth/session', {
-        headers: { Cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') },
-        signal: AbortSignal.timeout(5_000),
-      });
-      const { user } = await response.json();
-      if (response.ok && user?.active && user.role === 'admin' && !user.mustChangePassword) return true;
-    } catch { /* Fail closed if the local session cannot be checked. */ }
+    if (await isDesktopAdministrator()) return true;
     showMainWindow();
     await showDesktopMessageBox({
       type: 'info',
@@ -287,8 +262,108 @@ async function runOwnerInstance() {
     return false;
   }
 
-  async function openBackupsFolder() {
-    if (await requireDesktopAdministrator()) await shell.openPath(path.join(paths.dataRoot, 'backups'));
+  async function isDesktopAdministrator() {
+    try {
+      const origin = `http://127.0.0.1:${config.httpPort}`;
+      const cookies = await session.defaultSession.cookies.get({ url: origin, name: 'millplan_session' });
+      const response = await fetch(origin + '/api/auth/session', {
+        headers: { Cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') },
+        signal: AbortSignal.timeout(5_000),
+      });
+      const { user } = await response.json();
+      return Boolean(response.ok && user?.active && user.role === 'admin' && !user.mustChangePassword);
+    } catch {
+      return false;
+    }
+  }
+
+  async function openBackupsFolder({ initiallyAuthorized = false } = {}) {
+    if (initiallyAuthorized || await requireDesktopAdministrator()) await shell.openPath(path.join(paths.dataRoot, 'backups'));
+  }
+
+  async function openLogsFolder({ initiallyAuthorized = false } = {}) {
+    if (initiallyAuthorized || await requireDesktopAdministrator()) await shell.openPath(paths.logsDir);
+  }
+
+  function registerDashboardDesktopApi(port) {
+    unregisterDesktopApi();
+    const dispose = registerDesktopApi({
+      ipcMain,
+      mainWindow,
+      allowedOrigin: `http://127.0.0.1:${port}`,
+      getState: refreshDesktopState,
+      checkForUpdates: async () => { await updateController.check(); return refreshDesktopState(); },
+      downloadUpdate: async () => { await updateController.download(); return desktopStateSnapshot(); },
+      installUpdate: async () => { await updateController.install(); return desktopStateSnapshot(); },
+      setCloseToTray: setCloseToTray,
+      backupDatabase: async () => {
+        await assertDashboardAdministrator("back up the database");
+        await chooseDatabaseBackup({ initiallyAuthorized: true });
+        return desktopStateSnapshot();
+      },
+      openBackupFolder: async () => {
+        await assertDashboardAdministrator("open the backups folder");
+        await openBackupsFolder({ initiallyAuthorized: true });
+        return desktopStateSnapshot();
+      },
+      openLogsFolder: async () => {
+        await assertDashboardAdministrator("open the logs folder");
+        await openLogsFolder({ initiallyAuthorized: true });
+        return desktopStateSnapshot();
+      },
+      quitApp: async () => {
+        await assertDashboardAdministrator("quit Millplan");
+        await requestFullQuit();
+      },
+    });
+    unregisterDesktopApi = dispose;
+    mainWindow.once("closed", () => {
+      if (unregisterDesktopApi !== dispose) return;
+      dispose();
+      unregisterDesktopApi = () => undefined;
+    });
+  }
+
+  async function refreshDesktopState() {
+    canManage = await isDesktopAdministrator();
+    const state = desktopStateSnapshot();
+    broadcastDesktopState();
+    return state;
+  }
+
+  function desktopStateSnapshot() {
+    return {
+      version: app.getVersion(),
+      closeToTray: config?.closeToTray !== false,
+      update: updateController?.getState() || { status: "disabled" },
+      ...(typeof canManage === "boolean" ? { canManage } : {}),
+    };
+  }
+
+  function broadcastDesktopState() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send(IPC_CHANNELS.stateChanged, desktopStateSnapshot());
+  }
+
+  async function authorizeUpdateAction() {
+    canManage = await isDesktopAdministrator();
+    broadcastDesktopState();
+    return canManage;
+  }
+
+  async function assertDashboardAdministrator(action) {
+    canManage = await isDesktopAdministrator();
+    broadcastDesktopState();
+    if (!canManage) throw new Error(`Administrator sign-in is required to ${action}.`);
+  }
+
+  async function setCloseToTray(value) {
+    await assertDashboardAdministrator("change close-to-tray settings");
+    const nextConfig = { ...config, closeToTray: value };
+    await runtime.writeDesktopConfig(paths, nextConfig);
+    config = nextConfig;
+    broadcastDesktopState();
+    return desktopStateSnapshot();
   }
 
   async function requestFullQuit() {
@@ -297,7 +372,7 @@ async function runOwnerInstance() {
     tray?.destroy();
     tray = undefined;
     startupWindow?.hide();
-    mainWindow?.hide();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
     await backupQueue.catch(() => undefined);
     await shutdownRuntime();
     shutdownFinished = true;
@@ -342,6 +417,20 @@ async function runOwnerInstance() {
         noLink: true,
       });
     }
+    shutdownFinished = true;
+    app.quit();
+  }
+
+  async function handleUpdateInstallError() {
+    if (!quitting) return;
+    await showDesktopMessageBox({
+      type: "error",
+      title: "Update could not start",
+      message: "Millplan stopped its local services, but Windows could not start the update installer.",
+      detail: "Millplan will close without installing the update. Restart it and try again.",
+      buttons: ["Close Millplan"],
+      noLink: true,
+    });
     shutdownFinished = true;
     app.quit();
   }
@@ -410,7 +499,13 @@ async function runOwnerInstance() {
       show: false,
       title: "Millplan",
       icon: path.join(__dirname, "assets", "icon.ico"),
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        preload: path.join(__dirname, "preload.cjs"),
+      },
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, url) => {
@@ -420,6 +515,10 @@ async function runOwnerInstance() {
     window.webContents.on("will-attach-webview", event => event.preventDefault());
     window.on("close", async event => {
       if (quitting) return;
+      if (config.closeToTray === false) {
+        window.once("closed", () => { void requestFullQuit(); });
+        return;
+      }
       event.preventDefault();
       window.hide();
       if (config.closeToTrayExplained) return;
