@@ -1,7 +1,7 @@
 import { getLinePreferenceTier } from '../domain/linePreferences';
 import { projectInventoryDraft } from '../domain/draftBulkAdjustment';
 import { productLabel } from '../lib/productLabel';
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, CalendarRange, Trash2, ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import type { InventoryDraftJob, InventoryDraftPreview, InventoryPlanningDemandRow } from '../domain/inventoryTypes';
@@ -46,15 +46,20 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
   const allocationJob = jobs.find(job => job.draftId === allocationId);
   const allocationTrigger = useRef<HTMLButtonElement | null>(null);
   const allocationScroll = useRef(0);
+  const allocationReturnPending = useRef(false);
   const closeAllocations = () => {
+    allocationReturnPending.current = true;
     setAllocationId(null);
-    requestAnimationFrame(() => {
+  };
+  useLayoutEffect(() => {
+    if (allocationJob) {
+      body.current?.scrollTo({ top: 0 });
+      stepHeading.current?.focus({ preventScroll: true });
+    } else if (allocationReturnPending.current) {
+      allocationReturnPending.current = false;
       if (body.current) body.current.scrollTop = allocationScroll.current;
       allocationTrigger.current?.focus({ preventScroll: true });
-    });
-  };
-  useEffect(() => {
-    if (allocationJob) { body.current?.scrollTo({ top: 0 }); stepHeading.current?.focus({ preventScroll: true }); }
+    }
   }, [allocationId]);
   const generationLocked = busy || mutationLocked || !!draft.pending || draft.crossTab;
   const generationUnavailable = generationLocked || draft.eligibleOrdersLoading || !!draft.eligibleOrdersError || draft.eligibleOrdersStale || draft.criteriaMigrationRequired;

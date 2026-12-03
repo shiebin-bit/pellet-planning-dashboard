@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.6 keeps draft batches compact with a dedicated order-allocation editor. Stock details lead with the selected variant's balances and prefill its Medication / FMR fields; product policies stay collapsed until needed. Orders and stock tables keep their identity column visible during horizontal scrolling. Saved filters, planning explanations and desktop diagnostics remain available.
+Version 0.5.7 keeps draft batches compact with a dedicated order-allocation editor. Stock details lead with the selected variant's balances and prefill its Medication / FMR fields; product policies stay collapsed until needed. Orders and stock tables keep their identity column visible during horizontal scrolling. Saved filters, planning explanations and desktop diagnostics remain available.
 
 ## About
 
