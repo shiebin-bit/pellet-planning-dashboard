@@ -1,8 +1,27 @@
 import { describe,expect,it } from 'vitest';
-import { buildProductionReport,reportDates,reportWeek } from './reports';
+import { buildHistoryReport,buildProductionReport,reportDates,reportWeek } from './reports';
 import { createSampleState } from './sample';
 
 describe('report selections',()=>{
+  it('exports all matched History records across pages and long date ranges without rescheduling them',()=>{
+    const state=createSampleState('2026-10-15');
+    const template=state.jobs.find(job=>job.status==='pending'&&job.quantityMt>0)!;
+    state.jobs=Array.from({length:53},(_,index)=>({...template,id:`history-${index}`,date:index===52?'2026-12-20':'2026-10-15',lineId:'PM1',sequence:index,quantityMt:1,status:index===51?'cancelled':index===0?'completed':'pending',actualQuantityMt:index===0?0:undefined}));
+    const original=JSON.stringify(state);
+    const expected=buildProductionReport(state,{from:'2026-10-15',to:'2026-10-15',lineId:'PM1'}).jobs.find(job=>job.id==='history-20');
+    const records=state.jobs.filter(job=>job.id!=='history-0');
+    const report=buildHistoryReport(state,records,['Status and search applied']);
+    expect(report.jobs).toHaveLength(52);
+    expect(report.days).toHaveLength(2);
+    expect(report.plannedMt).toBe(51);
+    expect(report.jobs.find(job=>job.id==='history-20')?.plannedStart).toBe(expected?.plannedStart);
+    expect(report.jobs.some(job=>job.id==='history-0')).toBe(false);
+    expect(report.days.flatMap(day=>day.lines.flatMap(line=>line.jobs)).map(job=>job.id).sort()).toEqual(report.jobs.map(job=>job.id).sort());
+    const actual=buildHistoryReport(state,[state.jobs[0]],['Completed']);
+    expect(actual.recordedCount).toBe(1);expect(actual.actualMt).toBe(0);
+    expect(JSON.stringify(state)).toBe(original);
+    expect(()=>buildHistoryReport(state,[],[])).toThrow('No matching');
+  });
   it('validates actual calendar dates, order and report length',()=>{
     expect(reportDates('2026-10-01','2026-10-31')).toHaveLength(31);
     expect(reportDates('2026-12-31','2027-01-01')).toEqual(['2026-12-31','2027-01-01']);

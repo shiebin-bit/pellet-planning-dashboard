@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Upload, RefreshCw, ArrowUpRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Upload, RefreshCw, ArrowUpRight, ChevronLeft, ChevronRight, Search, ArrowLeft } from 'lucide-react';
 import type { PlanningControlAction, SourceOrderObservation } from '../domain/dailyImport';
 import type { SourceOrderDetail, SourceOrderPage, SourceOrderSummary } from '../domain/sourceTypes';
 import { readImportBatches, readSourceOrder, readSourceOrders, readSourceObservations } from '../lib/dataApi';
@@ -18,6 +18,7 @@ import { useListState, useListPageScroll, useListTableScroll } from '../lib/list
 import type { InventoryItemSnapshot, InventoryOrderProgress } from '../domain/inventoryTypes';
 import { ImportReviewQueue } from '../components/ImportReviewQueue';
 import { clearLeaveGuard, confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
+import { ActiveFilters, type ActiveFilter } from '../components/ActiveFilters';
 import { OrderFilterPresets } from '../components/OrderFilterPresets';
 import { EMPTY_ORDER_FILTERS, resolveOrderFilters, type OrderView, type RelativeIssueDates, type OrderFilterSelection } from '../lib/orderFilterPresets';
 
@@ -128,6 +129,20 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
     try { const data = await readSourceOrder(id); if (version === detailRequest.current) setDetail(data); }
     catch (reason) { if (version === detailRequest.current) notify(reason instanceof Error ? reason.message : 'Order could not be loaded.', true); }
   }
+  const activeFilters: ActiveFilter[] = [
+    ...(search ? [{id:'search',label:`Search: ${search}`,remove:() => {setSearch('');setQuery('');setPage(1);}}] : []),
+    ...(Object.keys(filters) as Array<keyof typeof filters>).filter(key => filters[key]).map(key => {
+      const value = filters[key];
+      const labels: Record<keyof typeof filters,string> = {
+        deliveryFrom:`Issue from: ${key === 'deliveryFrom' ? dateLabel(value,true) : value}`,deliveryTo:`Issue through: ${key === 'deliveryTo' ? dateLabel(value,true) : value}`,
+        unit:`Packaging: ${value === 'MT' ? 'Bulk' : value}`,productionStatus:`Production: ${productionLabels[value] ?? value}`,
+        deliveryStatus:`Delivery: ${value === 'pending' ? 'Not delivered' : 'Delivered'}`,
+        overdue:value === 'pickup' ? 'Pickup overdue' : 'Production overdue',
+        importId:`Import: ${batches.find(batch => batch.id === value)?.fileName ?? value}`,
+      };
+      return {id:key,label:labels[key],remove:() => change(key,'')};
+    }),
+  ];
   const awaitingSearch = search !== query;
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / 50));
@@ -149,7 +164,10 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
         <label>Import batch<select value={filters.importId} onChange={event => change('importId', event.target.value)}><option value="">All imports</option>{batches.map(batch => <option key={batch.id} value={batch.id}>{batch.fileName} · {batch.asOfDate} · {batch.id.slice(0, 8)}</option>)}</select></label>
 
       </div></div>
-      {!compact && <p className="date-scope" aria-label="Order date context"><strong>{ORDER_VIEWS.find(item=>item.id===view)?.label} · Goods Issue Dates: {filters.deliveryFrom || filters.deliveryTo ? [filters.deliveryFrom ? dateLabel(filters.deliveryFrom, true) : 'Any start', filters.deliveryTo ? dateLabel(filters.deliveryTo, true) : 'Any end'].join(' – ') : 'All dates'}</strong> · Deadlines as of {dateLabel(today, true)}. The planning date does not filter orders.{filterCount>0&&<> {filterCount} advanced {filterCount===1?'filter':'filters'} applied.</>}</p>}
+      <div className={'order-filter-context'+(activeFilters.length?' has-active-filters':'')}>
+        <ActiveFilters label="Active order filters" filters={activeFilters}/>
+        {!compact && <p className="date-scope" aria-label="Order date context"><strong>{ORDER_VIEWS.find(item=>item.id===view)?.label}{!activeFilters.length && ' · Goods Issue Dates: All dates'}</strong> · Deadlines as of {dateLabel(today, true)}.{!activeFilters.length && ' The planning date does not filter orders.'}</p>}
+      </div>
       {!compact && (scrollEdges.left || scrollEdges.right) && <div className="order-scroll-tools" role="group" aria-label="Order table scrolling"><span>More columns</span><button className="button secondary" aria-label="Scroll order table left" disabled={!scrollEdges.left} onClick={() => scrollArea?.scrollBy({ left: -scrollArea.clientWidth * .7 })}><ChevronLeft size={15}/>Left</button><button className="button secondary" aria-label="Scroll order table right" disabled={!scrollEdges.right} onClick={() => scrollArea?.scrollBy({ left: scrollArea.clientWidth * .7 })}>Right<ChevronRight size={15}/></button></div>}
       {error ? <div className="data-empty" role="alert"><p>{error}</p><button className="button secondary" onClick={() => setReload(value => value + 1)}>Retry loading</button></div> : loading || awaitingSearch ? <div className="data-empty" role="status">Loading orders…</div> : result?.items.length ? <div ref={setScrollArea} className="table-scroll data-table-scroll" tabIndex={0} role="region" aria-label="Order table — scroll for more columns"><table className={'source-table' + (!compact ? ' orders-table' : '')}>
         {!compact&&<colgroup>{[15,21,12,11,17,14,10].map((width,index)=><col key={index} style={{width:`${width}%`}}/>)}</colgroup>}
@@ -176,7 +194,30 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   </div>;
 }
 
-function SourceDetail({ order, onClose, onReload }: { order: SourceOrderDetail; onClose: () => void; onReload: () => void }) {
+/** Reuse the same guarded order details from a production card without navigating away. */
+export function SourceOrderDetails({orderId,onClose}: {orderId:string;onClose:()=>void}) {
+  const {savedAt,notify}=useWorkspace();
+  const [order,setOrder]=useState<SourceOrderDetail|null>(null);
+  const [error,setError]=useState('');
+  const [reload,setReload]=useState(0);
+  const hasOrder=useRef(false);
+  useEffect(()=>{
+    let active=true;setError('');
+    readSourceOrder(orderId).then(data=>{if(active){setOrder(data);hasOrder.current=true;}}).catch(reason=>{
+      if(!active)return;
+      const message=reason instanceof Error?reason.message:'Order details could not be loaded.';
+      if(hasOrder.current)notify(message,true);else setError(message);
+    });
+    return()=>{active=false;};
+  },[orderId,savedAt,reload]);
+  if(order)return <SourceDetail order={order} onClose={onClose} backLabel="Back to production" onReload={()=>setReload(value=>value+1)}/>;
+  return <DetailDialog title="Order details" subtitle="Opened from production" closeLabel="Close order details" onClose={onClose}>
+    <button type="button" className="text-link source-back-link" onClick={onClose}><ArrowLeft size={15}/>Back to production</button>
+    {error?<div className="data-error" role="alert">{error}<p>The production card's saved order allocation is retained.</p><button type="button" className="text-link" onClick={()=>setReload(value=>value+1)}>Retry order details</button></div>:<p role="status">Loading order details…</p>}
+  </DetailDialog>;
+}
+
+function SourceDetail({ order, onClose, onReload, backLabel }: { order: SourceOrderDetail; onClose: () => void; onReload: () => void; backLabel?:string }) {
   const { commit, mutationLocked, hasConflict, openSource, openJob, canEdit } = useWorkspace();
   const [action, setAction] = useState<'deliver' | 'reopen' | null>(null);
   const [reason, setReason] = useState('');
@@ -198,12 +239,12 @@ function SourceDetail({ order, onClose, onReload }: { order: SourceOrderDetail; 
   async function save() {
     if (await commit({ type: 'data.setDeliveryStatus', sourceOrderId: order.id, delivered: action === 'deliver', ...(reason.trim() ? { reason: reason.trim() } : {}) }, action === 'deliver' ? 'Delivery recorded.' : 'Delivery reopened.')) { setAction(null); onReload(); }
   }
-  const leave = (action: () => void) => { if (confirmLeave(notesGuard)) { clearLeaveGuard(notesGuard); action(); } };
+  const leave = (action: () => void) => { if (!confirmLeave(notesGuard)) return false; clearLeaveGuard(notesGuard); action(); return true; };
   async function saveNotes() {
     if (!canEdit || !notesDirty || mutationLocked || hasConflict) return;
     if (await commit({ type: 'data.setOrderNotes', sourceOrderId: order.id, notes }, 'Manual notes saved.')) { setNotesBaseline(notes); clearLeaveGuard(notesGuard); onReload(); }
   }
-  return <DetailDialog title="Order details" subtitle={`${order.doNo} · ${order.materialCode}`} closeLabel="Close order details" onClose={() => leave(onClose)}><section className="source-detail"><p>{order.description}</p><SourceStatus order={order}/>{canEdit&&<OrderPlanningControl order={order} onReload={onReload}/>}<StockOrderPanel key={order.id} orderId={order.id} onLeave={() => leave(onClose)}/>{order.needsReview && order.planningControl !== 'review' && <div className="notice warning">The imported order differs from its production card, or delivery was reported before production finished. Review both records. Existing production quantities and timestamps are retained.</div>}<section className="order-manual-notes" aria-labelledby={`manual-notes-${order.id}`}><div><h3 id={`manual-notes-${order.id}`}>Manual notes</h3><p>Internal planning notes. These are separate from the Excel remark and preserve line breaks.</p></div>{canEdit?<><label className="sr-only" htmlFor={`manual-notes-input-${order.id}`}>Manual notes</label><textarea id={`manual-notes-input-${order.id}`} aria-label="Manual notes" maxLength={2000} value={notes} disabled={mutationLocked||hasConflict} onChange={event=>setNotes(event.target.value)}/><div className="order-manual-notes-actions"><span>{notes.length} / 2000</span><button type="button" className="button secondary" disabled={!notesDirty||mutationLocked||hasConflict} onClick={()=>void saveNotes()}>Save notes</button></div></>:<p className="order-manual-notes-readonly">{serverNotes || 'No manual notes.'}</p>}</section><dl className="source-details-grid">{[
+  return <DetailDialog title="Order details" subtitle={`${order.doNo} · ${order.materialCode}`} closeLabel="Close order details" onClose={() => leave(onClose)}><section className="source-detail">{backLabel&&<button type="button" className="text-link source-back-link" disabled={mutationLocked} onClick={()=>leave(onClose)}><ArrowLeft size={15}/>{backLabel}</button>}<p>{order.description}</p><SourceStatus order={order}/>{canEdit&&<OrderPlanningControl order={order} onReload={onReload}/>}<StockOrderPanel key={order.id} orderId={order.id} onLeave={() => leave(onClose)}/>{order.needsReview && order.planningControl !== 'review' && <div className="notice warning">The imported order differs from its production card, or delivery was reported before production finished. Review both records. Existing production quantities and timestamps are retained.</div>}<section className="order-manual-notes" aria-labelledby={`manual-notes-${order.id}`}><div><h3 id={`manual-notes-${order.id}`}>Manual notes</h3><p>Internal planning notes. These are separate from the Excel remark and preserve line breaks.</p></div>{canEdit?<><label className="sr-only" htmlFor={`manual-notes-input-${order.id}`}>Manual notes</label><textarea id={`manual-notes-input-${order.id}`} aria-label="Manual notes" maxLength={2000} value={notes} disabled={mutationLocked||hasConflict} onChange={event=>setNotes(event.target.value)}/><div className="order-manual-notes-actions"><span>{notes.length} / 2000</span><button type="button" className="button secondary" disabled={!notesDirty||mutationLocked||hasConflict} onClick={()=>void saveNotes()}>Save notes</button></div></>:<p className="order-manual-notes-readonly">{serverNotes || 'No manual notes.'}</p>}</section><dl className="source-details-grid">{[
     ['Goods Issue Date', dateLabel(order.deliveryDate)], ['Sold to Party', order.soldToParty], ['Ship to Party', order.shipToParty], ['Quantity', `${order.quantity} ${order.unit}`], ['Remark (Excel)', order.remark], ['Medication', order.medication], ['FMR / OMED', order.fmrOmed], ['Original production lead days', order.deliveryLeadDays], ['Original pickup days', order.daysOutstanding], ['Excel as-of date', order.importAsOfDate], ['Delivery source', order.deliverySource], ['Delivery recorded at', order.deliveryRecordedAt ? fullDateTime(order.deliveryRecordedAt) : 'Not recorded'], ['Delivery reason', order.deliveryReason], ['Latest import', order.importFileName], ['Order version', order.version],
   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === null || value === '' ? '—' : value}</dd></div>)}</dl><div className="source-detail-actions">{canEdit&&canPlanSource(order) && <button className="button primary" disabled={mutationLocked || hasConflict} onClick={() => leave(() => { onClose(); openSource(order); })}>Plan production</button>}{order.linkedJobId && <button className="button secondary" disabled={mutationLocked} onClick={() => leave(() => { onClose(); openJob(order.linkedJobId!, true); })}>Open production card</button>}{canEdit&&!order.inventoryTracked && (order.deliveryStatus === 'delivered' ? <button className="button secondary" disabled={mutationLocked || hasConflict} onClick={() => setAction('reopen')}>Reopen delivery</button> : <button className="button secondary" disabled={!mayDeliver || mutationLocked || hasConflict} title={!mayDeliver ? 'Complete the linked production card first' : undefined} onClick={() => setAction('deliver')}>Mark delivered</button>)}</div>{canEdit&&action && <div className="source-delivery-confirm"><p>{action === 'reopen' ? 'Give a reason to reopen this delivery.' : order.linkedJobId ? 'Confirm that the customer has collected this order.' : 'This order has no production card. Confirm external production and customer collection. No actual production timestamps will be created.'}</p><label className="field">{action === 'reopen' ? 'Reason (required)' : 'Delivery note (optional)'}<input value={reason} maxLength={1000} onChange={event => setReason(event.target.value)}/></label><button className="button primary" disabled={mutationLocked || hasConflict || action === 'reopen' && !reason.trim()} onClick={() => void save()}>Confirm {action === 'reopen' ? 'reopen' : 'delivery'}</button><button className="button secondary" disabled={mutationLocked} onClick={() => setAction(null)}>Cancel</button></div>}<OrderObservationHistory orderId={order.id}/><details className="source-versions"><summary>Import history · {order.versionTotal ?? order.versions.length} version{(order.versionTotal ?? order.versions.length) === 1 ? '' : 's'}</summary>{(order.versionTotal ?? order.versions.length)>order.versions.length&&<p className="data-note">Showing the latest {order.versions.length} versions. The full history is included in database backups.</p>}{order.versions.map(version => <div key={version.version}><strong>Version {version.version}</strong> · {fullDateTime(version.importedAt)}<pre>{JSON.stringify(version.fields, null, 2)}</pre></div>)}</details><p className="data-note">“Delivery recorded at” is when this system received the confirmation; it may differ from the physical collection time.</p></section></DetailDialog>;
 }

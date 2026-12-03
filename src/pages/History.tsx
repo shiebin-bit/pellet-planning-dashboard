@@ -1,7 +1,7 @@
 import { getJobSourceAllocations } from '../domain/jobSources';
 import { productLabel } from '../lib/productLabel';
-import { useEffect, useMemo } from 'react';
-import { ArrowUpRight, Clock3, ListFilter, CalendarDays } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Clock3, ListFilter, CalendarDays, Download } from 'lucide-react';
 import { useWorkspace } from '../lib/workspace';
 import { SearchInput, StatusBadge, EmptyState } from '../components/Shared';
 import { dateLabel, fullDateTime, localDate, numberLabel, productColor, outputVarianceLabel, stopDurationLabel } from '../lib/format';
@@ -14,10 +14,17 @@ import './History.css';
 import { useListState, useListPageScroll } from '../lib/listNavigation';
 import { RecordTable, RecordPagination } from '../components/RecordTable';
 
+import { ActiveFilters, type ActiveFilter } from '../components/ActiveFilters';
+import { HistoryExportDialog } from '../components/HistoryExportDialog';
+import { buildHistoryReport, type ProductionReport } from '../domain/reports';
+import type { AppState } from '../domain/types';
+
+const STATUS_NAMES:Record<string,string>={pending:'Not started',running:'Running',paused:'Paused',issue:'Issue',completed:'Completed',cancelled:'Cancelled'};
 const PAGE_SIZE = 50;
 
-export function HistoryPage() {
-  const { state, date, openJob, storageMode } = useWorkspace();
+export function HistoryPage({onPrint}: {onPrint:(report:ProductionReport)=>void}) {
+  const { state, date, openJob, storageMode, notify } = useWorkspace();
+  const [exportSnapshot,setExportSnapshot]=useState<{report:ProductionReport;state:AppState}|null>(null);
   const now = useCurrentTime(state.jobs.some(isJobPaused));
   const [tab, setTab] = useListState<'records' | 'activity'>('history.tab','records');
   const [query, setQuery] = useListState('history.query','');
@@ -50,8 +57,20 @@ export function HistoryPage() {
   const changeFilter = (change: () => void) => { change(); setPage(1); };
   const dateRange = from && to ? `${dateLabel(from, true)} – ${dateLabel(to, true)}` : from ? `From ${dateLabel(from, true)}` : to ? `Through ${dateLabel(to, true)}` : 'All dates';
 
+  const activeFilters:ActiveFilter[]=[
+    ...(query?[{id:'search',label:`Search: ${query}`,remove:()=>changeFilter(()=>setQuery(''))}]:[]),
+    ...(from?[{id:'from',label:`From: ${dateLabel(from,true)}`,remove:()=>changeFilter(()=>setFrom(''))}]:[]),
+    ...(to?[{id:'to',label:`Through: ${dateLabel(to,true)}`,remove:()=>changeFilter(()=>setTo(''))}]:[]),
+    ...(tab==='records'&&line!=='all'?[{id:'line',label:line,remove:()=>changeFilter(()=>setLine('all'))}]:[]),
+    ...(tab==='records'&&status!=='all'?[{id:'status',label:`Status: ${STATUS_NAMES[status]??status}`,remove:()=>changeFilter(()=>setStatus('all'))}]:[]),
+  ];
+  const openFilteredExport=()=>{
+    try{setExportSnapshot({state,report:buildHistoryReport(state,records,[`Planning dates: ${dateRange}`,`Line: ${line==='all'?'All lines':line}`,`Status: ${STATUS_NAMES[status]??'All statuses'}`,`Search: ${query.trim()||'Any'}`])});}
+    catch(reason){notify(reason instanceof Error?reason.message:'The History report could not be prepared.',true);}
+  };
   return <div className="page history-page">
-    <div className="page-heading"><div><h1>Production history</h1><p>Review production records and the changes behind the plan.</p></div><span className="outline-badge"><Clock3 size={13}/>{storageMode === 'database' ? 'PostgreSQL records' : 'Offline records'}</span></div>
+    {exportSnapshot&&<HistoryExportDialog {...exportSnapshot} onClose={()=>setExportSnapshot(null)} onPrint={report=>{setExportSnapshot(null);onPrint(report);}}/>}
+    <div className="page-heading"><div><h1>Production history</h1><p>Review production records and the changes behind the plan.</p></div><div className="history-heading-actions">{tab==='records'&&<button type="button" className="button secondary" disabled={!records.length} onClick={openFilteredExport}><Download size={15}/>Export filtered results</button>}<span className="outline-badge"><Clock3 size={13}/>{storageMode === 'database' ? 'PostgreSQL records' : 'Offline records'}</span></div></div>
     {tab === 'records' ? <div className="history-stats" aria-label="Filtered production summary">
       <div><span>MATCHING RECORDS</span><strong data-summary="records">{records.length}</strong></div>
       <div><span>COMPLETED TASKS</span><strong data-summary="completed">{completed.length}</strong></div>
@@ -66,7 +85,8 @@ export function HistoryPage() {
         {tab === 'records' && <><label className="status-filter line-filter"><span>Line</span><select aria-label="Filter line" value={line} onChange={e => changeFilter(() => setLine(e.target.value as LineId | 'all'))}><option value="all">All lines</option>{LINE_IDS.map(lineId => <option key={lineId} value={lineId}>{lineId}</option>)}</select></label><label className="status-filter"><ListFilter size={15}/><select aria-label="Filter status" value={status} onChange={e => changeFilter(() => setStatus(e.target.value))}><option value="all">All statuses</option><option value="pending">Not started</option><option value="issue">Issue</option><option value="running">Running</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label></>}
         {hasFilters && <button className="text-link" onClick={() => changeFilter(() => { setQuery(''); setFrom(''); setTo(''); setStatus('all'); setLine('all'); })}>Clear filters</button>}
       </div>
-      <div className="date-scope" aria-label="History date and export context"><strong>{tab === 'records' ? 'Planning dates' : 'Activity dates'}: {dateRange}</strong><br/>Quick Excel / PDF: {dateLabel(date, true)} · all four lines. History filters do not apply; use Date range report to choose report dates and line.</div>
+      <ActiveFilters label="Active History filters" filters={activeFilters}/>
+      <div className="date-scope" aria-label="History date and export context"><strong>{tab === 'records' ? 'Planning dates' : 'Activity dates'}: {dateRange}</strong><br/>Quick Excel / PDF: {dateLabel(date, true)} · all four lines. Quick reports ignore History filters. Use Export filtered results for the matching records, or Date range report for other dates and PMs.</div>
       <RecordPagination label="History" position="top" total={count} page={currentPage} onChange={setPage} itemLabel={tab === 'records' ? 'matching records' : 'matching events'}/>
       {tab === 'records' ? (records.length ? <RecordTable memoryKey="history.table" label="History table" resetKey={`${currentPage}-${from}-${to}-${line}-${status}-${query}`}><table><thead><tr><th>PLANNING DATE</th><th>PRODUCT / ORDER</th><th>LINE</th><th>PLANNED / ACTUAL</th><th>ACTUAL START</th><th>ACTUAL END</th><th>STATUS</th><th/></tr></thead><tbody>{records.slice(offset, offset + PAGE_SIZE).map(job => <tr className="clickable-row" key={job.id} onClick={() => openJob(job.id)}><td>{dateLabel(job.date, true)}</td><td><div className="product-cell"><i style={{ background: productColor(job.productCode) }}/><div><strong>{productLabel(job)}</strong><small>{job.orderNo || 'No order reference'}</small></div></div></td><td><span className="line-tag">{job.lineId}</span></td><td><HistoryQuantity job={job} now={now}/></td><td className="tabular muted">{fullDateTime(job.actualStart)}</td><td className="tabular muted">{fullDateTime(job.actualEnd)}</td><td><StatusBadge status={job.status} issue={!!job.issue} paused={isJobPaused(job)}/></td><td><button className="icon-button" aria-label={'View ' + job.productCode + ' record'} onClick={e => { e.stopPropagation(); openJob(job.id); }}><ArrowUpRight size={16}/></button></td></tr>)}</tbody></table></RecordTable> : <EmptyState title="No matching records" text="Try another line, date range, status or product reference."/>) :
         events.length ? <div className="activity-list">{events.slice(offset, offset + PAGE_SIZE).map(event => <div className="activity-event" key={event.id}><span className={'activity-dot ' + event.type}/><div><strong>{event.message}</strong><span>{fullDateTime(event.at)} · {event.type.replace(/[._-]+/g, ' ')}</span><HistoryChanges event={event}/></div>{event.jobId && state.jobs.some(job => job.id === event.jobId) && <button className="icon-button" onClick={() => openJob(event.jobId!)} aria-label="Open related production"><ArrowUpRight size={16}/></button>}</div>)}</div> : <EmptyState title="No matching activity" text="Try another search or date range."/>}

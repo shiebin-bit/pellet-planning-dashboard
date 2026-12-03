@@ -104,15 +104,15 @@ export async function exportRangeExcel(report:ProductionReport,state:AppState) {
   const summary=workbook.addWorksheet('Summary');
   summary.addRow([state.settings.siteName]);
   summary.addRow(['Planning dates',report.selection.from,report.selection.to,'Line',report.selection.lineId]);
-  summary.addRow(['Records are selected by planning date. Carry-over is listed once. Cancelled quantities are excluded from planned totals.']);
+  summary.addRow([report.scope ? 'Filtered History records, across all pages. Cancelled quantities are excluded from planned totals.' : 'Records are selected by planning date. Carry-over is listed once. Cancelled quantities are excluded from planned totals.']);
   summary.addRow(['Actual output',report.recordedCount?report.actualMt:'Not recorded','MT',`${report.recordedCount} / ${report.completedCount} completed records have actual output`]);
-  summary.addRow(['Capacity includes production inside each daily window, including carry-over. It is planned utilisation, not OEE.']);
+  summary.addRow([report.scope ? 'Filtered report: capacity and utilisation are omitted; see Report filters for the selected conditions.' : 'Capacity includes production inside each daily window, including carry-over. It is planned utilisation, not OEE.']);
   summary.addRow(['Planning date','Line','Planned MT','Production hrs in day','Available hrs','Planned utilisation','Completed tasks','Actuals recorded','Actual MT']);
   for(const day of report.days)for(const line of day.lines){
     const jobs=report.jobs.filter(job=>job.date===day.date&&job.lineId===line.lineId);
     const completed=jobs.filter(job=>job.status==='completed');
     const recorded=completed.map(job => getProductionResult(job, asOf)).filter(result=>result.actualQuantityMt!==null);
-    summary.addRow([day.date,line.lineId,line.plannedMt,line.productionMinutes/60,line.availableMinutes/60,line.utilisation??'',completed.length,recorded.length,recorded.length?recorded.reduce((sum,result)=>sum+result.actualQuantityMt!,0):'']);
+    summary.addRow([day.date,line.lineId,line.plannedMt,report.scope?'':line.productionMinutes/60,report.scope?'':line.availableMinutes/60,report.scope?'':line.utilisation??'',completed.length,recorded.length,recorded.length?recorded.reduce((sum,result)=>sum+result.actualQuantityMt!,0):'']);
   }
   summary.columns.forEach((column,index)=>{column.width=[18,14,17,24,19,22,20,20,18][index]??20;});
   summary.getRow(1).font={bold:true,size:16};summary.getRow(6).font={bold:true};
@@ -141,10 +141,16 @@ export async function exportRangeExcel(report:ProductionReport,state:AppState) {
   records.views=[{state:'frozen',ySplit:1}];records.autoFilter='A1:W1';records.getRow(1).font={bold:true};
   for(const key of ['planned','actual','variance','plannedHours','elapsedHours','downtimeHours','netHours'])records.getColumn(key).numFmt='#,##0.00';
   records.eachRow(row=>{row.alignment={vertical:'top',wrapText:true};});
+  if(report.scope){
+    const filters=workbook.addWorksheet('Report filters');filters.addRow(['Filtered production history']);
+    filters.addRow(['Matching records',report.jobs.length]);filters.addRow(['Exported at (MYT)',fullDateTime(asOf)]);
+    for(const condition of report.scope.filters)filters.addRow([condition]);
+    filters.columns=[{width:90},{width:25}];filters.getRow(1).font={bold:true};filters.eachRow(row=>{row.alignment={wrapText:true,vertical:'top'};});
+  }
   addStopsSheet(workbook,report.jobs,asOf);
   addAllocationsSheet(workbook,report.jobs);
   const buffer=await workbook.xlsx.writeBuffer();
-  saveBlob(new Blob([buffer as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`Millplan_${report.selection.from}_${report.selection.to}_${report.selection.lineId}.xlsx`);
+  saveBlob(new Blob([buffer as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),report.scope?`Millplan_History_${report.selection.from}_${report.selection.to}.xlsx`:`Millplan_${report.selection.from}_${report.selection.to}_${report.selection.lineId}.xlsx`);
 }
 
 /** Daily exports clip totals to the business-day window; range exports list each selected job's full stops. */

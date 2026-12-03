@@ -1,0 +1,7 @@
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 16px 12px; }
+.active-filters > span { color: var(--muted); font-size: 12px; margin-right: 3px; }
+.active-filters > button { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; max-width: min(100%,320px); padding: 5px 9px; border: 1px solid var(--border); border-radius: 4px; background: #f4f7f8; color: var(--action); font-size: 12px; }
+.active-filters button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.active-filters button > svg { flex-shrink: 0; }
+.active-filters button:hover { background: #eaf0f3; }
+@media(max-width:600px) { .active-filters > button { min-height: 44px; } }

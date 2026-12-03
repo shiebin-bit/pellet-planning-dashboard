@@ -45,6 +45,7 @@
 .source-detail { padding: 22px; margin-bottom: 20px; }.source-detail>header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 15px; }.source-detail h2 { font-size: 19px; margin: 6px 0; overflow-wrap: anywhere; }.source-detail header p { color: var(--muted); font-size: 13px; }.source-detail .notice { margin-top: 15px; }
 .source-details-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px 24px; margin-block: 23px; }.source-details-grid dt { color: var(--muted); font-size: 11px; margin-bottom: 5px; }.source-details-grid dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .source-detail-actions { display: flex; flex-wrap: wrap; gap: 9px; }.source-delivery-confirm { background: #f6f7f8; border: 1px solid var(--border); padding: 16px; margin-top: 15px; }.source-delivery-confirm p { font-size: 13px; line-height: 1.6; }.source-delivery-confirm .field { margin: 12px 0; }.source-delivery-confirm>.button { margin-right: 8px; }
+.source-back-link { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; margin-bottom: 12px; font-weight: 600; }
 .order-manual-notes { margin: 18px 0; padding: 16px; border: 1px solid var(--border); background: #f8fafb; }
 .order-manual-notes h3 { margin: 0; font-size: 15px; }.order-manual-notes>div>p { margin: 4px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .order-manual-notes textarea { width: 100%; min-height: 110px; resize: vertical; white-space: pre-wrap; }
@@ -190,3 +191,8 @@
 .order-planning-control>div>.text-link { margin-top: 10px; }
 .order-planning-control form { display: grid; gap: 12px; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
 .order-planning-control form>.button { justify-self: start; }
+
+.order-filter-context.has-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 0 12px; }
+.order-filter-context.has-active-filters .active-filters { flex: 1; padding: 0; }
+.order-filter-context.has-active-filters .date-scope { flex: 0 1 auto; margin: 0; padding: 0; border: 0; }
+@media(max-width:600px) { .order-filter-context.has-active-filters { gap: 10px; }.order-filter-context.has-active-filters .active-filters { flex-basis: 100%; } }

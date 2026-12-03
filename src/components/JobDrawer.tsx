@@ -1,3 +1,4 @@
+import { SourceOrderDetails } from '../pages/Data';
 import { readJobProduction } from '../lib/inventoryApi';
 import { getCompatiblePendingJobs, getJobSourceAllocations } from '../domain/jobSources';
 import { ProductionOrderBreakdown } from './ProductionOrderBreakdown';
@@ -23,6 +24,8 @@ import { LiveProduction } from './LiveProduction';
 
 export function JobDrawer() {
   const {selectedJob:job,closeJob,openJob,editJob,state,board,commit,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked,savedAt,canEdit}=useWorkspace();
+  const [detailOrderId,setDetailOrderId]=useState<string|null>(null);
+  const orderReturn=useRef<{id:string;scroll:number}|null>(null);
   const [orderOutput,setOrderOutput]=useState<Record<string,number>|null>(null);
   useEffect(()=>{let active=true;setOrderOutput(null);if(job?.inventoryItemId)readJobProduction(job.id).then(data=>{if(active&&data.orderTotals)setOrderOutput(Object.fromEntries(data.orderTotals.filter(row=>row.sourceOrderId).map(row=>[row.sourceOrderId!,row.total])));}).catch(()=>{});return()=>{active=false;};},[job?.id,savedAt]);
   const [toLine,setToLine]=useState<LineId>('PM1');
@@ -46,18 +49,25 @@ export function JobDrawer() {
   const now=useCurrentTime(job?.status==='running');
   useEffect(()=>{
     if(!job)return;
+    setDetailOrderId(null);orderReturn.current=null;
     setToLine(job.lineId);setBeforeId('');setShowMove(false);setReviewMove(false);setConfirmCancel(false);
     setShowIssue(false);setIssueReason('');setShowOutput(false);setShowCombine(false);setShowSplit(false);
   },[job?.id]);
   useEffect(()=>{
-    if(!job||showCombine||showSplit||reviewMove)return;
-    if(restoreCombineFocus.current){combineToggle.current?.focus();restoreCombineFocus.current=false;}
+    if(!job||showCombine||showSplit||reviewMove||detailOrderId)return;
+    if(orderReturn.current){
+      const {id,scroll}=orderReturn.current;
+      const body=drawerRef.current?.querySelector<HTMLElement>('.drawer-body');if(body)body.scrollTop=scroll;
+      Array.from(drawerRef.current?.querySelectorAll<HTMLButtonElement>('[data-order-details]')??[]).find(button=>button.dataset.orderDetails===id)?.focus({preventScroll:true});
+      orderReturn.current=null;
+    }
+    else if(restoreCombineFocus.current){combineToggle.current?.focus();restoreCombineFocus.current=false;}
     else {previousFocus.current=document.activeElement as HTMLElement;closeRef.current?.focus();}
     const originalOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
     const key=(event:KeyboardEvent)=>{
       if(event.key==='Escape')closeJob();
       if(event.key==='Tab'){
-        const controls=Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, a[href], [tabindex="0"]')||[]).filter(element=>element.offsetParent!==null&&element.tabIndex>=0&&!element.closest('[inert]'));
+        const controls=Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, a[href], [tabindex="0"]')||[]).filter(element=>element.offsetParent!==null&&element.checkVisibility({visibilityProperty:true})&&element.tabIndex>=0&&!element.closest('[inert]'));
         const first=controls[0],last=controls[controls.length-1];
         if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
         else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
@@ -65,7 +75,7 @@ export function JobDrawer() {
     };
     window.addEventListener('keydown',key);
     return()=>{document.body.style.overflow=originalOverflow;window.removeEventListener('keydown',key);previousFocus.current?.focus();};
-  },[job?.id,showCombine,showSplit,reviewMove]);
+  },[job?.id,showCombine,showSplit,reviewMove,detailOrderId]);
   if(!job)return null;
   const allocations=getJobSourceAllocations(job);
   const pending=job.status==='pending';
@@ -82,6 +92,7 @@ export function JobDrawer() {
     setToLine(job.lineId);setBeforeId('');setShowMove(false);setReviewMove(false);setConfirmCancel(false);
     setShowIssue(false);setIssueReason('');setShowOutput(false);resolveConflict();
   };
+  if(detailOrderId)return <SourceOrderDetails key={detailOrderId} orderId={detailOrderId} onClose={()=>setDetailOrderId(null)}/>;
   if(canEdit&&showCombine)return <CombinePlanningDialog anchorJobId={job.id} onClose={()=>{restoreCombineFocus.current=true;setShowCombine(false);}} onSaved={id=>{setShowCombine(false);openJob(id);}}/>;
   if(canEdit&&showSplit)return <SplitPlanningDialog job={job} onClose={()=>setShowSplit(false)} onSaved={()=>{setShowSplit(false);closeJob();}}/>;
   if(canEdit&&reviewMove)return <MoveImpactDialog input={{jobId:job.id,toLineId:toLine,...(beforeId?{beforeJobId:beforeId}:{})}} onClose={()=>{setReviewMove(false);requestAnimationFrame(()=>drawerRef.current?.querySelector<HTMLButtonElement>('.drawer-move-form .button')?.focus());}} onSaved={()=>{setReviewMove(false);setShowMove(false);}}/>;
@@ -94,7 +105,7 @@ export function JobDrawer() {
       {hasConflict&&(!showOutput||missing)&&<div className="notice warning" role="alert">{missing?'This task is no longer in the latest workspace. Its open details are preserved for review.':'The latest workspace changed while this task was open. Your entries are preserved.'} <button type="button" className="text-link" onClick={reloadLatest}>{missing?'Close details':'Reload latest task'}</button></div>}
       {job.issue&&<section className="issue-banner" aria-label="Reported production issue" inert={mutationLocked||hasConflict}><div><AlertTriangle size={19}/><strong>Production issue</strong><StatusBadge status={job.status} paused={result.isPaused}/></div><p>{job.issue.reason}</p><small>Reported {fullDateTime(job.issue.reportedAt)}</small>{canEdit&&<button className="button secondary full-width" onClick={()=>commit({type:'job.resolveIssue',jobId:job.id},'Issue resolved. Original production status retained.')}><Check size={15}/>Resolve issue</button>}</section>}
       {job.binNeedsReview&&<div className="bin-review-box" inert={mutationLocked||hasConflict}><AlertTriangle size={18}/><div><strong>Review the destination bin</strong><p>This task changed production line. Confirm that bin {job.bin||'—'} is suitable for {job.lineId}.</p>{canEdit&&<button className="text-link" onClick={()=>commit({type:'job.confirmBin',jobId:job.id},'Destination bin confirmed.')}><Check size={14}/>Confirm bin assignment</button>}</div></div>}
-      {allocations.length > 0 ? <ProductionOrderBreakdown key={job.id+'-'+allocations.length} job={job} orderOutput={orderOutput} combineCount={combineCount} combineRef={combineToggle} onCombine={()=>setShowCombine(true)}/> : <div className="drawer-volume"><span>{numberLabel(job.quantityMt,2)}<small>MT</small></span><div><Package size={16}/>{job.mode==='bags'?numberLabel(job.bagCount||0,0)+' bags':'Bulk production'}</div></div>}
+      {allocations.length > 0 ? <ProductionOrderBreakdown key={job.id+'-'+allocations.length} job={job} orderOutput={orderOutput} combineCount={combineCount} combineRef={combineToggle} onCombine={()=>setShowCombine(true)} onOpenOrder={storageMode==='database'?id=>{orderReturn.current={id,scroll:drawerRef.current?.querySelector('.drawer-body')?.scrollTop??0};setDetailOrderId(id);}:undefined}/> : <div className="drawer-volume"><span>{numberLabel(job.quantityMt,2)}<small>MT</small></span><div><Package size={16}/>{job.mode==='bags'?numberLabel(job.bagCount||0,0)+' bags':'Bulk production'}</div></div>}
       {canEdit&&pending&&<button className="button secondary drawer-split-action" disabled={mutationLocked||hasConflict} onClick={()=>setShowSplit(true)}>Split card / quantities</button>}
       {job.derivedFromJobId&&<p className="data-note">Split from an earlier production card. <button className="text-link" onClick={()=>openJob(job.derivedFromJobId!)}>View original card</button></p>}
       <div className="detail-grid"><Detail label="ORDER REFERENCE" value={allocations.length > 1 ? `${allocations.length} orders combined` : job.orderNo||'—'}/><Detail label="DESTINATION BIN" value={job.bin||'Not assigned'}/><Detail label="PRODUCTION RATE" value={numberLabel(job.rate)+' MT / hr'}/><Detail label="PRODUCTION TIME" value={durationLabel(job.durationMinutes)}/></div>

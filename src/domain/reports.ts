@@ -1,10 +1,11 @@
 import { getBoard,getRate } from './engine';
 import { LINE_IDS } from './types';
-import type { AppState,LineId,LineSchedule,ScheduledJob } from './types';
+import type { AppState,Job,LineId,LineSchedule,ScheduledJob } from './types';
 
 export const MAX_REPORT_DAYS=31;
 export interface ReportSelection {from:string;to:string;lineId:LineId|'all'}
 export interface ProductionReport {
+  scope?: {kind:'history';filters:string[]};
   selection:ReportSelection;
   days:{date:string;lines:LineSchedule[]}[];
   jobs:ScheduledJob[];
@@ -12,6 +13,28 @@ export interface ProductionReport {
   actualMt:number;
   completedCount:number;
   recordedCount:number;
+}
+
+/** Project matching records onto the full plan, so filtering never changes their scheduled times. */
+export function buildHistoryReport(state:AppState,records:readonly Job[],filters:string[]):ProductionReport {
+  const ids=new Set(records.map(job=>job.id));
+  const dates=[...new Set(state.jobs.filter(job=>ids.has(job.id)).map(job=>job.date))].sort();
+  if(!dates.length)throw new Error('No matching production records to export.');
+  const reports=dates.map(date=>buildProductionReport(state,{from:date,to:date,lineId:'all'}));
+  const jobs=reports.flatMap(report=>report.jobs.filter(job=>ids.has(job.id)));
+  const lines=[...new Set(jobs.map(job=>job.lineId))];
+  const completed=jobs.filter(job=>job.status==='completed');
+  const recorded=completed.filter(job=>typeof job.actualQuantityMt==='number'&&Number.isFinite(job.actualQuantityMt)&&job.actualQuantityMt>=0);
+  return {
+    scope:{kind:'history',filters:[...filters]},
+    selection:{from:dates[0],to:dates.at(-1)!,lineId:lines.length===1?lines[0]:'all'},
+    days:reports.flatMap(report=>report.days.map(day=>({...day,lines:day.lines.flatMap(line=>{
+      const matches=jobs.filter(job=>job.date===day.date&&job.lineId===line.lineId);
+      return matches.length?[{...line,jobs:matches,plannedMt:matches.filter(job=>job.status!=='cancelled').reduce((sum,job)=>sum+job.quantityMt,0)}]:[];
+    })}))),
+    jobs,plannedMt:jobs.filter(job=>job.status!=='cancelled').reduce((sum,job)=>sum+job.quantityMt,0),
+    actualMt:recorded.reduce((sum,job)=>sum+job.actualQuantityMt!,0),completedCount:completed.length,recordedCount:recorded.length,
+  };
 }
 
 function dateValue(value:string):number {

@@ -51,3 +51,4 @@
   .production-order-quantity > strong { font-size: 17px; }
   .production-orders-combine .button { min-height: 44px; white-space: normal; }
 }
+.production-order-link { font-weight: inherit; font-size: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

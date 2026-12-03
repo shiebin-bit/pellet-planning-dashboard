@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.7 keeps draft batches compact with a dedicated order-allocation editor. Stock details lead with the selected variant's balances and prefill its Medication / FMR fields; product policies stay collapsed until needed. Orders and stock tables keep their identity column visible during horizontal scrolling. Saved filters, planning explanations and desktop diagnostics remain available.
+Version 0.5.8 adds removable filter chips in Orders and History, filtered History exports across every matching page, and direct order details from production cards with a return to the same card and scroll position. Draft allocation editing, stock variant details, saved filters, planning explanations and desktop diagnostics remain available.
 
 ## About
 
@@ -52,7 +52,7 @@ The image uses fictional demonstration records. This repository contains source 
 | **Planning board** | PM1–PM4 Timeline/List, draggable order allocations inside time-scaled batches, manual production, stock-aware drafts, reviewed whole-batch moves, combine/split, copy planning and browser draft recovery |
 | **Orders** | Separate stock/SAP import modes, future order acceptance, named personal filters with MYT-relative dates, per-order production/collection journals, planning controls and import difference reviews |
 | **Stock** | Separate Bags/Bulk balances, reservations and available quantities, MTO/MTS policies, safety stock, extra output, variant filters, Daily stock and physical-count adjustments |
-| **History** | Production records and activity logs, date/PM/status/search filters, statistics across all matching records and 50-entry pagination |
+| **History** | Production records and activity logs, date/PM/status/search filters, statistics and Excel/PDF exports across all matching records, removable filter chips and 50-entry pagination |
 | **Settings · Admin** | Working calendar, line rates and changeover, exact-product PM preferences, downtime and dated shift exceptions, product catalog, stock policies, backup/recovery, user accounts and desktop service diagnostics |
 
 ### Accounts and permissions
@@ -77,7 +77,7 @@ Existing PostgreSQL records remain in place when authentication is added. Portab
 
 ### Reports
 
-Export the selected planning day to Excel or browser Print / Save as PDF. Date-range reports support up to 31 days and a selected PM or all four lines. Report scope is selected explicitly: History search/status filters and pagination do not restrict exports.
+Export the selected planning day to Excel or browser Print / Save as PDF. Date-range reports support up to 31 days and a selected PM or all four lines. **History → Export filtered results** instead uses the current search, planning-date, PM and status filters across all pages, with a filter summary in the Excel/PDF. Capacity and utilisation are omitted from this filtered report. The existing daily and date-range reports retain their separately selected scope.
 
 ## Daily Workflow
 

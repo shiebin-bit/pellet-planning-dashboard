@@ -7,21 +7,21 @@ import { useModal } from './useModal';
 import './ProductionEditor.css';
 import './DetailDialog.css';
 
-export function DetailDialog({ title, subtitle, closeLabel, onClose, children }: {
-  title: string; subtitle: string; closeLabel: string; onClose: () => void; children: ReactNode;
+export function DetailDialog({ title, subtitle, closeLabel, onClose, children, closeDisabled = false }: {
+  title: string; subtitle: string; closeLabel: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean;
 }) {
   const { mutationLocked, busy, hasConflict, resolveConflict, storageWarning, refresh, toast } = useWorkspace();
   const initialToast = useRef(toast);
   const titleId = useId();
-  const close = () => { if (!mutationLocked) onClose(); };
+  const close = () => { if (!mutationLocked && !closeDisabled) onClose(); };
   const dialog = useModal(close, true);
 
   return createPortal(<div className="editor-layer detail-layer">
-    <button className="editor-scrim" tabIndex={-1} disabled={mutationLocked} onClick={close} aria-label="Dismiss details"/>
+    <button className="editor-scrim" tabIndex={-1} disabled={mutationLocked || closeDisabled} onClick={close} aria-label="Dismiss details"/>
     <section ref={dialog} tabIndex={-1} className="detail-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header className="editor-header">
         <div><h2 id={titleId}>{title}</h2><p>{subtitle}</p></div>
-        <button className="icon-button" disabled={mutationLocked} onClick={close} aria-label={closeLabel}><X size={21}/></button>
+        <button className="icon-button" disabled={mutationLocked || closeDisabled} onClick={close} aria-label={closeLabel}><X size={21}/></button>
       </header>
       <div className="detail-dialog-body">
         {hasConflict && <div className="notice warning" role="alert">Another planner updated this workspace. Review the latest data before saving.<button className="text-link" disabled={mutationLocked} onClick={resolveConflict}>Reload latest workspace</button></div>}

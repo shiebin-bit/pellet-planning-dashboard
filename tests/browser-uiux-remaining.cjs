@@ -1,0 +1,61 @@
+// Fictional fixtures on an authenticated disposable server only.
+const {chromium}=require('playwright');
+const {existsSync}=require('node:fs');
+const fs=require('node:fs/promises');
+const assert=require('node:assert/strict');
+const {randomUUID,createHash}=require('node:crypto');
+const ExcelJS=require('exceljs');
+const base=process.env.BROWSER_BASE_URL;
+if(!base||process.env.BROWSER_ALLOW_REPLACE!=='1'||!process.env.TEST_DATABASE_URL||!['localhost','127.0.0.1'].includes(new URL(base).hostname)||['','80','8080'].includes(new URL(base).port)||new URL(process.env.TEST_DATABASE_URL).port==='5434')throw Error('Use the isolated browser test server and database.');
+const output='output/playwright/remaining-ux';
+const json=async route=>{const response=await fetch(base+route),data=await response.json();assert.equal(response.status,200,JSON.stringify(data));return data;};
+const command=async command=>{const {revision}=await json('/api/workspace');const response=await fetch(base+'/api/commands',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:revision,commandId:randomUUID(),command})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));return data;};
+const wait=async check=>{for(let i=0;i<100;i++){if(await check())return;await new Promise(resolve=>setTimeout(resolve,100));}throw Error('Timed out waiting for remaining UX state');};
+const add=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+const hash=value=>createHash('sha256').update(value).digest('hex');
+(async()=>{
+ await fs.mkdir(output,{recursive:true});const original=await json('/api/backup'),context=await json('/api/data/import-context');let browser,page;
+ try{
+  const clean={...original,planning:{...original.planning,jobs:[],events:[]}};
+  for(const key of ['sourceData','inventory','productionProgress','baselineHistory','dailyPlanning'])clean[key]=Object.fromEntries(Object.keys(original[key]).map(name=>[name,[]]));
+  await command({type:'workspace.restore',backup:clean});
+  const products=[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null},{materialCode:'7.9999999581150',description:'FS 5811 FICTIONAL 50KG',unit:'Bags',bagWeightKg:50}];
+  await command({type:'inventory.importStockReports',reports:[{fileName:'fictional-ux-stock.xlsm',digest:hash('remaining-stock'),sheetName:'daily',asOfDate:context.asOfDate,stockRows:products.map(product=>({...product,strategy:'mto',targetQuantity:0,needsReview:false,medication:'',fmrOmed:'',opening:0,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:0}))}],reconcile:false,reason:''});
+  const tomorrow=add(context.asOfDate,1);
+  await command({type:'data.importBatch',inputs:[{fileName:'fictional-ux-orders.xlsx',sheetName:'SAP',digest:hash('remaining-orders'),asOfDate:context.asOfDate,rows:[0,0,1].map((product,index)=>({materialCode:products[product].materialCode,description:products[product].description,unit:products[product].unit,doNo:`FICTION-DO-${index}`,deliveryDate:tomorrow,soldToParty:'Fictional customer',shipToParty:'Fictional farm',quantity:10,deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}))}]});
+  const sources=(await json('/api/data')).items.filter(order=>order.unit==='MT');
+  await command({type:'job.createFromSources',input:{orders:sources.map(order=>({sourceOrderId:order.id,sourceOrderVersion:order.version,plannedQuantity:order.quantity})),date:tomorrow,lineId:'PM1',bin:'QA',remarks:''}});
+  const seeded=await json('/api/backup'),group=seeded.planning.jobs[0],stamp=new Date().toISOString();
+  const manual=Array.from({length:52},(_,index)=>({id:randomUUID(),date:index===51?add(tomorrow,45):tomorrow,lineId:'PM3',sequence:index,orderNo:`QA-HISTORY-${index}`,productCode:'5999',description:'Fictional report feed',bin:'QA',mode:'bulk',bagCount:null,quantityMt:.1,status:'pending',remarks:'',actualStart:null,actualEnd:null,binNeedsReview:false,createdAt:stamp,updatedAt:stamp}));
+  seeded.planning.jobs.push(...manual,{...manual[0],id:randomUUID(),lineId:'PM4',orderNo:'QA-HISTORY-EXCLUDED'});
+  await command({type:'workspace.restore',backup:seeded});
+  const before=await json('/api/backup');
+  browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath())?{channel:'chrome'}:{})});
+  page=await browser.newPage({viewport:{width:1366,height:900},timezoneId:'Asia/Kuala_Lumpur',reducedMotion:'reduce'});page.setDefaultTimeout(15000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(base+'/#/data');await page.locator('.orders-table tbody tr').first().waitFor();
+  await page.getByRole('button',{name:'Advanced filters',exact:true}).click();await page.getByLabel('Unit',{exact:true}).selectOption('MT');
+  await wait(async()=>await page.locator('.orders-table tbody tr').count()===2);await page.getByRole('button',{name:'Advanced filters (1)',exact:true}).click();
+  const chips=page.getByRole('group',{name:'Active order filters',exact:true});await chips.getByRole('button',{name:'Remove Packaging: Bulk',exact:true}).click();
+  await wait(async()=>await page.locator('.orders-table tbody tr').count()===3);assert.equal(await chips.count(),0);
+  const nav=label=>page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('button',{name:label,exact:true});
+  await nav('History').click();const search=page.getByRole('textbox',{name:/^Search product or order/});await search.fill('FICTION-DO');
+  await page.locator('.history-page .clickable-row').first().getByRole('button').click();let drawer=page.getByRole('dialog',{name:'5220',exact:true});await drawer.waitFor();
+  const doButton=drawer.getByRole('button',{name:`View order ${sources[0].doNo}`,exact:true});await doButton.scrollIntoViewIfNeeded();const position=await drawer.locator('.drawer-body').evaluate(el=>el.scrollTop);
+  await doButton.click();const order=page.getByRole('dialog',{name:'Order details',exact:true});await order.getByRole('textbox',{name:'Manual notes',exact:true}).waitFor();assert.equal(await drawer.count(),0);assert.ok((await order.innerText()).includes(sources[0].doNo));
+  await order.getByRole('textbox',{name:'Manual notes',exact:true}).fill('Unsaved fictional note');page.once('dialog',dialog=>dialog.dismiss());await order.getByRole('button',{name:'Back to production',exact:true}).click();assert.equal(await order.isVisible(),true,'Unsaved notes block return when confirmation is declined');
+  await order.getByRole('textbox',{name:'Manual notes',exact:true}).fill('');await order.getByRole('button',{name:'Back to production',exact:true}).click();await drawer.waitFor();await wait(()=>doButton.evaluate(el=>el===document.activeElement));assert.ok(Math.abs(await drawer.locator('.drawer-body').evaluate(el=>el.scrollTop)-position)<3);
+  await page.screenshot({path:output+'/production-order-return.png'});await drawer.getByRole('button',{name:'Close production details',exact:true}).click();
+  await search.fill('QA-HISTORY');await page.getByLabel('Filter line',{exact:true}).selectOption('PM3');await page.getByLabel('Filter status',{exact:true}).selectOption('pending');
+  await wait(async()=>await page.locator('[data-summary=records]').innerText()==='52');await page.getByRole('navigation',{name:/^History pages.*top$/}).getByRole('button',{name:'Next history page',exact:true}).click();assert.equal(await page.locator('.history-page .clickable-row').count(),2);
+  await page.getByRole('button',{name:'Export filtered results',exact:true}).click();const report=page.getByRole('dialog',{name:'Export filtered History',exact:true});await report.waitFor();assert.match(await report.innerText(),/Matching records\s*52/);assert.match(await report.innerText(),/Status: Not started/);
+  await page.screenshot({path:output+'/filtered-export-desktop.png'});await page.setViewportSize({width:390,height:844});assert.ok(await report.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));await page.screenshot({path:output+'/filtered-export-mobile.png'});await page.setViewportSize({width:1366,height:900});
+  const pending=page.waitForEvent('download');await report.getByRole('button',{name:'Download Excel',exact:true}).click();const download=await pending;const file=output+'/filtered-history.xlsx';await download.saveAs(file);await report.waitFor({state:'hidden'});
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.readFile(file);const records=workbook.getWorksheet('Production records');assert.equal(records.rowCount,53);for(let row=2;row<=records.rowCount;row++){assert.equal(records.getCell(row,2).value,'PM3');assert.match(records.getCell(row,3).value,/^QA-HISTORY-/);}assert.ok(workbook.getWorksheet('Report filters'));assert.ok(workbook.getWorksheet('Summary').getCell('E7').value===null||workbook.getWorksheet('Summary').getCell('E7').value==='','Filtered export omits full-line capacity');
+  await page.evaluate(()=>{window.print=()=>{window.__historyPrinted=true;};});await page.getByRole('button',{name:'Export filtered results',exact:true}).click();await report.getByRole('button',{name:'Print / PDF',exact:true}).click();await wait(()=>page.evaluate(()=>window.__historyPrinted===true));assert.equal(await page.locator('.range-print-report tbody tr').count(),52);assert.match(await page.locator('.range-print-report .print-filter-scope').innerText(),/QA-HISTORY/);assert.equal(await page.locator('.range-print-report').getByText('Planned utilisation',{exact:true}).count(),0);await page.evaluate(()=>dispatchEvent(new Event('afterprint')));
+  await page.getByRole('group',{name:'Active History filters',exact:true}).getByRole('button',{name:'Remove PM3',exact:true}).click();await wait(async()=>await page.locator('[data-summary=records]').innerText()==='53');assert.match(await page.getByRole('navigation',{name:/^History pages.*top$/}).innerText(),/Page 1 of 2/);
+  await search.fill('NO-MATCHING-HISTORY');await page.getByRole('heading',{name:'No matching records',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Export filtered results',exact:true}).isDisabled(),true);await page.getByRole('button',{name:/^Activity log/}).click();assert.equal(await page.getByRole('button',{name:'Export filtered results',exact:true}).count(),0);
+  assert.deepEqual(errors,[]);const after=await json('/api/backup');assert.deepEqual(after.planning,before.planning);assert.deepEqual(after.sourceData,before.sourceData);assert.deepEqual(after.inventory,before.inventory);
+  console.log('PASS Removable order/History filters, guarded production-order return and focus/scroll, all-page filtered Excel/PDF across >31 days, empty/activity states, responsive dialog and read-only business data');
+ }catch(error){if(page)await page.screenshot({path:output+'/failure.png',fullPage:true}).catch(()=>{});throw error;}
+ finally{if(browser)await browser.close();await command({type:'workspace.restore',backup:original});}
+})().catch(error=>{console.error(error);process.exitCode=1;});

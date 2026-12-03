@@ -124,7 +124,7 @@ function Dashboard() {
         {page === 'planning' && <Planning />}
         {page === 'data' && <DataPage />}
         {page === 'stock' && <StockPage />}
-        {page === 'history' && <HistoryPage />}
+        {page === 'history' && <HistoryPage onPrint={report=>setPrintJob({report})}/>}
         {page === 'settings' && canEdit && <SettingsPage />}
         <footer className="page-footer"><span>{state.settings.siteName}</span><span>{storageMode==='database'?'Database workspace · MYT (UTC+8)':'Offline · Browser storage · MYT (UTC+8)'}</span></footer>
       </main>

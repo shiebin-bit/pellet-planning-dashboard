@@ -8,12 +8,13 @@ import { useWorkspace } from '../lib/workspace';
 import './ProductionOrders.css';
 
 /** Order quantities remain the card's saved allocations; optional metadata is read-only. */
-export function ProductionOrderBreakdown({job, orderOutput, combineCount, onCombine, combineRef}: {
+export function ProductionOrderBreakdown({job, orderOutput, combineCount, onCombine, combineRef, onOpenOrder}: {
   job: Job;
   orderOutput: Record<string, number> | null;
   combineCount: number;
   onCombine: () => void;
   combineRef?: Ref<HTMLButtonElement>;
+  onOpenOrder?: (id:string)=>void;
 }) {
   const {storageMode, mutationLocked, hasConflict, canEdit} = useWorkspace();
   const allocations = getJobSourceAllocations(job);
@@ -40,7 +41,7 @@ export function ProductionOrderBreakdown({job, orderOutput, combineCount, onComb
         const digits = source.unit === 'Bags' ? 0 : 3;
         const produced = orderOutput ? orderOutput[allocation.sourceOrderId] ?? 0 : job.status === 'pending' ? 0 : null;
         return <tr className="production-order-row" key={allocation.sourceOrderId}>
-          <td className="production-order-identity"><div className="production-order-reference"><span className="production-order-position" aria-label={`Allocation position ${index + 1}`}>{index + 1}</span><strong>DO {source.doNo}</strong></div><p className={'production-order-customer' + (!customer ? ' missing' : '')}>{customer || (loading ? 'Loading customer…' : 'Customer unavailable')}</p>{soldTo && customer && soldTo !== customer && <p className="production-order-sold-to">Sold to {soldTo}</p>}{manualNotes&&<p className="production-order-manual-notes"><strong>Manual note</strong>{manualNotes}</p>}</td>
+          <td className="production-order-identity"><div className="production-order-reference"><span className="production-order-position" aria-label={`Allocation position ${index + 1}`}>{index + 1}</span><strong>{onOpenOrder?<button type="button" className="text-link production-order-link" data-order-details={allocation.sourceOrderId} disabled={mutationLocked} onClick={()=>onOpenOrder(allocation.sourceOrderId)} aria-label={`View order ${source.doNo}`}>DO {source.doNo}</button>:<>DO {source.doNo}</>}</strong></div><p className={'production-order-customer' + (!customer ? ' missing' : '')}>{customer || (loading ? 'Loading customer…' : 'Customer unavailable')}</p>{soldTo && customer && soldTo !== customer && <p className="production-order-sold-to">Sold to {soldTo}</p>}{manualNotes&&<p className="production-order-manual-notes"><strong>Manual note</strong>{manualNotes}</p>}</td>
           <td className="production-order-delivery" data-label="Issue date">{delivery ? dateLabel(delivery, true) : loading ? 'Loading…' : 'Not recorded'}</td>
           <td className="production-order-quantity" data-label="Planned"><strong>{numberLabel(allocation.plannedQuantity, digits)} <span>{source.unit}</span></strong>{allocation.plannedQuantity !== source.quantity && <p className="production-order-partial">of {numberLabel(source.quantity, digits)} {source.unit} ordered</p>}</td>
           <td className="production-order-produced" data-label="Produced on this card">{produced === null ? '—' : `${numberLabel(produced, digits)} ${source.unit}`}</td>

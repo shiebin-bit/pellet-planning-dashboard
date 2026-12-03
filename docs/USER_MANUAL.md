@@ -175,7 +175,7 @@ Protected fields cannot be overwritten. Existing reservations, planning, output 
 
 ## 5. Orders and customer collection
 
-Use the views **All orders**, **Needs production**, **Ready for pickup** and **Needs review**, together with search and the available date, packaging, status and import filters. Clear filters if an expected order is not visible.
+Use the views **All orders**, **Needs production**, **Ready for pickup** and **Needs review**, together with search and the available date, packaging, status and import filters. Applied search and advanced filters appear as removable chips even when Advanced filters is collapsed. Select a chip to remove only that condition; this returns to page 1. Use **Clear filters** to reset the search, advanced conditions and order view if an expected order is not visible.
 
 ### Saved order filters
 
@@ -189,7 +189,7 @@ Open the DO number to inspect the customer, full material, order quantity, inven
 
 ### Order notes
 
-Use the order details' **Manual notes** field for instructions or comments specific to that DO, then choose **Save notes**. Admin can edit, save or clear up to 2,000 characters; Viewer can read the saved note. Saved notes also appear beside that order in production details and when choosing orders for a draft. Check that changes have saved before leaving.
+Use the order details' **Manual notes** field for instructions or comments specific to that DO, then choose **Save notes**. Admin can edit, save or clear up to 2,000 characters; Viewer can read the saved note. Saved notes also appear beside that order in production details and when choosing orders for a draft. In a production card, select a DO in **Orders in this production** to open its order details. **Back to production**, the close button or Escape returns to the original production card and restores its scroll position. Unsaved manual notes prompt before leaving; declining keeps the details open. Check that changes have saved before leaving.
 
 These notes are separate from **Remark (Excel)**, which retains the imported source/status information. Re-importing a SAP order does not replace a manually saved note. Portable backups include notes; restoring a backup created before notes were supported leaves the restored notes blank.
 
@@ -439,9 +439,15 @@ In **Production records**, combine search, planning dates, PM and status filters
 - Planned output in MT, excluding cancelled tasks.
 - Recorded actual output for completed tasks, with coverage showing how many completed tasks have an actual value.
 
-**Activity log** shows its own search/date-filtered activity count and available change details. Both tabs display **50 entries per page** with range and previous/next controls. Changing a filter or tab returns to the first page.
+**Activity log** shows its own search/date-filtered activity count and available change details. Both tabs display **50 entries per page** with range and previous/next controls. Changing a filter or tab returns to the first page. Applied filters also appear as removable chips; select one to clear only that condition.
 
-### Excel and PDF reports
+### Export filtered History
+
+In **Production records**, choose **Export filtered results**. The preview uses the current search, planning-date, PM and status filters and includes **all matching records across every page**, even when opened from page 2 or later. The report is a snapshot of the records when the dialog opens; reopen it after changing filters or data.
+
+Choose **Download Excel** or **Print / PDF**. Both include the filter summary, planned quantities excluding cancelled tasks, completed-task actual output and recording coverage. Excel also includes a **Report filters** worksheet. Recorded zero actual output remains zero; missing output stays unrecorded. Capacity and utilisation are omitted because the filters may include only part of a line's schedule. Empty results cannot be exported. Activity logs do not use this production-record export.
+
+### Daily and date-range Excel and PDF reports
 
 Open **Export** on Overview, Planning board or History:
 
@@ -453,7 +459,7 @@ Open **Export** on Overview, Planning board or History:
 
 Date-range reports support up to **31 days**. **This week** is Monday–Sunday around the selected planning day. Use **Download Excel** or **Print / PDF** after checking the preview.
 
-**History search, status filters and pagination do not define export scope.** Select report dates and PM in the report dialog. Reports include all records in that scope, list carry-over once under its planning date, and retain cancelled rows while excluding their quantities from planned totals.
+**These daily and date-range reports use their own scope.** History search/status filters and pagination do not restrict them. Select report dates and PM in the report dialog, or use **Export filtered results** for the current History conditions. Reports include all records in that scope, list carry-over once under its planning date, and retain cancelled rows while excluding their quantities from planned totals.
 
 ## 11. Settings
 
@@ -540,7 +546,7 @@ Do not use **Reset demo** in a working company workspace. It is for intentionall
 | Order or product seems missing | Clear search and filters, check packaging, page/date range and full material identity; check whether the catalog entry is inactive |
 | Output or collection is rejected | Check Bags/MT, saved bag weight, variant, already posted amounts and remaining stock/order quantity. Use correction/reversal for an incorrect earlier record |
 | No estimated finish | There may be insufficient recent samples, a pause, correction or stale connection; this does not imply zero production |
-| Report does not match History filters | Expected: choose dates and PM explicitly in **Date range report**; quick reports use the selected planning day and all PMs |
+| Report does not match History filters | Use **Export filtered results** for current production-record filters across all pages. **Date range report** uses its own dates/PM; quick reports use the selected planning day and all PMs |
 | Saved draft is missing on another computer/address | Browser drafts are local to the browser and origin; only confirmed cards are shared through PostgreSQL |
 
 When reporting an issue, include the page, action, planning/report date, relevant DO/card reference and exact error code. Use a redacted screenshot where possible. Do not post private workbooks, passwords, tunnel tokens or database backups in public GitHub issues.
