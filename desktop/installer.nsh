@@ -35,23 +35,22 @@
     ; MUI instfiles page so it sees the directory selected in the wizard. A raw
     ; custom Page does not consume this MUI callback definition.
     !ifdef MILLPLAN_ALLOW_CHANGE_INSTALLATION_DIRECTORY
+      ; This macro is expanded from assistedInstaller.nsh after electron-builder
+      ; has registered StdUtils. Defining it in the earlier custom include makes
+      ; ${isUpdated} fail to compile because its plugin is not available yet.
+      Function MillplanInstFilesPre
+        ${IfNot} ${isUpdated}
+        ${AndIfNot} ${Silent}
+        ${AndIfNot} ${FileExists} "$INSTDIR\${PRODUCT_FILENAME}.exe"
+          ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
+          ${If} $0 == ""
+            StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+          ${EndIf}
+        ${EndIf}
+      FunctionEnd
       !define MUI_PAGE_CUSTOMFUNCTION_PRE MillplanInstFilesPre
     !endif
   !macroend
-
-  ; Keep electron-builder's product-subfolder behavior for a fresh wizard
-  ; install (including a drive-root selection), while never rewriting an
-  ; updater /D path or an existing exact installation directory.
-  Function MillplanInstFilesPre
-    ${IfNot} ${isUpdated}
-    ${AndIfNot} ${Silent}
-    ${AndIfNot} ${FileExists} "$INSTDIR\${PRODUCT_FILENAME}.exe"
-      ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
-      ${If} $0 == ""
-        StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
-      ${EndIf}
-    ${EndIf}
-  FunctionEnd
 
   Function MillplanShortcutsPage
     StrCpy $MillplanShortcutsVisited "true"

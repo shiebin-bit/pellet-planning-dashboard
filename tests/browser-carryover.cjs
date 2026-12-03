@@ -127,7 +127,9 @@ async function fits(locator) {
     await assertCarryoverOnly();
     for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport); await fits(modal); await fits(modal.locator('.editor-footer'));
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      // Resizing also reflows the board underneath the modal; wait for its
+      // responsive layout instead of sampling the first frame after resize.
+      await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 3000 });
       const body = modal.locator('.editor-body'); await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
       for (let index = 0; index < 10; index++) { await page.keyboard.press('Tab'); assert.ok(await modal.evaluate(element => element.contains(document.activeElement)), 'Focus stays in the planning modal'); }
       await page.screenshot({ path: path.join(output, 'carryover-' + viewport.width + '.png') });
