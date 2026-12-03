@@ -37,6 +37,8 @@ describe('inventory draft scheduling', () => {
     expect(preferred.jobs).toHaveLength(1);
     expect(preferred.jobs[0]).toMatchObject({ lineId: 'PM3', quantity: 60 });
     expect(balanced.jobs).toHaveLength(4);
+    expect(balanced.jobExplanations).toHaveLength(4);
+    expect(balanced.jobExplanations?.every(row => row.reason === 'balanced' && row.summary === 'Balanced across available PMs')).toBe(true);
     expect(new Set(balanced.jobs.map(job => job.lineId))).toEqual(new Set(['PM1','PM2','PM3','PM4']));
     expect(balanced.jobs.reduce((sum, job) => sum + job.quantity, 0)).toBe(row.quantity);
     expect(balanced.jobs.flatMap(job=>job.sourceAllocations??[]).reduce((sum,allocation)=>sum+allocation.plannedQuantity,0)).toBe(60);
@@ -46,6 +48,30 @@ describe('inventory draft scheduling', () => {
       productionPurpose:'mto',notBefore:job.notBefore,medication:job.medication,fmrOmed:job.fmrOmed,
     }),state)).filter(job=>job.orderNo!=='FIXED').map(job=>job.plannedEnd!));
     expect(finish(balanced)).toBeLessThan(finish(preferred));
+  });
+  it('explains preferred routing and a same-day capacity diversion without inventing a shortage', () => {
+    const preferred = planInventoryDraft(createEmptyState(), [demand()], { fromDate: FROM, toDate: FROM, planningMode: 'preference' }, 1, NOW);
+    expect(preferred.jobs[0].lineId).toBe('PM3');
+    expect(preferred.jobExplanations?.[0]).toMatchObject({ draftId: preferred.jobs[0].draftId, reason: 'preferred', summary: 'Preferred PM · PM3', generatedLineId: 'PM3', generatedDate: FROM });
+
+    const divertedState = createEmptyState();
+    divertedState.settings.downtime = [{ id: 'pm3-full', date: FROM, lineId: 'PM3', start: '07:00', end: '19:00', reason: 'Fictional maintenance' }];
+    const diverted = planInventoryDraft(divertedState, [demand()], { fromDate: FROM, toDate: FROM, planningMode: 'preference' }, 1, NOW);
+    expect(diverted.jobs[0].lineId).toBe('PM1');
+    expect(diverted.jobExplanations?.[0]).toMatchObject({ reason: 'capacity-diversion', summary: 'Capacity diversion · PM3 → PM1', generatedLineId: 'PM1' });
+    expect(diverted.jobExplanations?.[0].detail).toMatch(/None of the preferred lines \(PM3\) had usable capacity/);
+  });
+  it('distinguishes configuration, release-date and capacity backlog blockers', () => {
+    const invalidWeight = planInventoryDraft(createEmptyState(), [demand({ bagWeightKg: null })], { fromDate: FROM, toDate: FROM }, 1, NOW);
+    expect(invalidWeight.backlogExplanations).toEqual([expect.objectContaining({ demandKey: 'order-1', reason: 'invalid-bag-weight' })]);
+
+    const released = planInventoryDraft(createEmptyState(), [demand({ notBefore: '2026-10-27T07:00:00+08:00' })], { fromDate: FROM, toDate: FROM }, 1, NOW);
+    expect(released.backlogExplanations).toEqual([expect.objectContaining({ demandKey: 'order-1', reason: 'released-after-range' })]);
+
+    const full = createEmptyState();
+    full.settings.downtime = ['PM1','PM2','PM3','PM4'].map(lineId => ({ id: `full-${lineId}`, date: FROM, lineId: lineId as 'PM1'|'PM2'|'PM3'|'PM4', start: '07:00', end: '19:00', reason: 'Fictional maintenance' }));
+    const noCapacity = planInventoryDraft(full, [demand()], { fromDate: FROM, toDate: FROM }, 1, NOW);
+    expect(noCapacity.backlogExplanations).toEqual([expect.objectContaining({ demandKey: 'order-1', reason: 'no-capacity' })]);
   });
   it('assigns an indivisible one-bag balanced demand exactly once', () => {
     const state=createEmptyState();

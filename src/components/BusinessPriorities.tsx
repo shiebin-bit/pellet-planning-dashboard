@@ -58,7 +58,7 @@ export function BusinessPriorities() {
       const filters = key === 'overdueToPlan'
         ? { ...EMPTY_FILTERS, deliveryTo: yesterday }
         : { ...EMPTY_FILTERS, deliveryStatus: 'pending', deliveryFrom: summary.asOfDate, deliveryTo: summary.dueSoonThrough };
-      preset({ 'data.section': 'orders', 'orders.search': '', 'orders.page': 1, 'orders.view': key === 'overdueToPlan' ? 'needs-production' : 'all', 'orders.filters': filters, 'orders.filtersOpen': false }, ['orders.position', 'orders.table']);
+      preset({ 'data.section': 'orders', 'orders.search': '', 'orders.page': 1, 'orders.view': key === 'overdueToPlan' ? 'needs-production' : 'all', 'orders.filters': filters, 'orders.relativeDates': null, 'orders.filtersOpen': false }, ['orders.position', 'orders.table']);
     }
   }
   return <section className="business-priorities" aria-labelledby="business-priorities-title" aria-busy={loading}>

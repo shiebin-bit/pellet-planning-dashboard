@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AuthSessionResponse, AuthUser } from '../domain/auth';
 import { confirmLeave } from './leaveGuard';
+import { preserveOrderFilterPresetKey } from './orderFilterPresetScope';
 
 type Phase = 'loading' | 'ready' | 'unavailable';
 interface AuthContextValue {
@@ -25,7 +26,7 @@ function clearPrivateBrowserState() {
     try {
       const storage = window[name];
       const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-      for (const key of keys) if (key?.startsWith('millplan.')) storage.removeItem(key);
+      for (const key of keys) if (key?.startsWith('millplan.') && !preserveOrderFilterPresetKey(name, key)) storage.removeItem(key);
     } catch { /* Unmounting still discards all rendered business state. */ }
   }
 }

@@ -11,7 +11,7 @@ const base = process.env.BROWSER_BASE_URL;
     const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
-      let state = { version: '0.5.1', closeToTray: true, canManage: true, update: { status: 'idle' } };
+      let state = { version: '0.5.1', closeToTray: true, canManage: true, services: { application: 'running', backend: 'running', database: 'running', checkedAt: '2026-12-03T08:00:00Z' }, update: { status: 'idle' } };
       const listeners = new Set(); window.desktopFixtureActions = [];
       const emit = () => { for (const listener of listeners) listener(structuredClone(state)); };
       const action = name => async () => { window.desktopFixtureActions.push(name); };
@@ -20,7 +20,7 @@ const base = process.env.BROWSER_BASE_URL;
         onStateChanged: listener => { listeners.add(listener); return () => listeners.delete(listener); },
         checkForUpdates: async () => { state.update = { status: 'available', version: '0.5.2', notes: 'A fictional release for interface verification.' }; emit(); },
         downloadUpdate: async () => { state.update = { ...state.update, status: 'downloading', percent: 42 }; emit(); await new Promise(resolve => setTimeout(resolve, 500)); state.update.status = 'downloaded'; emit(); },
-        installUpdate: action('install'), quitApp: action('quit'), backupDatabase: action('backup'), openBackupFolder: action('backups'), openLogsFolder: action('logs'), createDesktopShortcut: action('shortcut'),
+        installUpdate: action('install'), quitApp: action('quit'), backupDatabase: action('backup'), openBackupFolder: action('backups'), openLogsFolder: action('logs'), createDesktopShortcut: action('shortcut'), exportDiagnostics: action('diagnostics'),
         setCloseToTray: async enabled => { state.closeToTray = enabled; emit(); },
       };
     });
@@ -28,6 +28,8 @@ const base = process.env.BROWSER_BASE_URL;
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Desktop', exact: true }).click();
     await page.getByText('Millplan 0.5.1', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Refresh service status', exact: true }).click();
+    await page.getByText('Running', { exact: true }).first().waitFor();
     await page.getByRole('button', { name: 'Check for updates', exact: true }).click();
     await page.getByText('Update available', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Download update', exact: true }).click();
@@ -43,9 +45,10 @@ const base = process.env.BROWSER_BASE_URL;
     await page.getByRole('button', { name: 'Open logs folder', exact: true }).click();
     await page.getByRole('button', { name: 'Create desktop shortcut', exact: true }).click();
     await page.getByText('Desktop shortcut is ready.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Download diagnostic report', exact: true }).click();
     await page.getByRole('button', { name: 'Quit Millplan', exact: true }).click();
     await page.getByRole('region', { name: 'Confirm application shutdown' }).getByRole('button', { name: 'Cancel', exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => window.desktopFixtureActions), ['logs', 'shortcut']);
+    assert.deepEqual(await page.evaluate(() => window.desktopFixtureActions), ['logs', 'shortcut', 'diagnostics']);
     await fs.mkdir('output/playwright/desktop-settings', { recursive: true });
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: 'output/playwright/desktop-settings/desktop.png' });

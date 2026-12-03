@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Upload, RefreshCw, ArrowUpRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import type { PlanningControlAction, SourceOrderObservation } from '../domain/dailyImport';
 import type { SourceOrderDetail, SourceOrderPage, SourceOrderSummary } from '../domain/sourceTypes';
@@ -18,10 +18,11 @@ import { useListState, useListPageScroll, useListTableScroll } from '../lib/list
 import type { InventoryItemSnapshot, InventoryOrderProgress } from '../domain/inventoryTypes';
 import { ImportReviewQueue } from '../components/ImportReviewQueue';
 import { clearLeaveGuard, confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
+import { OrderFilterPresets } from '../components/OrderFilterPresets';
+import { EMPTY_ORDER_FILTERS, resolveOrderFilters, type OrderView, type RelativeIssueDates, type OrderFilterSelection } from '../lib/orderFilterPresets';
 
 const ORDER_VIEWS=[{id:'all',label:'All orders'},{id:'needs-production',label:'Needs production'},{id:'ready-pickup',label:'Ready for pickup'},{id:'needs-review',label:'Needs review'}] as const;
-type OrderView=typeof ORDER_VIEWS[number]['id'];
-const EMPTY_FILTERS={deliveryFrom:'',deliveryTo:'',unit:'',productionStatus:'',deliveryStatus:'',overdue:'',importId:''};
+const EMPTY_FILTERS=EMPTY_ORDER_FILTERS;
 
 const productionLabels: Record<string, string> = { unplanned: 'Unplanned', pending: 'Planned', running: 'Running', completed: 'Completed', cancelled: 'Unplanned', 'external-complete': 'Historically complete', 'stock-ready': 'Stock ready' };
 export function canPlanSource(order: SourceOrderSummary) { return (!order.planningControl || order.planningControl === 'active') && order.deliveryStatus !== 'delivered' && (order.netToPlan !== undefined ? order.netToPlan > 0 : !order.linkedJobId) && order.quantity > 0; }
@@ -59,7 +60,10 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   const [scrollArea, setScrollArea] = useState<HTMLDivElement | null>(null);
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
   const [query, setQuery] = useState(search);
-  const [filters, setFilters] = useListState(listKey?listKey+'.filters':null,EMPTY_FILTERS);
+  const [storedFilters, setFilters] = useListState(listKey?listKey+'.filters':null,EMPTY_FILTERS);
+  const [relativeDates, setRelativeDates] = useListState<RelativeIssueDates | null>(listKey?listKey+'.relativeDates':null,null);
+  const [today, setToday] = useState(localDate());
+  const filters = useMemo(() => resolveOrderFilters(storedFilters, relativeDates, today), [storedFilters, relativeDates, today]);
   const [page, setPage] = useListState(listKey?listKey+'.page':null,1);
   const [result, setResult] = useState<SourceOrderPage | null>(null);
   useEffect(() => {
@@ -86,7 +90,6 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   useListTableScroll(scrollArea,listKey?listKey+'.table':null,JSON.stringify({page,query,filters,view}),!loading);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [today, setToday] = useState(localDate());
   const [detail, setDetail] = useState<SourceOrderDetail | null>(null);
   const [progress, setProgress] = useState<InventoryOrderProgress[]>([]);
   const [products,setProducts]=useState<InventoryItemSnapshot[]>([]);
@@ -116,9 +119,10 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   }, [query, filters, view, compact, page, savedAt, reload, today]);
   useEffect(() => { if (detail) void showDetail(detail.id); }, [savedAt, today, reload]);
   useEffect(() => () => { detailRequest.current++; }, []);
-  const clearFilters=()=>{detailRequest.current++;setDetail(null);setSearch('');setQuery('');setFilters({...EMPTY_FILTERS});setView('all');setPage(1);};
+  const clearFilters=()=>{detailRequest.current++;setDetail(null);setSearch('');setQuery('');setFilters({...EMPTY_FILTERS});setRelativeDates(null);setView('all');setPage(1);};
+  const applyFilterPreset=(value:OrderFilterSelection)=>{detailRequest.current++;setDetail(null);setSearch(value.search);setQuery(value.search);setFilters(value.filters);setRelativeDates(value.relative);setView(value.view);setPage(1);};
   const filterCount=Object.values(filters).filter(Boolean).length;
-  const change = (key: keyof typeof filters, value: string) => { setFilters(previous => ({ ...previous, [key]: value })); setPage(1); detailRequest.current++; setDetail(null); };
+  const change = (key: keyof typeof filters, value: string) => { setFilters({ ...filters, [key]: value }); if(key==='deliveryFrom'||key==='deliveryTo')setRelativeDates(null); setPage(1); detailRequest.current++; setDetail(null); };
   async function showDetail(id: string) {
     const version = ++detailRequest.current;
     try { const data = await readSourceOrder(id); if (version === detailRequest.current) setDetail(data); }
@@ -132,13 +136,13 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
     {!compact && result && <div className="data-stats" aria-label="Filtered order summary"><div><span>Matching orders</span><strong>{result.stats.total}</strong></div><div><span>Planned / running</span><strong>{result.stats.planned} / {result.stats.running}</strong></div><div title="Stock ready / production complete"><span>Stock ready / completed</span><strong>{result.stats.stockReady ?? 0} / {result.stats.completed}</strong></div><div><span>Delivered / pickup overdue</span><strong>{result.stats.delivered} / <em>{result.stats.overdue}</em></strong></div></div>}
     {detail && !compact && <SourceDetail order={{...detail,...(progress.find(p=>p.sourceOrderId===detail.id)?{netToPlan:progress.find(p=>p.sourceOrderId===detail.id)!.netToPlan}:{})}} onClose={() => { detailRequest.current++; setDetail(null); }} onReload={() => { void showDetail(detail.id); setReload(value => value + 1); }}/>}
     {!compact&&<div className="order-views" role="group" aria-label="Order views">{ORDER_VIEWS.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>{setView(item.id);setPage(1);detailRequest.current++;setDetail(null);}}>{item.label}</button>)}</div>}
-    <section className="panel data-list"><div className="data-filters">
+    <section className="panel data-list">{!compact&&<OrderFilterPresets today={today} current={{filters,relative:relativeDates,view,search}} onApply={applyFilterPreset}/>}<div className="data-filters">
       <label className="data-search"><Search size={16}/><input aria-label="Search order data" placeholder="DO no, customer, material or description" value={search} onChange={event => {setSearch(event.target.value);setPage(1);}}/></label>
       <button className="button secondary" disabled={loading} onClick={() => setReload(value => value + 1)} aria-label="Refresh order data"><RefreshCw size={15}/><span>Refresh</span></button>
       <button className="button secondary" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => setFiltersOpen(value => !value)}>{compact?'Filters':'Advanced filters'}{filterCount?` (${filterCount})`:''}</button>{(search||filterCount||view!=='all')&&<button className="text-link" onClick={clearFilters}>Clear filters</button>}
       <div className="data-filter-row" id={filterId} hidden={!filtersOpen}>
         <label>Issue date from<input type="date" value={filters.deliveryFrom} onChange={event => change('deliveryFrom', event.target.value)}/></label><label>Issue date to<input type="date" min={filters.deliveryFrom} value={filters.deliveryTo} onChange={event => change('deliveryTo', event.target.value)}/></label>
-        <label>Unit<select value={filters.unit} onChange={event => change('unit', event.target.value)}><option value="">All units</option><option>MT</option><option>Bags</option></select></label>
+        <label>Unit<select aria-label="Unit" value={filters.unit} onChange={event => change('unit', event.target.value)}><option value="">All units</option><option>MT</option><option>Bags</option></select></label>
         <label>Production<select value={filters.productionStatus} onChange={event => change('productionStatus', event.target.value)}><option value="">All production</option><option value="unplanned">Unplanned</option><option value="pending">Planned</option><option value="running">Running</option><option value="stock-ready">Stock ready</option><option value="completed">Completed</option><option value="external-complete">Historically complete</option></select></label>
         <label>Delivery<select value={filters.deliveryStatus} onChange={event => change('deliveryStatus', event.target.value)}><option value="">All deliveries</option><option value="pending">Not delivered</option><option value="delivered">Delivered</option></select></label>
         <label>Deadline<select value={filters.overdue} onChange={event => change('overdue', event.target.value)}><option value="">All deadlines</option><option value="production">Production overdue</option><option value="pickup">Pickup overdue</option></select></label>

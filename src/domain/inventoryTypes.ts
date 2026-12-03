@@ -136,6 +136,29 @@ export interface InventoryDraftJob extends InventoryBucketKey {
   remarks: string;
 }
 
+export type DraftAssignmentReason = "preferred" | "capacity-diversion" | "balanced" | "preferences-off";
+
+/** Explanation captured when the server generates a card. It is display-only and never enters the commit command. */
+export interface InventoryDraftJobExplanation {
+  draftId: string;
+  reason: DraftAssignmentReason;
+  summary: string;
+  detail: string;
+  generatedDate: string;
+  generatedLineId: LineId;
+  generatedQuantity: number;
+  generatedNotBefore: string;
+}
+
+export type DraftBacklogReason = "no-capacity" | "released-after-range" | "invalid-bag-weight" | "card-limit";
+
+export interface InventoryDraftBacklogExplanation {
+  demandKey: string;
+  reason: DraftBacklogReason;
+  message: string;
+  nextAction: string;
+}
+
 export interface InventoryDraftPreview {
   revision: number;
   generatedAt: string;
@@ -147,6 +170,9 @@ export interface InventoryDraftPreview {
   late: Array<{ key: string; dueDate: string; plannedDate: string | null; quantity: number }>;
   carryovers: DraftCarryover[];
   carryoverBacklog: Array<Omit<DraftCarryover, "date" | "lineId" | "notBefore" | "segments">>;
+  /** Optional so saved drafts from earlier releases remain readable. */
+  jobExplanations?: InventoryDraftJobExplanation[];
+  backlogExplanations?: InventoryDraftBacklogExplanation[];
 }
 
 export type InventoryCommand =

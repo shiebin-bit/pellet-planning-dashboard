@@ -12,6 +12,7 @@ function createUpdateController(options) {
   let checkPromise;
   let downloadPromise;
   let installPromise;
+  const now = options.now || (() => new Date().toISOString());
 
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = false;
@@ -38,22 +39,23 @@ function createUpdateController(options) {
   }
 
   async function checkOnce() {
-    setState({ status: "checking" });
+    setState({ status: "checking", checkedAt: state.checkedAt });
     try {
       const result = await updater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
         availableResult = undefined;
-        return setState({ status: "current" });
+        return setState({ status: "current", checkedAt: now() });
       }
       availableResult = result;
       return setState({
         status: "available",
         version: result.updateInfo.version,
         notes: formatReleaseNotes(result.updateInfo.releaseNotes),
+        checkedAt: now(),
       });
     } catch (error) {
       await options.logError?.("Application update check failed", error);
-      return setState({ status: "error", message: "Could not reach the public update feed. Millplan can continue to be used offline." });
+      return setState({ status: "error", checkedAt: now(), message: "Could not reach the public update feed. Millplan can continue to be used offline." });
     }
   }
 
@@ -81,16 +83,17 @@ function createUpdateController(options) {
 
   async function downloadOnce() {
     const info = availableResult.updateInfo;
-    setState({ status: "downloading", version: info.version, notes: formatReleaseNotes(info.releaseNotes), percent: 0 });
+    const checkedAt = state.checkedAt;
+    setState({ status: "downloading", version: info.version, notes: formatReleaseNotes(info.releaseNotes), percent: 0, checkedAt });
     options.onDownloadStarted?.(info);
     try {
       await updater.downloadUpdate(availableResult.cancellationToken);
       options.onProgress?.(null);
-      return setState({ status: "downloaded", version: info.version, notes: formatReleaseNotes(info.releaseNotes), percent: 100 });
+      return setState({ status: "downloaded", version: info.version, notes: formatReleaseNotes(info.releaseNotes), percent: 100, checkedAt });
     } catch (error) {
       options.onProgress?.(null);
       await options.logError?.("Application update download failed", error);
-      return setState({ status: "error", version: info.version, message: "The update could not be downloaded. Check the internet connection and try again." });
+      return setState({ status: "error", version: info.version, checkedAt, message: "The update could not be downloaded. Check the internet connection and try again." });
     }
   }
 

@@ -335,7 +335,7 @@ function pendingCommit(value: unknown, draft: SavedPlanningDraft): PreparedPlann
 
 function previewValue(value: unknown, path: string, legacy = false): InventoryDraftPreview {
   const source = record(value, path);
-  exactOptional(source, ["revision", "generatedAt", "request", "demand", "jobs", "backlog", "utilization", "late"], ["carryovers", "carryoverBacklog"], path);
+  exactOptional(source, ["revision", "generatedAt", "request", "demand", "jobs", "backlog", "utilization", "late"], ["carryovers", "carryoverBacklog", "jobExplanations", "backlogExplanations"], path);
   const request = requestValue(source.request, `${path}.request`, legacy);
   const demand = list(source.demand, `${path}.demand`, 10_000).map((row, index) => demandRow(row, `${path}.demand[${index}]`));
   const jobs = list(source.jobs, `${path}.jobs`, 2_000).map((job, index) => draftJob(job, `${path}.jobs[${index}]`));
@@ -367,9 +367,41 @@ function previewValue(value: unknown, path: string, legacy = false): InventoryDr
       const { date: _d, lineId: _l, notBefore: _n, segments: _s, ...candidate } = parsed;
       return candidate;
     }),
+    ...(has(source, "jobExplanations") ? { jobExplanations: list(source.jobExplanations, `${path}.jobExplanations`, 2_000).map((row, index) => jobExplanation(row, `${path}.jobExplanations[${index}]`)) } : {}),
+    ...(has(source, "backlogExplanations") ? { backlogExplanations: list(source.backlogExplanations, `${path}.backlogExplanations`, 10_000).map((row, index) => backlogExplanation(row, `${path}.backlogExplanations[${index}]`)) } : {}),
   };
+  if (result.jobExplanations) {
+    if (new Set(result.jobExplanations.map(row => row.draftId)).size !== result.jobExplanations.length) throw new Error(`${path}.jobExplanations must reference distinct draft IDs.`);
+    const generatedJobs = new Map(jobs.map(job => [job.draftId, job]));
+    for (const explanation of result.jobExplanations) {
+      const job = generatedJobs.get(explanation.draftId);
+      if (!job) throw new Error(`${path}.jobExplanations references unknown draft ID ${explanation.draftId}.`);
+      if (job.date !== explanation.generatedDate || job.lineId !== explanation.generatedLineId || job.quantity !== explanation.generatedQuantity || job.notBefore !== explanation.generatedNotBefore) throw new Error(`${path}.jobExplanations must match the generated preview job.`);
+    }
+  }
+  if (result.backlogExplanations) {
+    if (new Set(result.backlogExplanations.map(row => row.demandKey)).size !== result.backlogExplanations.length) throw new Error(`${path}.backlogExplanations must reference distinct demand keys.`);
+    const backlogKeys = new Set(backlog.map(row => row.key));
+    for (const explanation of result.backlogExplanations) if (!backlogKeys.has(explanation.demandKey)) throw new Error(`${path}.backlogExplanations references demand that is not in the backlog.`);
+  }
   validateJobReferences(result, jobs);
   return result;
+}
+
+function jobExplanation(value: unknown, path: string): NonNullable<InventoryDraftPreview["jobExplanations"]>[number] {
+  const source = record(value, path);
+  exact(source, ["draftId", "reason", "summary", "detail", "generatedDate", "generatedLineId", "generatedQuantity", "generatedNotBefore"], path);
+  const allowed = ["preferred", "capacity-diversion", "balanced", "preferences-off"] as const;
+  if (!allowed.includes(source.reason as typeof allowed[number])) throw new Error(`${path}.reason is invalid.`);
+  return { draftId: boundedText(source.draftId, `${path}.draftId`, 200, true), reason: source.reason as typeof allowed[number], summary: boundedText(source.summary, `${path}.summary`, 200, true), detail: boundedText(source.detail, `${path}.detail`, 1_000, true), generatedDate: date(source.generatedDate, `${path}.generatedDate`), generatedLineId: lineId(source.generatedLineId, `${path}.generatedLineId`), generatedQuantity: positive(source.generatedQuantity, `${path}.generatedQuantity`), generatedNotBefore: isoTimestamp(source.generatedNotBefore, `${path}.generatedNotBefore`) };
+}
+
+function backlogExplanation(value: unknown, path: string): NonNullable<InventoryDraftPreview["backlogExplanations"]>[number] {
+  const source = record(value, path);
+  exact(source, ["demandKey", "reason", "message", "nextAction"], path);
+  const allowed = ["no-capacity", "released-after-range", "invalid-bag-weight", "card-limit"] as const;
+  if (!allowed.includes(source.reason as typeof allowed[number])) throw new Error(`${path}.reason is invalid.`);
+  return { demandKey: boundedText(source.demandKey, `${path}.demandKey`, 200, true), reason: source.reason as typeof allowed[number], message: boundedText(source.message, `${path}.message`, 1_000, true), nextAction: boundedText(source.nextAction, `${path}.nextAction`, 1_000, true) };
 }
 
 function requestValue(value: unknown, path: string, legacy: boolean): InventoryDraftPreview["request"] {

@@ -8,6 +8,7 @@ const IPC_CHANNELS = Object.freeze({
   openBackupFolder: "millplan:desktop:open-backup-folder",
   openLogsFolder: "millplan:desktop:open-logs-folder",
   createDesktopShortcut: "millplan:desktop:create-desktop-shortcut",
+  exportDiagnostics: "millplan:desktop:export-diagnostics",
   quitApp: "millplan:desktop:quit-app",
   stateChanged: "millplan:desktop:state-changed",
 });
@@ -23,6 +24,7 @@ function registerDesktopApi(options) {
     [IPC_CHANNELS.openBackupFolder]: options.openBackupFolder,
     [IPC_CHANNELS.openLogsFolder]: options.openLogsFolder,
     [IPC_CHANNELS.createDesktopShortcut]: options.createDesktopShortcut,
+    [IPC_CHANNELS.exportDiagnostics]: options.exportDiagnostics,
     [IPC_CHANNELS.quitApp]: options.quitApp,
   };
   for (const [channel, action] of Object.entries(actions)) {

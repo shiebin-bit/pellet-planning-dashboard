@@ -27,6 +27,7 @@ test("desktop IPC accepts only the exact main loopback frame and fixed arguments
     openBackupFolder: async () => undefined,
     openLogsFolder: async () => undefined,
     createDesktopShortcut: async () => calls.push("shortcut"),
+    exportDiagnostics: async () => calls.push("diagnostics"),
     quitApp: async () => undefined,
   });
   const trusted = { sender: webContents, senderFrame: mainFrame };
@@ -34,7 +35,8 @@ test("desktop IPC accepts only the exact main loopback frame and fixed arguments
   assert.equal((await handlers.get(IPC_CHANNELS.getState)(trusted)).version, "0.5.0");
   await handlers.get(IPC_CHANNELS.setCloseToTray)(trusted, false);
   await handlers.get(IPC_CHANNELS.createDesktopShortcut)(trusted);
-  assert.deepEqual(calls, [false, "shortcut"]);
+  await handlers.get(IPC_CHANNELS.exportDiagnostics)(trusted);
+  assert.deepEqual(calls, [false, "shortcut", "diagnostics"]);
   await assert.rejects(handlers.get(IPC_CHANNELS.setCloseToTray)(trusted, "false"), /must be true or false/);
   await assert.rejects(handlers.get(IPC_CHANNELS.getState)(trusted, "unexpected"), /unexpected arguments/);
   await assert.rejects(handlers.get(IPC_CHANNELS.getState)({ sender: webContents, senderFrame: { url: mainFrame.url } }), /rejected/);
@@ -66,7 +68,7 @@ test("sandbox preload exposes only fixed methods and removes state listeners", (
   finally { Module._load = originalLoad; delete require.cache[preloadPath]; }
 
   assert.deepEqual(Object.keys(exposed.millplanDesktop).sort(), [
-    "backupDatabase", "checkForUpdates", "createDesktopShortcut", "downloadUpdate", "getState",
+    "backupDatabase", "checkForUpdates", "createDesktopShortcut", "downloadUpdate", "exportDiagnostics", "getState",
     "installUpdate", "onStateChanged", "openBackupFolder", "openLogsFolder", "quitApp", "setCloseToTray",
   ]);
   const received = [];

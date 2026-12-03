@@ -2,9 +2,9 @@ import { getAvailableIntervals, getBoard, getRate, getScheduledJobs, getShiftWin
 import { LINE_IDS, type AppState, type LineId, type ScheduleSegment } from './types';
 import type { CarryoverPlanningContext, DraftCarryover } from './dailyPlanning';
 import { allocateCarryover, applyDraftCarryovers } from './carryoverPlanner';
-import { getLinePreferenceTier } from './linePreferences';
+import { getLinePreferenceTier, preferredLinesForProduct } from './linePreferences';
 export { applyDraftCarryovers } from './carryoverPlanner';
-import type { InventoryDraftJob, InventoryDraftPreview, InventoryDraftRequest, InventoryPlanningDemandRow } from './inventoryTypes';
+import type { DraftBacklogReason, InventoryDraftBacklogExplanation, InventoryDraftJob, InventoryDraftJobExplanation, InventoryDraftPreview, InventoryDraftRequest, InventoryPlanningDemandRow } from './inventoryTypes';
 
 const MINUTE = 60_000;
 const addDay = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -40,6 +40,8 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
     return [line, last ? identity({ materialCode: last.productCode, medication: last.medication, fmrOmed: last.fmrOmed }) : ''];
   })) as Record<LineId, string>;
   const jobs: InventoryDraftJob[] = [], backlog: InventoryPlanningDemandRow[] = [];
+  const jobExplanations: InventoryDraftJobExplanation[] = [];
+  const backlogReasons = new Map<string, DraftBacklogReason>();
   const carryovers: DraftCarryover[] = [], carryoverBacklog: InventoryDraftPreview['carryoverBacklog'] = [];
   const extraOccupied: ScheduleSegment[] = [];
   const extraVariants = new Map<string,string>();
@@ -83,7 +85,10 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
     const demand = batch[0].demand;
     const scale = batch[0].scale;
     const mtPerBase = demand.unit === 'Bags' ? (demand.bagWeightKg ?? 0) / 1000 : 1;
-    if (mtPerBase <= 0) continue;
+    if (mtPerBase <= 0) {
+      for (const row of batch) backlogReasons.set(row.demand.key, 'invalid-bag-weight');
+      continue;
+    }
     const notBefore = Math.max(Date.parse(nowIso), ...batch.map(row => Date.parse(row.demand.notBefore)));
     let balancedShares: PlanningCandidate[] = [];
     while (batchRemaining(batch) > 0 && jobs.length < 2000) {
@@ -115,7 +120,11 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
         if (request.planningMode !== 'balanced') balancedShares = candidates.slice(0,1);
       }
       const best = balancedShares.shift();
-      if (!best) break;
+      if (!best) {
+        const reason = releasedAfterPlanningRange(state, days, notBefore) ? 'released-after-range' : 'no-capacity';
+        for (const row of batch) if (row.allocationRemaining + row.extraRemaining > 0) backlogReasons.set(row.demand.key, reason);
+        break;
+      }
       let capacity = Math.round(best.quantity * scale);
       const sourceAllocations: Array<{ sourceOrderId: string; plannedQuantity: number }> = [];
       for (const row of batch) {
@@ -136,7 +145,7 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
         ? batch.find(row => row.demand.sourceOrderId === sourceAllocations[0].sourceOrderId)?.demand
         : null;
       const draftId = `draft-${jobs.length + 1}`;
-      jobs.push({
+      const job: InventoryDraftJob = {
         draftId,
         itemId: demand.itemId,
         sourceOrderId: sourceAllocations.length === 1 ? sourceAllocations[0].sourceOrderId : null,
@@ -155,7 +164,9 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
         remarks: '',
         medication: demand.medication,
         fmrOmed: demand.fmrOmed,
-      });
+      };
+      jobs.push(job);
+      jobExplanations.push(explainAssignment(state, request, demand, best, job));
       draftEnds.set(draftId, best.end);
       // Preserve already allocated draft capacity while later carryovers are considered.
       extraOccupied.push({ jobId: draftId, lineId: best.lineId, kind: 'production', start: best.start, end: best.end });
@@ -166,8 +177,12 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
   }
   for (const row of work) {
     const remaining = row.allocationRemaining + row.extraRemaining;
-    if (remaining > 0) backlog.push({ ...row.demand, quantity: remaining / row.scale, ...(row.demand.sourceOrderId ? { sourceAllocationQuantity: row.allocationRemaining / row.scale } : {}) });
+    if (remaining > 0) {
+      if (jobs.length >= 2000 && !backlogReasons.has(row.demand.key)) backlogReasons.set(row.demand.key, 'card-limit');
+      backlog.push({ ...row.demand, quantity: remaining / row.scale, ...(row.demand.sourceOrderId ? { sourceAllocationQuantity: row.allocationRemaining / row.scale } : {}) });
+    }
   }
+  const backlogExplanations = backlog.map(row => explainBacklog(row.key, backlogReasons.get(row.key) ?? 'no-capacity', request));
   const utilization = days.flatMap(date => getBoard(workingState, date).lines.map(line => {
     const extra = jobs.filter(j => j.date === date && j.lineId === line.lineId).reduce((sum, j) => sum + (j.unit === 'Bags' ? j.quantity * j.bagWeightKg! / 1000 : j.quantity) / getRate(state.settings, line.lineId, j.materialCode), 0);
     return { date, lineId: line.lineId, hours: line.productionMinutes / 60 + extra, availableHours: line.availableMinutes / 60 };
@@ -179,7 +194,57 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
     const unplanned = backlog.find(b => b.key === d.key)?.quantity ?? 0;
     return unplanned > 0 || plannedDate && plannedDate > d.dueDate ? [{ key: d.key, dueDate: d.dueDate, plannedDate, quantity: unplanned || d.quantity }] : [];
   });
-  return { revision, generatedAt: nowIso, request, demand: ordered, jobs, backlog, utilization, late, carryovers, carryoverBacklog };
+  return { revision, generatedAt: nowIso, request, demand: ordered, jobs, backlog, utilization, late, carryovers, carryoverBacklog, jobExplanations, backlogExplanations };
+}
+
+function explainAssignment(state: AppState, request: InventoryDraftRequest, demand: InventoryPlanningDemandRow, candidate: PlanningCandidate, job: InventoryDraftJob): InventoryDraftJobExplanation {
+  const capacity = candidate.maxScaled / (demand.unit === 'Bags' ? 1 : 1000);
+  const capacityLabel = `${formatQuantity(capacity, demand.unit)} ${demand.unit}`;
+  const changeover = candidate.change > 0 ? ` A ${candidate.change}-minute changeover is included.` : '';
+  let reason: InventoryDraftJobExplanation['reason'];
+  let summary: string;
+  let detail: string;
+  if (request.planningMode === 'balanced') {
+    reason = 'balanced';
+    summary = 'Balanced across available PMs';
+    detail = `${candidate.lineId} shares the earliest day's work to use available line capacity. At selection time it could accept up to ${capacityLabel} after confirmed work and unavailable periods.${changeover}`;
+  } else if (state.settings.linePreferences?.enabled === false) {
+    reason = 'preferences-off';
+    summary = 'Earliest available capacity';
+    detail = `Line preferences are off. ${candidate.lineId} was the earliest available choice on ${formatDate(candidate.date)}, with up to ${capacityLabel} of usable capacity after confirmed work and unavailable periods.${changeover}`;
+  } else if (candidate.preference === 0) {
+    reason = 'preferred';
+    summary = `Preferred PM · ${candidate.lineId}`;
+    detail = `${candidate.lineId} is a saved preferred line for this product and packaging. At selection time it had up to ${capacityLabel} of usable capacity after confirmed work and unavailable periods.${changeover}`;
+  } else {
+    const preferred = preferredLinesForProduct(state.settings, demand).join(' / ');
+    reason = 'capacity-diversion';
+    summary = `Capacity diversion · ${preferred} → ${candidate.lineId}`;
+    detail = `None of the preferred lines (${preferred}) had usable capacity on ${formatDate(candidate.date)}. ${candidate.lineId} could accept up to ${capacityLabel} after confirmed work and unavailable periods.${changeover}`;
+  }
+  return { draftId: job.draftId, reason, summary, detail, generatedDate: job.date, generatedLineId: job.lineId, generatedQuantity: job.quantity, generatedNotBefore: job.notBefore };
+}
+
+function explainBacklog(demandKey: string, reason: DraftBacklogReason, request: InventoryDraftRequest): InventoryDraftBacklogExplanation {
+  switch (reason) {
+    case 'released-after-range': return { demandKey, reason, message: `This demand becomes available after the selected planning range ends on ${request.toDate}.`, nextAction: 'Extend Plan through to include the release date, then regenerate.' };
+    case 'invalid-bag-weight': return { demandKey, reason, message: 'This bagged product has no valid 25 kg or 50 kg bag weight, so its production duration cannot be calculated.', nextAction: 'Set the product bag weight in Stock or Settings, then regenerate.' };
+    case 'card-limit': return { demandKey, reason, message: 'The draft reached its 2,000-card safety limit before all demand could be placed.', nextAction: 'Use a smaller order or date range, confirm it, then generate the remaining work.' };
+    default: return { demandKey, reason, message: `No usable line capacity remains between ${request.fromDate} and ${request.toDate} after confirmed work, unavailable periods and required changeovers.`, nextAction: 'Extend the planning range, free line capacity, or adjust working hours, then regenerate.' };
+  }
+}
+
+function releasedAfterPlanningRange(state: AppState, days: string[], notBefore: number): boolean {
+  const latestShiftEnd = Math.max(...days.flatMap(date => LINE_IDS.map(lineId => getShiftWindow(getWorkingHoursForDate(state.settings, date, lineId), date).end)));
+  return notBefore >= latestShiftEnd;
+}
+
+function formatQuantity(value: number, unit: InventoryPlanningDemandRow['unit']): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: unit === 'Bags' ? 0 : 3 });
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00Z`));
 }
 
 type DemandWork = {

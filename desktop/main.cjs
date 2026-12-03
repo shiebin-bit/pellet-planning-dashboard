@@ -10,6 +10,7 @@ const { createUpdateController } = require("./updater.cjs");
 const { prepareUpdateInstallLifecycle } = require("./update-install.cjs");
 const { IPC_CHANNELS, registerDesktopApi } = require("./desktop-api.cjs");
 const { createDesktopShortcut } = require("./shortcut.cjs");
+const { exportDiagnosticReport } = require("./diagnostics.cjs");
 
 let paths;
 let initialArguments;
@@ -50,6 +51,7 @@ async function runOwnerInstance() {
   let databaseRunning = false;
   let shutdownRuntimeTail = Promise.resolve();
   let backupQueue = Promise.resolve();
+  let serviceHealth = { application: "running", backend: "unknown", database: "unknown" };
 
   app.on("second-instance", (_event, argv, _workingDirectory, additionalData) => {
     let request;
@@ -317,6 +319,34 @@ async function runOwnerInstance() {
         createDesktopShortcut({ app, shell, executablePath: process.execPath });
         return desktopStateSnapshot();
       },
+      exportDiagnostics: async () => {
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        await exportDiagnosticReport({
+          authorize: async () => { await assertDashboardAdministrator("download a diagnostic report"); return true; },
+          chooseDestination: async () => {
+            const selection = await dialog.showSaveDialog(mainWindow, {
+              title: "Save Millplan diagnostic report",
+              defaultPath: path.join(app.getPath("downloads"), `millplan-diagnostics-${stamp}.json`),
+              filters: [{ name: "JSON diagnostic report", extensions: ["json"] }],
+            });
+            return selection.canceled ? null : selection.filePath;
+          },
+          getSnapshot: async () => {
+            await refreshServiceHealth();
+            return {
+              version: app.getVersion(),
+              platform: process.platform,
+              architecture: process.arch,
+              packaged: app.isPackaged,
+              closeToTray: config?.closeToTray !== false,
+              services: serviceHealth,
+              update: updateController?.getState() || { status: "disabled" },
+            };
+          },
+          writeFile: (file, contents) => fsp.writeFile(file, contents, { encoding: "utf8", mode: 0o600 }),
+        });
+        return desktopStateSnapshot();
+      },
       quitApp: async () => {
         await assertDashboardAdministrator("quit Millplan");
         await requestFullQuit();
@@ -331,7 +361,7 @@ async function runOwnerInstance() {
   }
 
   async function refreshDesktopState() {
-    canManage = await isDesktopAdministrator();
+    [canManage] = await Promise.all([isDesktopAdministrator(), refreshServiceHealth()]);
     const state = desktopStateSnapshot();
     broadcastDesktopState();
     return state;
@@ -342,6 +372,7 @@ async function runOwnerInstance() {
       version: app.getVersion(),
       closeToTray: config?.closeToTray !== false,
       update: updateController?.getState() || { status: "disabled" },
+      services: { ...serviceHealth },
       ...(typeof canManage === "boolean" ? { canManage } : {}),
     };
   }
@@ -355,6 +386,23 @@ async function runOwnerInstance() {
     canManage = await isDesktopAdministrator();
     broadcastDesktopState();
     return canManage;
+  }
+
+  async function refreshServiceHealth() {
+    const checkedAt = new Date().toISOString();
+    if (!server || backendCrashHandled || quitting) {
+      serviceHealth = { application: "running", backend: "unavailable", database: databaseRunning ? "unknown" : "unavailable", checkedAt };
+      return serviceHealth;
+    }
+    try {
+      const response = await fetch(`http://127.0.0.1:${config.httpPort}/api/health`, { signal: AbortSignal.timeout(3_000) });
+      serviceHealth = response.ok
+        ? { application: "running", backend: "running", database: "running", checkedAt }
+        : { application: "running", backend: "running", database: "unavailable", checkedAt };
+    } catch {
+      serviceHealth = { application: "running", backend: "unavailable", database: databaseRunning ? "unknown" : "unavailable", checkedAt };
+    }
+    return serviceHealth;
   }
 
   async function assertDashboardAdministrator(action) {

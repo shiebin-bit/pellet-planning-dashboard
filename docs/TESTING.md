@@ -203,6 +203,8 @@ Run new scenarios alongside maintained unit/API/browser regressions in the isola
 
 ## Draft filtering and bulk adjustments
 
+`src/lib/orderFilterPresets.test.ts` covers fixed/relative dates, leap-day and year boundaries, validated storage, duplicate names and limits. `tests/browser-issue-selection.cjs` also covers explicit named-filter save/apply/update/delete, reload, responsive layout and draft assignment/manual-adjustment explanations. Planner tests verify reason metadata independently of job/commit data; saved-draft tests cover backward compatibility and explanation validation. `tests/desktop-diagnostics.test.cjs` verifies the allowlisted diagnostic payload and authorization before any file selection or write.
+
 `tests/browser-draft-bulk.cjs` uses 52 fictional orders to cover filtering before 50-row pagination, cross-page selection, selection clearing on search changes, and DO/full Material searches. A fixed future card leaves insufficient capacity for a proposed group: preview must reject the whole adjustment without changing the browser draft or database. A valid alternative checks preview invalidation, stable draft identity/order, preserved quantities and allocations, unchanged carryovers, 1366/390px dialog bounds and final full-draft confirmation.
 
 Run this focused browser check with `BROWSER_BASE_URL` pointing to a disposable loopback server and `BROWSER_ALLOW_REPLACE=1`. The script refuses production port 8080, restores the initial test workspace in `finally`, and closes its browser. It is also included in `npm run test:browser`. Screenshots go to ignored `output/playwright/draft-bulk/`.

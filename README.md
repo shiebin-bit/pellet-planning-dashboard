@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.3 simplifies Generate planning into **Choose orders / Adjust draft / Confirm planning**, improves short Timeline cards, and uses consistent product labels and readable dates. Existing production and inventory rules remain unchanged.
+Version 0.5.4 adds named order filters with relative dates, explains draft PM assignments and unscheduled demand, and provides desktop service status and administrator-only diagnostic downloads. The three-step planning workflow, existing production rules and saved data are retained.
 
 ## About
 
@@ -34,7 +34,7 @@ Millplan connects the daily work that otherwise lives across SAP exports, stock 
 
 The Windows desktop application bundles the dashboard, its API and PostgreSQL 16. Install it once and open Millplan from the desktop or Start menu; no separate Node.js or database installation is needed. The same API remains independently runnable for future server deployment. A new installation starts empty; demonstration data is loaded only through an explicit action.
 
-**Reviewed against the implementation: 1 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
+**Reviewed against the implementation: 3 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
 
 ## Preview
 
@@ -50,10 +50,10 @@ The image uses fictional demonstration records. This repository contains source 
 | --- | --- |
 | **Overview** | Daily planned quantity, within-shift plan, received stock, planned utilisation, daily line timeline, weekly capacity, priorities and recorded stops |
 | **Planning board** | PM1–PM4 Timeline/List, draggable order allocations inside time-scaled batches, manual production, stock-aware drafts, reviewed whole-batch moves, combine/split, copy planning and browser draft recovery |
-| **Orders** | Separate stock/SAP import modes, future order acceptance, search and filters, per-order production/collection journals, planning controls and import difference reviews |
+| **Orders** | Separate stock/SAP import modes, future order acceptance, named personal filters with MYT-relative dates, per-order production/collection journals, planning controls and import difference reviews |
 | **Stock** | Separate Bags/Bulk balances, reservations and available quantities, MTO/MTS policies, safety stock, extra output, variant filters, Daily stock and physical-count adjustments |
 | **History** | Production records and activity logs, date/PM/status/search filters, statistics across all matching records and 50-entry pagination |
-| **Settings · Admin** | Working calendar, line rates and changeover, exact-product PM preferences, downtime and dated shift exceptions, product catalog, stock policies, backup/recovery and user accounts |
+| **Settings · Admin** | Working calendar, line rates and changeover, exact-product PM preferences, downtime and dated shift exceptions, product catalog, stock policies, backup/recovery, user accounts and desktop service diagnostics |
 
 ### Accounts and permissions
 

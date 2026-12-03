@@ -47,6 +47,7 @@ function fixture({ updater = new FakeUpdater(), authorize = async () => true, pr
     onStateChanged: value => states.push(value),
     onInstallError,
     logError: async () => undefined,
+    now: () => "2026-12-03T08:00:00.000Z",
   });
   return { updater, controller, progress, authorization, states };
 }
@@ -57,6 +58,7 @@ test("check reports a new version without downloading or prompting", async () =>
     status: "available",
     version: "0.5.1",
     notes: "Safer desktop updates.",
+    checkedAt: "2026-12-03T08:00:00.000Z",
   });
   assert.deepEqual(run.updater.feed, GITHUB_FEED);
   assert.equal(run.updater.autoDownload, false);
@@ -70,11 +72,12 @@ test("check reports a new version without downloading or prompting", async () =>
 
 test("no-change, offline, and disabled checks produce plain UI state", async () => {
   const current = fixture({ updater: new FakeUpdater({ isUpdateAvailable: false, updateInfo: { version: "0.5.0" } }) });
-  assert.deepEqual(await current.controller.check(), { status: "current" });
+  assert.deepEqual(await current.controller.check(), { status: "current", checkedAt: "2026-12-03T08:00:00.000Z" });
 
   const offline = fixture({ updater: new FakeUpdater(new Error("network unavailable")) });
   const failed = await offline.controller.check();
   assert.equal(failed.status, "error");
+  assert.equal(failed.checkedAt, "2026-12-03T08:00:00.000Z");
   assert.match(failed.message, /continue to be used offline/);
 
   const disabled = fixture({ enabled: false });

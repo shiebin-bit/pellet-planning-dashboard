@@ -47,6 +47,8 @@ function preview(): InventoryDraftPreview {
       notBefore: "2026-11-01T00:00:00.000Z", sourceAllocationQuantity: 2, quantity: 2, medication: "", fmrOmed: "",
     }],
     jobs: [draftJob], backlog: [], carryovers: [], carryoverBacklog: [],
+    jobExplanations: [{ draftId: draftJob.draftId, reason: "preferred", summary: "Preferred PM · PM1", detail: "PM1 is preferred and has usable capacity.", generatedDate: draftJob.date, generatedLineId: draftJob.lineId, generatedQuantity: draftJob.quantity, generatedNotBefore: draftJob.notBefore }],
+    backlogExplanations: [],
     utilization: [{ date: "2026-11-01", lineId: "PM1", hours: 0.25, availableHours: 12 }],
     late: [],
   };
@@ -64,7 +66,7 @@ function saved() {
 describe("browser planning draft storage", () => {
   it("retains a carryover-only commit and its exact retry body after reload", () => {
     const draft = saved(), storage = new MemoryStorage();
-    draft.jobs = []; draft.preview.jobs = []; draft.preview.demand = [];
+    draft.jobs = []; draft.preview.jobs = []; draft.preview.demand = []; draft.preview.jobExplanations = [];
     draft.preview.carryovers = [{ jobId: 'original-card', kind: 'continuation', remainingQuantity: 3, unit: 'MT', priorityDate: '2026-10-30', ordinal: 0, originalDate: '2026-10-30', originalLineId: 'PM1', date: '2026-11-01', lineId: 'PM1', notBefore: '2026-11-01T00:00:00.000Z', segments: [{ jobId: 'original-card', lineId: 'PM1', kind: 'production', start: Date.parse('2026-11-01T00:00:00.000Z'), end: Date.parse('2026-11-01T01:00:00.000Z') }] }];
     expect(savePlanningDraft(storage,draft).ok).toBe(true);
     const prepared = preparePlanningDraftCommit(storage, draft, 'carry-retry-id');
@@ -82,6 +84,7 @@ describe("browser planning draft storage", () => {
     expect(savePlanningDraft(storage, draft, { draftInstanceId: null }).ok).toBe(true);
     const current = readPlanningDraft(storage, { revision: 5, updatedAt: UPDATED });
     expect(current).toMatchObject({ ok: true, value: { stale: false, requiresFreshGeneration: false, canRetryPendingCommit: false, draft: { draftInstanceId: "draft-instance-1" } } });
+    expect(current.ok && current.value.draft?.preview.jobExplanations?.[0]).toMatchObject({ reason: "preferred", generatedLineId: "PM1" });
     expect(readPlanningDraft(storage, { revision: 6, updatedAt: UPDATED })).toMatchObject({ ok: true, value: { stale: true, requiresFreshGeneration: true } });
     expect(isPlanningDraftStale(draft, { revision: 6, updatedAt: UPDATED })).toBe(true);
     expect(isPlanningDraftStale(draft, { revision: 5, updatedAt: "2026-10-31T01:00:01.000Z" })).toBe(true);
@@ -183,6 +186,7 @@ describe("browser planning draft storage", () => {
       draftInstanceId: "partial-planner", savedAt: "2026-10-31T02:00:00.000Z",
     });
     expect(parsed.preview.backlog[0]).toMatchObject({ key: "partial-order", sourceAllocationQuantity: 0 });
+    expect(parsed.preview.backlogExplanations?.[0]).toMatchObject({ demandKey: "partial-order", reason: "no-capacity" });
   });
 
   it("does not clear data after browser failures or cross-tab identity conflicts", () => {

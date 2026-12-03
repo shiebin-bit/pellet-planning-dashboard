@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, CheckCircle2, FolderOpen, HardDrive, Monitor, Power, RefreshCw } from 'lucide-react';
+import { Activity, ArrowDownToLine, CheckCircle2, Download, FolderOpen, HardDrive, Monitor, Power, RefreshCw } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { confirmLeave } from '../lib/leaveGuard';
 import type { DesktopBridge, DesktopState } from '../lib/desktop';
+import { fullDateTime } from '../lib/format';
 import './DesktopSettingsPanel.css';
 
 const statusLabels: Record<DesktopState['update']['status'], string> = {
@@ -10,6 +11,7 @@ const statusLabels: Record<DesktopState['update']['status'], string> = {
   available: 'Update available', downloading: 'Downloading update…', downloaded: 'Ready to install',
   installing: 'Preparing to restart…', error: 'Update needs attention', disabled: 'Updates unavailable in this development copy',
 };
+const serviceLabels = { running: 'Running', unavailable: 'Unavailable', unknown: 'Status unknown' } as const;
 
 export function DesktopSettingsPanel() {
   const bridge = window.millplanDesktop;
@@ -40,7 +42,7 @@ export function DesktopSettingsPanel() {
       setError(cause instanceof Error ? cause.message : 'The desktop action could not be completed. Try again.');
     } finally { setPending(false); }
   }
-  if (!bridge) return null;
+  if (!bridge) return <section className="panel form-panel desktop-unavailable" role="status"><Monitor size={18}/><div><h2>Desktop runtime unavailable</h2><p>Open this page in the installed Millplan application to view local services, updates and diagnostic tools.</p></div></section>;
   const update = state?.update;
   const working = pending || update?.status === 'checking' || update?.status === 'downloading' || update?.status === 'installing';
   const canManage = canEdit && state?.canManage !== false;
@@ -56,12 +58,21 @@ export function DesktopSettingsPanel() {
       <div className="desktop-version-row"><div><span className="desktop-eyebrow">Installed version</span><strong>{state ? `Millplan ${state.version}` : 'Loading…'}</strong></div>
         <button type="button" className="button secondary" disabled={!state || working || update?.status === 'disabled'} onClick={() => { setConfirm(null); void run(api => api.checkForUpdates()); }}><RefreshCw size={16}/>Check for updates</button>
       </div>
+      <div className="desktop-service-heading"><span className="desktop-eyebrow">Local service status</span><button type="button" className="text-link" disabled={!state || working} onClick={() => void run(api => api.getState())}><RefreshCw size={14}/>Refresh service status</button></div>
+      <div className="desktop-service-grid" aria-label="Local service status">
+        {(['application', 'backend', 'database'] as const).map(service => {
+          const status = state?.services?.[service] ?? 'unknown';
+          return <div key={service}><span className={`desktop-status-dot ${status}`} aria-hidden="true"/><span><small>{service === 'application' ? 'Application' : service === 'backend' ? 'Backend API' : 'PostgreSQL'}</small><strong>{serviceLabels[status]}</strong></span></div>;
+        })}
+      </div>
+      <p className="field-help">Service status checked {state?.services?.checkedAt ? fullDateTime(state.services.checkedAt) : 'when the desktop connects'}.</p>
       <div className={`desktop-update-state ${update?.status ?? ''}`} role="status" aria-live="polite">
         <strong>{update?.status === 'current' && <CheckCircle2 size={17}/>} {update ? statusLabels[update.status] : 'Connecting to the desktop application…'}</strong>
         {update?.version && ['available', 'downloading', 'downloaded', 'installing'].includes(update.status) && <p>Version {update.version}</p>}
         {update?.message && <p>{update.message}</p>}
         {update?.status === 'downloading' && <div className="desktop-download-progress"><progress aria-label="Update download progress" max={100} value={percent}/><span>{percent}%</span></div>}
         {update?.notes && <details className="desktop-release-notes"><summary>What’s new</summary><p>{update.notes}</p></details>}
+        <p>Last checked: {update?.checkedAt ? fullDateTime(update.checkedAt) : 'Not checked in this session'}</p>
       </div>
       {update?.status === 'available' && <button type="button" className="button primary" disabled={working || !canManage} onClick={() => void run(api => api.downloadUpdate())}><ArrowDownToLine size={16}/>Download update</button>}
       {update?.status === 'downloaded' && <button type="button" className="button primary" disabled={working || !canManage} onClick={() => setConfirm('install')}><RefreshCw size={16}/>Install and restart</button>}
@@ -74,13 +85,15 @@ export function DesktopSettingsPanel() {
       <p className="field-help">Changes save immediately. Open Millplan again from its shortcut or tray icon.</p>
     </section>
     <section className="panel form-panel" aria-labelledby="desktop-tools-title">
-      <div className="form-section-heading"><span><HardDrive size={18}/></span><div><h2 id="desktop-tools-title">Local tools</h2><p>Database backup, support logs and a full shutdown.</p></div></div>
+      <div className="form-section-heading"><span><HardDrive size={18}/></span><div><h2 id="desktop-tools-title">Local tools</h2><p>Database backup, privacy-safe diagnostics and a full shutdown.</p></div></div>
       <div className="desktop-local-tools">
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.backupDatabase())}><HardDrive size={16}/>Back up database</button>
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.openBackupFolder())}><FolderOpen size={16}/>Open backup folder</button>
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.openLogsFolder())}><FolderOpen size={16}/>Open logs folder</button>
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.createDesktopShortcut(), 'Desktop shortcut is ready.')}><Monitor size={16}/>Create desktop shortcut</button>
+        <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.exportDiagnostics())}><Download size={16}/>Download diagnostic report</button>
       </div>
+      <p className="field-help desktop-diagnostic-help"><Activity size={14}/>The report contains version and service states only. It excludes logs, paths, accounts, passwords, database connections and company records.</p>
       <div className="desktop-quit-row"><p>Quit stops the local database and disconnects remote viewers.</p><button type="button" className="button secondary danger-text" disabled={!state || working || !canManage} onClick={() => setConfirm('quit')}><Power size={16}/>Quit Millplan</button></div>
       {confirm === 'quit' && confirmation}
     </section>

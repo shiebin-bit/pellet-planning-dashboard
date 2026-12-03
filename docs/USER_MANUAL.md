@@ -43,6 +43,8 @@ In version 0.5.1 and later, **Settings → Desktop** replaces the desktop File/H
 
 From 0.5.2, **Local tools → Create desktop shortcut** creates or repairs the desktop Millplan shortcut using the running program’s location. Use this if an older update left a shortcut missing or broken. Updates retain the current installation folder and preserve existing shortcut choices; they do not create extra version-numbered icons. To confirm the installed version, read **Installed version** in **Settings → Desktop**. In-app downloads are kept in the updater cache, so a separate Setup file does not appear in Downloads.
 
+From 0.5.4, **Settings → Desktop** also shows Application, Backend API and PostgreSQL status, with a check timestamp. Choose **Refresh service status** to check again without checking for updates. **Last checked** in the update section is the latest update-check attempt in this session. Admin can choose **Local tools → Download diagnostic report** and save a JSON file for IT. It contains application version, platform, service states, update state and timestamps; it excludes logs, paths, accounts, passwords, database connections and business records. It is not a database backup. If Millplan cannot open at all, use the existing startup log troubleshooting instructions instead.
+
 For company installation, copy the installer. Do not copy another computer's private application directory or credentials. Use an explicit backup/restore to transfer approved business records.
 
 ### Recommended daily routine
@@ -175,6 +177,14 @@ Protected fields cannot be overwritten. Existing reservations, planning, output 
 
 Use the views **All orders**, **Needs production**, **Ready for pickup** and **Needs review**, together with search and the available date, packaging, status and import filters. Clear filters if an expected order is not visible.
 
+### Saved order filters
+
+Use **Saved filters → Save / manage filters** to save up to 20 named combinations of the current search, order view and advanced filters. Enter a name, choose the date behaviour and select **Save as new & apply**. Select a saved name to apply it and return to page 1. **Update selected & apply** replaces the selected combination and can rename it; **Delete selected** removes it without clearing the current order filters. Duplicate names are rejected without replacing another filter.
+
+If you change the current conditions, **Modified · not saved** appears. Update the selected scheme to keep those changes, or choose **Reapply saved filter** to restore its saved conditions.
+
+**Fixed dates** preserves the current exact Issue Dates. **Relative (MYT)** recalculates the inclusive date range using Malaysia's current date: offsets `1` to `1` mean tomorrow; `1` to `3` mean the next three days; `-1` to `0` mean yesterday through today. An active relative range updates when the day changes. Manually editing either date switches back to fixed dates; other filters remain editable. Saved filters belong to this account on this browser/computer, survive sign-out and do not sync across computers or enter workspace backups. They only change the displayed list; Generate planning still requires its own explicit order selection.
+
 Open the DO number to inspect the customer, full material, order quantity, inventory progress, associated production, import history and daily production/collection journal. Maintain Medication and FMR / OMED manually after checking the required variant.
 
 ### Order notes
@@ -286,6 +296,8 @@ Old browser drafts remain available for review, including an uncertain save's or
 An overdue unstarted/unreceived card can be proposed for rescheduling with its original identity. Started or partially received work continues on its original PM with remaining capacity only. Actual records and historical locked times remain. Confirmation applies the proposed batch; midnight alone does not move cards or duplicate demand.
 
 Some demand may not fit the selected range. Review **Unscheduled demand** and extend the range or adjust a permitted setting rather than assuming everything was scheduled. Unrelated confirmed future cards remain in place.
+
+Each new draft card has an expandable assignment explanation: **Preferred PM**, **Capacity diversion**, **Balanced across available PMs**, or **Earliest available capacity** with preferences off. It describes the capacity available when that card was generated, including required changeover. Changing its date, PM, quantity or start constraint shows **Manual adjustment** rather than presenting the original decision as the current assignment. **Unscheduled demand** shows the recorded blocker and suggested next action, such as extending the date range, checking capacity or correcting bag weight. These explanations do not change scheduling rules; regenerate to obtain reasons for current conditions. Earlier saved drafts remain readable without the new explanation details.
 
 #### Filter and adjust several new draft cards
 
