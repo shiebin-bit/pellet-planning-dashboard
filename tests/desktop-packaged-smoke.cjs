@@ -79,7 +79,7 @@ async function request(page, route, body) {
       if (page) {
         page.setDefaultTimeout(30_000);
         assert.deepEqual(await page.evaluate(() => Object.keys(window.millplanDesktop || {}).sort()), [
-          'backupDatabase', 'checkForUpdates', 'downloadUpdate', 'getState', 'installUpdate',
+          'backupDatabase', 'checkForUpdates', 'createDesktopShortcut', 'downloadUpdate', 'getState', 'installUpdate',
           'onStateChanged', 'openBackupFolder', 'openLogsFolder', 'quitApp', 'setCloseToTray',
         ]);
         return page;
