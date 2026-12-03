@@ -20,6 +20,7 @@ export interface DesktopBridge {
   backupDatabase(): Promise<unknown>;
   openBackupFolder(): Promise<unknown>;
   openLogsFolder(): Promise<unknown>;
+  createDesktopShortcut(): Promise<unknown>;
   quitApp(): Promise<unknown>;
   onStateChanged(listener: (state: DesktopState) => void): () => void;
 }

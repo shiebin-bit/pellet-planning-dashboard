@@ -41,6 +41,8 @@ The local browser address remains **http://127.0.0.1:8080** while Millplan is ru
 
 In version 0.5.1 and later, **Settings → Desktop** replaces the desktop File/Help menu. It shows the installed version, update availability, download progress and release notes. Choose **Download update**, then **Install and restart** when ready. Installation asks for confirmation before closing services. Under **Closing the window**, **Keep running in the system tray** saves immediately on this computer; switching it off means closing the window also stops the database and remote access. **Local tools** contains **Back up database**, **Open backup folder**, **Open logs folder** and **Quit Millplan**. These controls are available in the desktop application to an Admin; browser-only sessions do not show a Desktop tab. The tray menu remains available when the window is hidden.
 
+From 0.5.2, **Local tools → Create desktop shortcut** creates or repairs the desktop Millplan shortcut using the running program’s location. Use this if an older update left a shortcut missing or broken. Updates retain the current installation folder and preserve existing shortcut choices; they do not create extra version-numbered icons. To confirm the installed version, read **Installed version** in **Settings → Desktop**. In-app downloads are kept in the updater cache, so a separate Setup file does not appear in Downloads.
+
 For company installation, copy the installer. Do not copy another computer's private application directory or credentials. Use an explicit backup/restore to transfer approved business records.
 
 ### Recommended daily routine

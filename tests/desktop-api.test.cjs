@@ -26,13 +26,15 @@ test("desktop IPC accepts only the exact main loopback frame and fixed arguments
     backupDatabase: async () => undefined,
     openBackupFolder: async () => undefined,
     openLogsFolder: async () => undefined,
+    createDesktopShortcut: async () => calls.push("shortcut"),
     quitApp: async () => undefined,
   });
   const trusted = { sender: webContents, senderFrame: mainFrame };
 
   assert.equal((await handlers.get(IPC_CHANNELS.getState)(trusted)).version, "0.5.0");
   await handlers.get(IPC_CHANNELS.setCloseToTray)(trusted, false);
-  assert.deepEqual(calls, [false]);
+  await handlers.get(IPC_CHANNELS.createDesktopShortcut)(trusted);
+  assert.deepEqual(calls, [false, "shortcut"]);
   await assert.rejects(handlers.get(IPC_CHANNELS.setCloseToTray)(trusted, "false"), /must be true or false/);
   await assert.rejects(handlers.get(IPC_CHANNELS.getState)(trusted, "unexpected"), /unexpected arguments/);
   await assert.rejects(handlers.get(IPC_CHANNELS.getState)({ sender: webContents, senderFrame: { url: mainFrame.url } }), /rejected/);
@@ -64,8 +66,8 @@ test("sandbox preload exposes only fixed methods and removes state listeners", (
   finally { Module._load = originalLoad; delete require.cache[preloadPath]; }
 
   assert.deepEqual(Object.keys(exposed.millplanDesktop).sort(), [
-    "backupDatabase", "checkForUpdates", "downloadUpdate", "getState", "installUpdate",
-    "onStateChanged", "openBackupFolder", "openLogsFolder", "quitApp", "setCloseToTray",
+    "backupDatabase", "checkForUpdates", "createDesktopShortcut", "downloadUpdate", "getState",
+    "installUpdate", "onStateChanged", "openBackupFolder", "openLogsFolder", "quitApp", "setCloseToTray",
   ]);
   const received = [];
   const unsubscribe = exposed.millplanDesktop.onStateChanged(state => received.push(state));

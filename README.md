@@ -158,6 +158,8 @@ From 0.5.1, **Settings → Desktop → Check for updates** checks this repositor
 
 Version 0.5.1 moves updates into **Settings → Desktop**, with inline release notes and download progress. This tab also controls whether closing the window keeps Millplan in the system tray and provides local backup, log-folder and quit actions. Desktop preferences save immediately on this computer, separately from shared planning settings. The File/Help menu bar is removed; the tray menu remains available.
 
+Version 0.5.2 preserves the exact installation folder during in-app upgrades and keeps shortcut handling separate from the interactive install wizard. If a desktop shortcut is missing or points to an old folder, an Admin can use **Settings → Desktop → Create desktop shortcut** to create or repair it for the currently running installation. Automatic updates do not recreate shortcuts that the user deliberately removed.
+
 Version 0.4.2 aligns the desktop runtime with NDA Tracker's Electron 45.3.4 and ordinary-file packaging, and starts the API in a supervised background process. PostgreSQL 16, existing accounts/data, HTTP 8080 and PostgreSQL 5434 are retained. Early startup diagnostics are available when the main window cannot open; see [Troubleshooting](docs/OPERATIONS.md#troubleshooting). Company-PC compatibility still needs verification on the target machine.
 
 - Windows 10/11 x64; a normal user installation does not require administrator access.

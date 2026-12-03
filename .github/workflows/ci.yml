@@ -105,6 +105,8 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify isolated packaged desktop startup and persistence
         run: npm run test:desktop:packaged
+      - name: Verify installer upgrade paths and shortcuts
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-desktop-installer-upgrade.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Millplan-Windows-x64

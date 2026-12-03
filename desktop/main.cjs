@@ -9,6 +9,7 @@ const { appendStartupLog, redactSensitive, registerSecret } = require("./startup
 const { createUpdateController } = require("./updater.cjs");
 const { prepareUpdateInstallLifecycle } = require("./update-install.cjs");
 const { IPC_CHANNELS, registerDesktopApi } = require("./desktop-api.cjs");
+const { createDesktopShortcut } = require("./shortcut.cjs");
 
 let paths;
 let initialArguments;
@@ -309,6 +310,11 @@ async function runOwnerInstance() {
       openLogsFolder: async () => {
         await assertDashboardAdministrator("open the logs folder");
         await openLogsFolder({ initiallyAuthorized: true });
+        return desktopStateSnapshot();
+      },
+      createDesktopShortcut: async () => {
+        await assertDashboardAdministrator("create a desktop shortcut");
+        createDesktopShortcut({ app, shell, executablePath: process.execPath });
         return desktopStateSnapshot();
       },
       quitApp: async () => {

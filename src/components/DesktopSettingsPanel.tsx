@@ -79,6 +79,7 @@ export function DesktopSettingsPanel() {
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.backupDatabase())}><HardDrive size={16}/>Back up database</button>
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.openBackupFolder())}><FolderOpen size={16}/>Open backup folder</button>
         <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.openLogsFolder())}><FolderOpen size={16}/>Open logs folder</button>
+        <button type="button" className="button secondary" disabled={!state || working || !canManage} onClick={() => void run(api => api.createDesktopShortcut(), 'Desktop shortcut is ready.')}><Monitor size={16}/>Create desktop shortcut</button>
       </div>
       <div className="desktop-quit-row"><p>Quit stops the local database and disconnects remote viewers.</p><button type="button" className="button secondary danger-text" disabled={!state || working || !canManage} onClick={() => setConfirm('quit')}><Power size={16}/>Quit Millplan</button></div>
       {confirm === 'quit' && confirmation}

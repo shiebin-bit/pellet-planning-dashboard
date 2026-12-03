@@ -9,6 +9,7 @@ const channels = Object.freeze({
   backupDatabase: "millplan:desktop:backup-database",
   openBackupFolder: "millplan:desktop:open-backup-folder",
   openLogsFolder: "millplan:desktop:open-logs-folder",
+  createDesktopShortcut: "millplan:desktop:create-desktop-shortcut",
   quitApp: "millplan:desktop:quit-app",
   stateChanged: "millplan:desktop:state-changed",
 });
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld("millplanDesktop", Object.freeze({
   backupDatabase: () => ipcRenderer.invoke(channels.backupDatabase),
   openBackupFolder: () => ipcRenderer.invoke(channels.openBackupFolder),
   openLogsFolder: () => ipcRenderer.invoke(channels.openLogsFolder),
+  createDesktopShortcut: () => ipcRenderer.invoke(channels.createDesktopShortcut),
   quitApp: () => ipcRenderer.invoke(channels.quitApp),
   onStateChanged: callback => {
     if (typeof callback !== "function") throw new TypeError("onStateChanged requires a callback.");

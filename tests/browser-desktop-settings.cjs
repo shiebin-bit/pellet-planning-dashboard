@@ -20,7 +20,7 @@ const base = process.env.BROWSER_BASE_URL;
         onStateChanged: listener => { listeners.add(listener); return () => listeners.delete(listener); },
         checkForUpdates: async () => { state.update = { status: 'available', version: '0.5.2', notes: 'A fictional release for interface verification.' }; emit(); },
         downloadUpdate: async () => { state.update = { ...state.update, status: 'downloading', percent: 42 }; emit(); await new Promise(resolve => setTimeout(resolve, 500)); state.update.status = 'downloaded'; emit(); },
-        installUpdate: action('install'), quitApp: action('quit'), backupDatabase: action('backup'), openBackupFolder: action('backups'), openLogsFolder: action('logs'),
+        installUpdate: action('install'), quitApp: action('quit'), backupDatabase: action('backup'), openBackupFolder: action('backups'), openLogsFolder: action('logs'), createDesktopShortcut: action('shortcut'),
         setCloseToTray: async enabled => { state.closeToTray = enabled; emit(); },
       };
     });
@@ -41,9 +41,11 @@ const base = process.env.BROWSER_BASE_URL;
     await page.getByText('Window preference saved on this computer.', { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Keep running in the system tray', { exact: true }).isChecked(), false);
     await page.getByRole('button', { name: 'Open logs folder', exact: true }).click();
+    await page.getByRole('button', { name: 'Create desktop shortcut', exact: true }).click();
+    await page.getByText('Desktop shortcut is ready.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Quit Millplan', exact: true }).click();
     await page.getByRole('region', { name: 'Confirm application shutdown' }).getByRole('button', { name: 'Cancel', exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => window.desktopFixtureActions), ['logs']);
+    assert.deepEqual(await page.evaluate(() => window.desktopFixtureActions), ['logs', 'shortcut']);
     await fs.mkdir('output/playwright/desktop-settings', { recursive: true });
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: 'output/playwright/desktop-settings/desktop.png' });
