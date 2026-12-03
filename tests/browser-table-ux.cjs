@@ -20,6 +20,8 @@ async function bounds(locator,viewport){const r=await locator.boundingBox();asse
 async function scrollCheck(page,label){
  const area=page.getByRole('region',{name:label+' — scroll for more columns',exact:true});
  await area.waitFor();await area.scrollIntoViewIfNeeded();
+ // A mobile count action can leave the table scrolled right; test relative scroll controls from a known origin.
+ await area.evaluate(el=>{el.scrollLeft=0;});
  assert.ok(await area.evaluate(el=>el.clientHeight<=640&&el.scrollHeight>el.clientHeight),'Long tables have bounded vertical scrolling');
  await area.evaluate(el=>{el.scrollTop=el.scrollHeight;});
  assert.ok(await area.locator('th').first().evaluate(el=>Math.abs(el.getBoundingClientRect().top-el.closest('.record-table-scroll').getBoundingClientRect().top)<2),'Header stays visible at the last row');
