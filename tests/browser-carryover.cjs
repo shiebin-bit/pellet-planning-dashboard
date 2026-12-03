@@ -104,6 +104,9 @@ async function fits(locator) {
     // Named section uses its accessible label; section-to-region is native HTML semantics.
     await proposals.waitFor();
     async function assertCarryoverOnly() {
+      // Resuming restores the preview before the wizard advances to adjustments.
+      // Wait for that visible step before reading its accessible table rows.
+      await proposals.waitFor({ state: 'visible' });
       assert.equal(await proposals.locator('tbody tr').count(), 2);
       await proposals.getByText('Continue', { exact: true }).waitFor();
       await proposals.getByText('Carry over', { exact: true }).waitFor();
