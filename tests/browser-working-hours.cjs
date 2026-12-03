@@ -114,6 +114,7 @@ async function discardDraft(page, draft) {
     assert.equal(quantities.reduce((sum, value) => sum + value, 0), 280);
     const lines = await draft.locator('select[aria-label^="Line draft-"]').evaluateAll(selects => selects.map(select => select.value));
     assert.deepEqual([...new Set(lines)].sort(), ['PM1', 'PM2']);
+    await draft.getByRole('button', { name: 'Review planning', exact: true }).click();
     const confirm = draft.getByRole('button', { name: /^Confirm \d+ proposals$/ });
     assert.equal(await confirm.isEnabled(), true, 'Overtime within the configured line shift must be confirmable');
     await page.screenshot({ path: path.join(output, 'overtime-and-closures.png'), fullPage: true });

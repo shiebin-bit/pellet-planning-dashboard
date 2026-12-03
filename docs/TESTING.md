@@ -212,3 +212,5 @@ Verification on 20 November 2026 passed 230 maintained domain tests, one depende
 ## Installer upgrade paths and shortcuts
 
 The Windows release job runs `scripts/test-desktop-installer-upgrade.ps1` after packaging. This is a disposable-CI-only installer check, not a user maintenance script. It installs into a temporary path without the product name, performs a silent update, checks the exact executable path and desktop/Start menu link targets, retains a private-data sentinel, and repeats after removing the desktop shortcut to verify that an opt-out remains respected. Never run installer integration checks against an existing user installation or production data directory.
+
+Planning wizard regression checks cover selection without writes, retained edits across step navigation, final review/confirmation, native date input labels, short Timeline order summaries and complete order moves. Existing carryover, batch transfer, retry and bulk-adjustment checks use the explicit review step.

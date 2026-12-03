@@ -114,7 +114,7 @@ function manualInput(orderNo, date, lineId, quantityMt) {
     await draft.getByRole('button', { name: 'Save draft to this browser', exact: true }).click(); await draft.getByRole('status').filter({ hasText: 'Saved in this browser only' }).waitFor();
     const savedDraftRaw = await page.evaluate(key => localStorage.getItem(key), draftKey); assert.ok(savedDraftRaw);
     await draft.getByRole('button', { name: 'Cancel', exact: true }).click(); await page.reload(); draft = await openDraft(); await draft.getByRole('button', { name: 'Resume saved draft', exact: true }).click();
-    quantity = draft.locator('input[aria-label^="Quantity draft-"]').first(); assert.equal(Number(await quantity.inputValue()), edited); assert.equal(await draft.getByRole('button', { name: /Confirm \d+ proposals/ }).isEnabled(), true);
+    quantity = draft.locator('input[aria-label^="Quantity draft-"]').first(); assert.equal(Number(await quantity.inputValue()), edited); assert.equal(await draft.getByRole('button', { name: 'Review planning', exact: true }).isEnabled(), true);
     await quantity.fill(String(Math.max(.001, edited - 1))); page.once('dialog', dialog => dialog.accept()); await page.keyboard.press('Escape'); await draft.waitFor({ state: 'hidden' });
     draft = await openDraft(); await draft.getByRole('button', { name: 'Resume saved draft', exact: true }).click(); quantity = draft.locator('input[aria-label^="Quantity draft-"]').first(); assert.equal(Number(await quantity.inputValue()), edited);
     const second = await context.newPage(); await second.goto(base); await second.evaluate(key => { const value = JSON.parse(localStorage.getItem(key)); value.savedAt = new Date(Date.parse(value.savedAt) + 1000).toISOString(); localStorage.setItem(key, JSON.stringify(value)); }, draftKey); await second.close();
@@ -124,13 +124,15 @@ function manualInput(orderNo, date, lineId, quantityMt) {
 
     await command({ type: 'job.create', input: manualInput('QA-STALE', addDay(2), 'PM1', 1) });
     await page.reload(); draft = await openDraft(); await draft.getByRole('button', { name: 'Resume saved draft', exact: true }).click();
-    await draft.getByRole('alert').filter({ hasText: 'workspace changed' }).waitFor(); assert.equal(await draft.getByRole('button', { name: /Confirm \d+ proposals/ }).isDisabled(), true);
-    await draft.getByRole('button', { name: 'Regenerate draft', exact: true }).click(); await wait(async () => await draft.getByRole('button', { name: /Confirm \d+ proposals/ }).isEnabled());
+    await draft.getByRole('alert').filter({ hasText: 'workspace changed' }).waitFor(); assert.equal(await draft.getByRole('button', { name: 'Review planning', exact: true }).isDisabled(), true);
+    await draft.getByRole('button', { name: 'Back to orders', exact: true }).click();
+    await draft.getByRole('button', { name: 'Regenerate draft', exact: true }).click(); await wait(async () => await draft.getByRole('button', { name: 'Review planning', exact: true }).isEnabled());
 
     const beforeCommit = (await json('/api/workspace')).state.jobs.length;
     // Continuation proposals update an existing ID; only editable new rows create cards.
     const cardCount = await draft.locator('input[aria-label^="Quantity draft-"]').count(); const requestIds = []; let lostAttempts = 0, allowExplicitRetry = false;
     const lost = async route => { const body = route.request().postDataJSON(); if (body.command?.type === 'planning.commitDraft') { requestIds.push(body.commandId); if (!allowExplicitRetry) { if (lostAttempts++ === 0) await route.fetch(); await route.abort(); return; } } await route.continue(); };
+    await draft.getByRole('button', { name: 'Review planning', exact: true }).click();
     await page.route('**/api/commands', lost); await draft.getByRole('button', { name: /Confirm \d+ proposals/ }).click();
     await draft.getByRole('alert').filter({ hasText: 'previous save needs confirmation' }).waitFor(); await page.getByRole('button', { name: 'Retry connection', exact: true }).waitFor(); await wait(async () => (await json('/api/workspace')).state.jobs.length === beforeCommit + cardCount);
     const pendingDraftRaw = await page.evaluate(key => localStorage.getItem(key), draftKey); assert.ok(JSON.parse(pendingDraftRaw).pendingCommit?.commandId);
@@ -151,7 +153,7 @@ function manualInput(orderNo, date, lineId, quantityMt) {
     for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 760 }]) {
       await page.setViewportSize(viewport); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.ok(await draft.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
-      assert.equal(await draft.locator('.editor-footer button').count(), 3); assert.ok(await draft.locator('.editor-footer').evaluate(footer => [...footer.querySelectorAll('button')].every(button => { const rect = button.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; })));
+      assert.equal(await draft.locator('.editor-footer button').count(), 4); assert.ok(await draft.locator('.editor-footer').evaluate(footer => [...footer.querySelectorAll('button')].every(button => { const rect = button.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; })));
       await page.screenshot({ path: path.join(output, `draft-mobile-${viewport.width}.png`), fullPage: true });
     }
     await draft.getByRole('button', { name: 'Cancel', exact: true }).click();

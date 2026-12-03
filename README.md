@@ -26,6 +26,8 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+Version 0.5.3 simplifies Generate planning into **Choose orders / Adjust draft / Confirm planning**, improves short Timeline cards, and uses consistent product labels and readable dates. Existing production and inventory rules remain unchanged.
+
 ## About
 
 Millplan connects the daily work that otherwise lives across SAP exports, stock spreadsheets and a manually maintained production schedule. Planners can see what is already available, what still needs production and how that work fits across four pelleting lines. Supervisors can record actual output and stops, while order progress continues through partial customer collection.

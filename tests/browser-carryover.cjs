@@ -111,7 +111,7 @@ async function fits(locator) {
       assert.match(await proposals.innerText(), new RegExp(pendingBefore.id));
       assert.equal(await modal.getByRole('heading', { name: /^New production cards/ }).count(), 0);
       assert.equal(await modal.getByText(/^No cards to save/).count(), 0);
-      assert.equal(await modal.getByRole('button', { name: 'Confirm 2 proposals', exact: true }).isEnabled(), true);
+      assert.equal(await modal.getByRole('button', { name: 'Review planning', exact: true }).isEnabled(), true);
     }
     await assertCarryoverOnly();
     const storedBefore = await json('/api/workspace');
@@ -134,6 +134,7 @@ async function fits(locator) {
       for (let index = 0; index < 10; index++) { await page.keyboard.press('Tab'); assert.ok(await modal.evaluate(element => element.contains(document.activeElement)), 'Focus stays in the planning modal'); }
       await page.screenshot({ path: path.join(output, 'carryover-' + viewport.width + '.png') });
     }
+    await modal.getByRole('button', { name: 'Review planning', exact: true }).click();
     await modal.getByRole('button', { name: 'Confirm 2 proposals', exact: true }).click();
     await modal.waitFor({ state: 'hidden' });
     await waitFor(async () => (await json('/api/workspace')).state.jobs.find(job => job.id === pendingBefore.id).date === tomorrow);

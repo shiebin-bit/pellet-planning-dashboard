@@ -21,7 +21,7 @@ async function command(value){const workspace=await json('/api/workspace');const
     const page=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'Asia/Kuala_Lumpur'});page.setDefaultTimeout(15000);page.on('dialog',dialog=>dialog.accept());
     const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto(base+'/#/planning');
     await page.getByRole('button',{name:'Generate planning',exact:true}).click();const modal=page.getByRole('dialog',{name:'Generate planning draft',exact:true});
-    await modal.getByRole('button',{name:'Generate draft',exact:true}).click();const confirm=modal.getByRole('button',{name:/Confirm \d+ proposals/});await confirm.waitFor();
+    await modal.getByRole('button',{name:'Generate draft',exact:true}).click();await modal.getByRole('button',{name:'Review planning',exact:true}).click();const confirm=modal.getByRole('button',{name:/Confirm \d+ proposals/});await confirm.waitFor();
     const lose=async route=>{const body=route.request().postDataJSON();if(body.command?.type==='planning.commitDraft'){await route.abort();return;}await route.continue();};
     await page.route('**/api/commands',lose);await confirm.click();await modal.getByRole('button',{name:'Check previous save',exact:true}).waitFor();
     const pending=await page.evaluate(()=>JSON.parse(localStorage.getItem('millplan.planning-draft.v1')));assert.ok(pending.pendingCommit?.commandId);assert.ok(pending.jobs.length);

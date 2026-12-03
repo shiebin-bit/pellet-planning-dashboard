@@ -812,3 +812,29 @@
   .hplan-page .planning-mobile-view { flex-direction: row; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
   .planning-mobile-view p { flex-basis: 100%; max-width: none; font-size: 12px; line-height: 1.5; }
 }
+
+/* Short runs keep their true duration; use an order summary instead of clipped tiles. */
+@container hplan-card (max-width:279px) {
+  .hplan-card.with-order-tiles .hplan-order-strip { display: none; }
+  .hplan-card.with-order-tiles .hplan-card-open { height: auto; bottom: -1px; }
+  .hplan-card.with-order-tiles .hplan-card-content { inset: 8px 7px 37px; display: flex; flex-direction: column; gap: 5px; max-height: none; }
+  .hplan-card.with-order-tiles .hplan-quantity { display: block; max-width: 100%; padding: 0; font-size: 13px; }
+  .hplan-card.with-order-tiles .hplan-time { display: block; }
+  .hplan-card.with-order-tiles .hplan-state { display: flex; }
+  .hplan-card.with-order-tiles .hplan-order-count { top: auto; bottom: 8px; left: 7px; right: auto; max-width: calc(100% - 14px); padding: 5px 6px; font-size: 11px; }
+  .hplan-card.with-order-tiles .hplan-order-count > span { display: inline; }
+}
+@container hplan-card (max-width:109px) {
+  .hplan-card.with-order-tiles .hplan-card-content { inset-inline: 4px; }
+  .hplan-card.with-order-tiles .hplan-code-full { display: block; font-size: 13px; padding-right: 9px; }
+  .hplan-card.with-order-tiles .hplan-code-short { display: none; }
+  .hplan-card.with-order-tiles .hplan-quantity { font-size: 11px; }
+  .hplan-card.with-order-tiles .hplan-time,.hplan-card.with-order-tiles .hplan-state { display: none; }
+  .hplan-card.with-order-tiles .hplan-packaging { display: none; }
+  .hplan-card.with-order-tiles .hplan-order-count { left: 3px; max-width: calc(100% - 6px); padding-inline: 3px; }
+  .hplan-card.with-order-tiles .hplan-order-count > span { display: none; }
+}
+@container hplan-card (max-width:59px) {
+  .hplan-card.with-order-tiles .hplan-quantity,.hplan-card.with-order-tiles .hplan-drag-handle { display: none; }
+  .hplan-card.with-order-tiles .hplan-code-full { padding-right: 0; font-size: 10px; }
+}

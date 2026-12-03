@@ -1,0 +1,27 @@
+.draft-stepper { padding: 0 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.draft-stepper ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); list-style: none; padding: 0; margin: 0; gap: 18px; }
+.draft-stepper button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 58px; padding: 10px 0; border-bottom: 3px solid transparent; color: var(--muted); text-align: left; font-size: 13px; }
+.draft-stepper button > span { display: grid; place-items: center; width: 25px; height: 25px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; }
+.draft-stepper button[aria-current=step] { border-color: var(--action); color: var(--action); }
+.draft-stepper button[aria-current=step] > span { background: var(--action); color: white; border-color: var(--action); }
+.draft-step-title { margin: 0 0 14px; font-size: 18px; }
+.draft-step-title:focus { outline: none; }
+.draft-local-help { margin-top: 16px; }
+.draft-review-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 20px 0; border-block: 1px solid var(--border); }
+.draft-review-facts > div { min-width: 0; padding: 13px 16px 13px 0; }
+.draft-review-facts dt { margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+.draft-review-facts dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.draft-review-table table { min-width: 600px; width: 100%; }
+.draft-review-table caption { padding: 0 0 10px; color: var(--text); text-align: left; font-size: 15px; font-weight: 600; }
+.draft-confirmation-note { display: flex; gap: 8px; align-items: flex-start; padding-top: 16px; margin-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.5; }
+.draft-confirmation-note svg { flex-shrink: 0; color: var(--action); }
+@media(max-width:600px) {
+  .draft-stepper { padding-inline: 16px; }
+  .draft-stepper ol { gap: 8px; }
+  .draft-stepper button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; min-height: 76px; font-size: 11px; }
+  .draft-review-facts { grid-template-columns: minmax(0,1fr); }
+  .draft-wizard-footer { flex-wrap: wrap; gap: 8px; }
+  .draft-wizard-footer .toolbar-spacer { display: none; }
+  .draft-wizard-footer .button { flex: 1 1 auto; justify-content: center; min-height: 42px; }
+  .draft-wizard-footer .button.primary { flex-basis: 100%; }
+}

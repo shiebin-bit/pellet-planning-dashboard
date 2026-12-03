@@ -54,7 +54,15 @@ const view=process.env.BROWSER_ORDER_VIEW??'Timeline';
     state=(await json('/api/workspace')).state;const separate=state.jobs.find(j=>j.lineId==='PM3'&&j.status==='pending');assert.equal(separate.quantityMt,10);assert.equal(state.jobs.find(j=>j.id===group.id).quantityMt,60);
     await wait(()=>box(separate.id).isVisible());
     if(view==='Timeline')assert.ok((await box(group.id).boundingBox()).width<originalWidth,'Source duration frame shrinks after extraction');
-    await drag(tile(separate.id,orders[0].id),box(target.id));
+    if(view==='Timeline') {
+      assert.equal(await box(separate.id).locator('.hplan-order-strip').isVisible(),false,'Short runs show a summary instead of clipped order tiles');
+      await box(separate.id).getByRole('button',{name:/View 1 orders/}).click();
+      const shortOrders=page.getByRole('dialog',{name:'Orders in 5220',exact:true});
+      await shortOrders.getByRole('button',{name:'Move order QA-NEST-1',exact:true}).click();
+      const move=page.getByRole('dialog',{name:'Move order QA-NEST-1',exact:true});
+      await move.getByLabel('Destination PM').selectOption('PM2');await move.getByLabel('Destination batch').selectOption(target.id);
+      await move.getByRole('button',{name:'Move order',exact:true}).click();await move.waitFor({state:'hidden'});
+    } else await drag(tile(separate.id,orders[0].id),box(target.id));
     await wait(async()=>allocations((await json('/api/workspace')).state.jobs.find(j=>j.id===target.id)).length===2);
     state=(await json('/api/workspace')).state;assert.equal(state.jobs.find(j=>j.id===separate.id).status,'cancelled');assert.equal(state.jobs.filter(j=>j.status==='pending').reduce((n,j)=>n+j.quantityMt,0),78);
     if(view==='Timeline'){
@@ -74,7 +82,7 @@ const view=process.env.BROWSER_ORDER_VIEW??'Timeline';
     assert.equal(new Set(receipts).size,1);assert.equal((await json('/api/workspace')).state.jobs.find(j=>j.id===target.id).quantityMt,44);await page.getByText('Order move confirmed. Batch quantities and schedules updated.',{exact:true}).waitFor();
     for(const width of [1366,390]){await page.setViewportSize({width,height:900});if(width===390)await page.getByRole('group',{name:'Planning view',exact:true}).getByRole('button',{name:view,exact:true}).click();await box(group.id).waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(view==='Batches')assert.ok(await box(group.id).evaluate(el=>el.scrollWidth<=el.clientWidth+1));await page.screenshot({path:`${output}/batches-${width}.png`,fullPage:true});}
     if(view==='Timeline'){
-      const strip=box(group.id).locator('.hplan-order-strip');await strip.evaluate(el=>el.scrollLeft=el.scrollWidth);assert.ok(await strip.evaluate(el=>el.scrollLeft>0),'Narrow duration frame can scroll to every order');
+      const strip=box(group.id).locator('.hplan-order-strip');assert.equal(await strip.isVisible(),false,'Short mobile cards expose orders through the count button');
       await box(group.id).getByRole('button',{name:/View 2 orders/}).click();const cards=page.getByRole('dialog',{name:'Orders in 5220',exact:true});assert.equal(await cards.locator('.batch-order').count(),2);await cards.getByRole('button',{name:'Move order QA-NEST-4',exact:true}).click();const move=page.getByRole('dialog',{name:'Move order QA-NEST-4',exact:true});await move.waitFor();assert.equal(await page.getByRole('dialog').count(),1);await move.getByRole('button',{name:'Cancel',exact:true}).click();
       // A visible earlier-date carryover must reject an order merge, not
       // fall through to the lane underneath and silently create a new batch.

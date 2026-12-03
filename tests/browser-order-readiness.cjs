@@ -29,6 +29,7 @@ async function command(value){const ws=await json('/api/workspace');const r=awai
   await page.getByRole('button',{name:'Clear filters',exact:true}).click();
   await page.getByRole('button',{name:'Generate planning',exact:true}).click();const modal=page.getByRole('dialog',{name:'Generate planning draft',exact:true});
   await modal.getByRole('button',{name:'Generate draft',exact:true}).click();await modal.getByText(/Confirm before/).waitFor();
+  await modal.getByRole('button',{name:'Review planning',exact:true}).click();
   const confirm=modal.getByRole('button',{name:/Confirm \d+ proposals/});await confirm.waitFor();
   let submitted;
   await page.route('**/api/commands',async route=>{const body=route.request().postDataJSON();if(body.command?.type==='planning.commitDraft'){submitted=body;await route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:{code:'DRAFT_CAPACITY_CHANGED',message:'Fictional capacity changed; regenerate using current capacity.'}})});return;}await route.continue();});
@@ -39,12 +40,12 @@ async function command(value){const ws=await json('/api/workspace');const r=awai
   // Browser clock only: expired proposals are blocked before any request is sent.
   const deadline=Math.min(...submitted.command.jobs.map(job=>Date.parse(job.notBefore)));
   await page.clock.setSystemTime(new Date(deadline+1000));await page.clock.runFor(15001);
-  await modal.getByRole('alert').filter({hasText:'first proposed start has passed'}).waitFor();assert.equal(await confirm.isDisabled(),true);
-  await page.clock.setSystemTime(new Date());await page.clock.runFor(15001);await modal.getByRole('button',{name:'Regenerate draft',exact:true}).click();await modal.getByText(/Confirm before/).waitFor();
+  await modal.getByRole('alert').filter({hasText:'first proposed start has passed'}).waitFor();assert.equal(await modal.getByRole('button',{name:'Review planning',exact:true}).isDisabled(),true);
+  await page.clock.setSystemTime(new Date());await page.clock.runFor(15001);await modal.getByRole('button',{name:'Back to orders',exact:true}).click();await modal.getByRole('button',{name:'Regenerate draft',exact:true}).click();await modal.getByText(/Confirm before/).waitFor();
   while(await modal.locator('button[aria-label^="Remove draft-"]').count()>1)await modal.locator('button[aria-label^="Remove draft-"]').last().click();
   await modal.locator('input[aria-label^="Quantity draft-"]').first().fill('1');
-  const firstLine=modal.locator('select[aria-label^="Line draft-"]').first(),oldLine=await firstLine.inputValue();await firstLine.selectOption(oldLine==='PM1'?'PM2':'PM1');assert.equal(await confirm.isEnabled(),true,'Changing PM today retains a future review floor');
-  await confirm.click();await modal.waitFor({state:'hidden'});
+  const firstLine=modal.locator('select[aria-label^="Line draft-"]').first(),oldLine=await firstLine.inputValue();await firstLine.selectOption(oldLine==='PM1'?'PM2':'PM1');assert.equal(await modal.getByRole('button',{name:'Review planning',exact:true}).isEnabled(),true,'Changing PM today retains a future review floor');
+  await modal.getByRole('button',{name:'Review planning',exact:true}).click();await confirm.click();await modal.waitFor({state:'hidden'});
   assert.ok((await json('/api/workspace')).state.jobs.length>0);assert.equal((await json('/api/inventory')).items[0].totalOnHand,100,'Planning does not manufacture physical stock');
   assert.deepEqual(errors,[]);
   console.log('PASS stock-ready labels/filter/stats, retained server rejection, deadline expiry and regenerated atomic confirmation');

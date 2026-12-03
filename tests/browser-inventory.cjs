@@ -85,6 +85,7 @@ async function fixture(file) {
   await draft.locator('.draft-edit-table tbody tr').first().waitFor();
   const data=await fetch(base+'/api/inventory/draft',{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify({fromDate:tomorrow,toDate:tomorrow})}).then(r=>r.json());
   assert.equal(data.jobs.filter(j=>j.unit==='Bags').reduce((s,j)=>s+j.quantity,0),90);
+  await draft.getByRole('button',{name:'Review planning',exact:true}).click();
   const save=draft.getByRole('button',{name:/Confirm \d+ proposals/});await save.click();await draft.waitFor({state:'hidden'});
   let state=(await json('/api/workspace')).state; const job=state.jobs.find(j=>j.sourceOrderId===order.sourceOrderId||j.sourceAllocations?.some(a=>a.sourceOrderId===order.sourceOrderId));
   assert.equal(job.quantityMt,1.75);assert.equal(job.bagWeightKgSnapshot,25);

@@ -149,6 +149,7 @@ async function fits(locator) {
       for (let index = 0; index < 6; index++) { await page.keyboard.press('Tab'); assert.ok(await modal.evaluate(element => element.contains(document.activeElement)), 'Keyboard focus stays in the planning dialog'); }
       await page.screenshot({ path: `${output}/draft-bulk-${viewport.width}.png` });
     }
+    await modal.getByRole('button', { name: 'Review planning', exact: true }).click();
     await modal.getByRole('button', { name: /^Confirm \d+ proposals$/ }).click();
     await modal.waitFor({ state: 'hidden' });
     const committed = await json('/api/workspace');

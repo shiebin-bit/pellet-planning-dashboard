@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search } from 'lucide-react';
 import type { InventoryOrderProgress } from '../domain/inventoryTypes';
 import { dateLabel, numberLabel } from '../lib/format';
+import { ProductIdentity } from './ProductIdentity';
 import './InventoryOrderPicker.css';
 
 export function InventoryOrderPicker({
@@ -84,7 +85,7 @@ export function InventoryOrderPicker({
     </div>
     <div className="table-scroll inventory-order-table" role="region" aria-label="Planning-eligible orders" tabIndex={0}>
       <table><thead><tr><th>SELECT</th><th>DO</th><th>PRODUCT</th><th>ISSUE DATE</th><th>REMAINING</th><th>MANUAL NOTES</th></tr></thead><tbody>
-        {pageRows.map(order => <tr key={order.sourceOrderId}><td><input type="checkbox" disabled={disabled} aria-label={`Select order ${order.doNo}`} data-testid="eligible-order-checkbox" checked={selectedSet === null || selectedSet.has(order.sourceOrderId)} onChange={event => toggleOrder(order.sourceOrderId, event.target.checked)}/></td><td><strong>{order.doNo}</strong></td><td><strong>{order.materialCode}</strong><small>{order.description}</small></td><td>{dateLabel(order.dueDate, true)}</td><td>{numberLabel(order.netToPlan, order.unit === 'Bags' ? 0 : 3)} {order.unit}</td><td className="inventory-order-notes">{order.manualNotes || <span>—</span>}</td></tr>)}
+        {pageRows.map(order => <tr key={order.sourceOrderId}><td><input type="checkbox" disabled={disabled} aria-label={`Select order ${order.doNo}`} data-testid="eligible-order-checkbox" checked={selectedSet === null || selectedSet.has(order.sourceOrderId)} onChange={event => toggleOrder(order.sourceOrderId, event.target.checked)}/></td><td><strong>{order.doNo}</strong></td><td><ProductIdentity materialCode={order.materialCode} description={order.description} unit={order.unit} variant="compact"/></td><td>{dateLabel(order.dueDate, true)}</td><td>{numberLabel(order.netToPlan, order.unit === 'Bags' ? 0 : 3)} {order.unit}</td><td className="inventory-order-notes">{order.manualNotes || <span>—</span>}</td></tr>)}
         {!pageRows.length && <tr><td colSpan={6} className="data-empty">{issueDates.length ? 'No selected-date orders match this search.' : 'Choose at least one Goods Issue Date for new make-to-order work.'}</td></tr>}
       </tbody></table>
     </div>

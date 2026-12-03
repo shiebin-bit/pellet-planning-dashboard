@@ -265,13 +265,15 @@ The baseline/latest count date is a reference point, not an automatic live stock
 
 ### 7.1 Generate a stock-aware draft
 
-1. Open **Generate planning** from Orders or Planning board.
+1. Open **Generate planning** from Orders or Planning board. The dialog has three steps: **Choose orders / Adjust draft / Confirm planning**.
 2. Choose **Plan from** and **Plan through** for the production dates. Separately, open **Goods Issue Date** and tick the order dates you want to include. Dates do not have to be consecutive: for example, on 2 December you can produce orders with Issue Dates of 3 and 5 December.
 3. Review the matching orders. Include all matching orders or select individual DOs; check each remaining quantity and any order notes. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
 4. Choose **Preference first** to favour the saved PM rules, or **Balance capacity** to favour the earliest same-day finish across available PMs, using preferences to break ties. Choose whether to replenish MTS safety stock, and whether to combine compatible same-product orders with the same Issue Date. Generate the preview.
 5. Review **Continue / Carry over / New**, quantities, dates, PMs, order allocations, extra stock, utilisation, estimated completion, late risks and **Unscheduled demand**.
 6. Adjust editable quantities, dates or lines. Check that changes still meet the demand and available capacity.
-7. Select **Confirm** before the displayed **Confirm before** time and wait for the save confirmation.
+7. Select **Review planning** to open the final summary. Check the production dates, Issue Dates, proposal counts, line capacity and remaining warnings, then select **Confirm** before the displayed **Confirm before** time. Wait for the save confirmation.
+
+Use **Back to orders**, **Back to adjustments** or the step navigation to review earlier work. Navigation retains the current draft. Changing the selection or planning criteria invalidates that preview and requires generating again. **Resume saved draft** opens the adjustment step; an uncertain save opens the confirmation/retry step.
 
 The planning order is **work in progress → unfinished earlier accepted batches → new accepted batches → MTS replenishment**. Orders within a batch keep their original acceptance order. Held, cancelled or review-blocked demand is excluded. Legacy orders without acceptance records do not automatically enter the new-demand queue.
 
@@ -321,6 +323,8 @@ Product search can fill the description from the catalog. Default packaging is a
 Before saving, check the calculated duration and any carry-over warning. Stock-linked output must retain the correct inventory product and variant; a free-text manual card is not a substitute for a verified stock item.
 
 ## 8. Move, combine, split and copy cards
+
+In Timeline, short production runs show a compact product/quantity summary and an order-count button, instead of squeezed order tiles. Open the count to inspect every order and use **Move order** to choose a PM or compatible batch. Wider runs retain the directly draggable order tiles. The duration width and underlying scheduling calculations are unchanged. Planning dates use an explicit month name (for example, **3 Dec 2026**); a focused date field still uses the native date editor and calendar. Products in order selection use the same short product and packaging label as Orders, with the complete SAP code available by expanding the product details.
 
 | Action | How to use it | Important checks |
 | --- | --- | --- |
