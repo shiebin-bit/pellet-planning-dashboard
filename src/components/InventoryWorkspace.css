@@ -51,7 +51,24 @@
 .stock-records-table .button { width: 100%; padding-inline: 8px; white-space: normal; font-size: 13px; }
 .inventory-tabs button[aria-selected=true] { color: var(--action); border-bottom-color: var(--brand); }
 .inventory-tabs button { color: var(--muted); font-size: 14px; }
+.stock-detail-context { padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.stock-detail-context strong { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.stock-detail-context span { display: block; margin-top: 5px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.stock-detail-balances { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin: 0; padding: 22px 0 14px; }
+.stock-detail-balances dt { font-size: 12px; color: var(--muted); }
+.stock-detail-balances dd { margin: 7px 0 0; font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stock-detail-balances > div:last-child dd { color: var(--action); }
+.stock-movement-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stock-movement-heading .checkbox-label { font-size: 13px; }
+.stock-policy-details { border-top: 1px solid var(--border); }
+.stock-policy-details > summary { color: var(--action); }
 @media(max-width:600px) {
+  .stock-detail-context { align-items: start !important; flex-direction: column; }
+  .stock-detail-balances { gap: 10px; }
+  .stock-detail-balances dd { font-size: 19px; }
+  .stock-records-table:not(.stock-policies-table) col:first-child { width: 13% !important; }
+  .stock-policies-table col:first-child { width: 22% !important; }
+  .daily-stock-browser .source-table { table-layout: fixed; width: 1600px; }
   .inventory-workspace .product-identity-details > summary { min-height: var(--control-touch-height,44px); }
   .stock-records-table .button { min-height: var(--control-touch-height,44px); }
   .draft-card-filters,.draft-bulk-controls,.draft-planning-options{grid-template-columns:1fr}.draft-selection-bar>*{width:100%}.draft-selection-bar .text-link{text-align:left}.draft-bulk-header{display:block}.draft-bulk-header .text-link{margin-top:10px}.draft-bulk-actions .button{width:100%}

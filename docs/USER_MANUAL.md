@@ -251,7 +251,11 @@ Bags and bulk do not offset each other. Different bag weights or Medication / FM
 - **Make for stock (MTS):** meet demand and replenish a numeric safety-stock target.
 - **Unconfirmed policy:** a blank workbook policy needs checking; no automatic safety-stock replenishment is assumed.
 
-Select **Manage stock** to open product policies and stock movements. Use **Save stock policy** for policy edits. The movement list shows the latest 100 entries; the complete ledger is retained in database backups.
+Select **Manage stock** on a stock row to open its Medication / FMR variant. **On hand**, **Reserved** and **Available** appear first, with the snapshot date. Receiving, return, rework and adjustment fields start with the selected variant; changing those fields to another variant displays a warning. The balances above continue to describe the variant originally opened.
+
+**Selected variant only** filters the loaded product movements; clear it to view all loaded variants. The list displays up to 100 entries from the latest 500 product movements. The complete ledger remains in database backups. Expand **Production policy** for product-wide settings and use **Save stock policy** for edits. Admin can also edit policies directly in Settings.
+
+When scrolling Orders, Stock or Daily stock horizontally, the DO / product identity stays visible. On narrow screens, action columns scroll with the other data to leave room beside the pinned identity.
 
 ### Daily stock and physical counts
 
@@ -280,7 +284,7 @@ The baseline/latest count date is a reference point, not an automatic live stock
 3. Review the matching orders. Include all matching orders or select individual DOs; check each remaining quantity and any order notes. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
 4. Choose **Preference first** to favour the saved PM rules, or **Balance capacity** to favour the earliest same-day finish across available PMs, using preferences to break ties. Choose whether to replenish MTS safety stock, and whether to combine compatible same-product orders with the same Issue Date. Generate the preview.
 5. Review **Continue / Carry over / New**, quantities, dates, PMs, order allocations, extra stock, utilisation, estimated completion, late risks and **Unscheduled demand**.
-6. Adjust editable quantities, dates or lines. Check that changes still meet the demand and available capacity.
+6. Adjust editable quantities, dates or lines. Check that changes still meet the demand and available capacity. Select **Edit order / Edit N orders** on a batch to edit its allocations in a separate view within the same dialog. Each order shows its Goods Issue Date and planned quantity; **Extra for stock** is separate and the batch total updates immediately. **Back to draft** restores your filters, selection and scroll position. These edits stay in the draft until final confirmation.
 7. Select **Review planning** to open the final summary. Check the production dates, Issue Dates, proposal counts, line capacity and remaining warnings, then select **Confirm** before the displayed **Confirm before** time. Wait for the save confirmation.
 
 Use **Back to orders**, **Back to adjustments** or the step navigation to review earlier work. Navigation retains the current draft. Changing the selection or planning criteria invalidates that preview and requires generating again. **Resume saved draft** opens the adjustment step; an uncertain save opens the confirmation/retry step.

@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.4 adds named order filters with relative dates, explains draft PM assignments and unscheduled demand, and provides desktop service status and administrator-only diagnostic downloads. The three-step planning workflow, existing production rules and saved data are retained.
+Version 0.5.5 keeps draft batches compact with a dedicated order-allocation editor. Stock details lead with the selected variant's balances and prefill its Medication / FMR fields; product policies stay collapsed until needed. Orders and stock tables keep their identity column visible during horizontal scrolling. Saved filters, planning explanations and desktop diagnostics remain available.
 
 ## About
 

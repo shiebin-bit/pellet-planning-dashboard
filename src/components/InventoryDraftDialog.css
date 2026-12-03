@@ -24,7 +24,28 @@
 .draft-backlog > article:last-child { border-bottom: 0; }
 .draft-backlog article > span,.draft-backlog article > small { color: var(--muted); }
 .draft-backlog article > p { margin: 5px 0 0; line-height: 1.45; }
+.draft-new-cards .draft-edit-table td { vertical-align: top; }
+.draft-edit-orders { margin-top: 8px; min-height: 32px; font-weight: 600; }
+.draft-edit-table .draft-order-refs { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draft-edit-table :is(input:not([type=checkbox]),select) { min-height: 40px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--text); font: inherit; }
+.draft-allocation-editor > header { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-block: 1px solid var(--border); }
+.draft-allocation-editor header strong { display: block; font-size: 22px; }
+.draft-allocation-editor header span,.draft-allocation-editor header small { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
+.draft-allocation-total { text-align: right; }
+.draft-allocation-editor > .data-note { margin-block: 14px; }
+.draft-allocation-editor table { width: 100%; min-width: 480px; }
+.draft-allocation-editor th { text-align: left; font-size: 11px; color: var(--muted); background: #f5f7f8; }
+.draft-allocation-editor :is(th,td) { padding: 12px; border-bottom: 1px solid var(--border); }
+.draft-allocation-editor .field { margin: 0; }
+.draft-allocation-editor input { width: 100%; max-width: 180px; }
+.draft-allocation-extra { display: flex; align-items: end; gap: 20px; margin-top: 20px; }
+.draft-allocation-extra > .field { flex: 0 0 180px; }
+.draft-allocation-extra > p { max-width: 360px; }
 @media(max-width:600px) {
+  .draft-allocation-editor > header { flex-wrap: wrap; }
+  .draft-allocation-total { text-align: left; }
+  .draft-allocation-extra { align-items: start; flex-direction: column; gap: 10px; }
+  .draft-allocation-extra > .field { flex: auto; width: 100%; }
   .draft-stepper { padding-inline: 16px; }
   .draft-stepper ol { gap: 8px; }
   .draft-stepper button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; min-height: 76px; font-size: 11px; }

@@ -21,6 +21,8 @@ async function bounds(locator,viewport){const b=await locator.boundingBox();asse
   const items=Array.from({length:12},(_,i)=>({materialCode:'7.0800000000'+String(i).padStart(3,'0'),description:`FS ${5220+i} FICTIONAL FINISHER FEED WITH A LONG COMPLETE DESCRIPTION ${i===0?'25KG':i===1?'IN BULK':'50KG'}`,unit:i===1?'MT':'Bags',bagWeightKg:i===1?null:i===0?25:50,strategy:'mto',targetQuantity:0,needsReview:false,opening:0,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:0,medication:'',fmrOmed:''}));
   const orders=items.map((item,i)=>({doNo:'QA-WORKBENCH-'+i,deliveryDate:today,soldToParty:'Fictional farm',shipToParty:'Fictional farm '+i,materialCode:item.materialCode,description:item.description,quantity:i===1?.001:100,unit:item.unit,deliveryLeadDays:0,remark:'Open',daysOutstanding:1,medication:'',fmrOmed:''}));
   await command({type:'inventory.importBaseline',input:{fileName:'fictional-workbench-stock.xlsx',digest:'a'.repeat(64),asOfDate:today,includeBaseline:true,packingBinTotal:null,orders:[{fileName:'fictional-workbench-orders.xlsx',sheetName:'bag order',digest:'b'.repeat(64),asOfDate:today,rows:orders}],items,annotations:[]}});
+  const stockItem=(await json('/api/inventory')).items.find(item=>item.materialCode===items[0].materialCode);
+  await command({type:'inventory.receive',movementType:'received',itemId:stockItem.itemId,quantity:17,medication:'QA-MED',fmrOmed:'QA-FMR',note:'Fictional selected-variant fixture',occurredOn:today,postingKey:randomUUID()});
   const initial=await json('/api/backup');
   browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath())?{channel:'chrome'}:{})});
   const context=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Asia/Kuala_Lumpur',reducedMotion:'reduce'});
@@ -53,6 +55,39 @@ async function bounds(locator,viewport){const b=await locator.boundingBox();asse
   await stockRow.getByRole('button',{name:'Manage stock',exact:true}).click();await page.getByRole('dialog',{name:'Manage stock',exact:true}).waitFor();await page.keyboard.press('Escape');
   await page.screenshot({path:path.join(output,'stock-desktop.png')});
   console.log('PASS Compact Orders/Stock preserve searchable full identities and keyboard expansion, exact Bags/0.001MT, readable14px balances and existing details dialogs');
+  await page.getByRole('textbox',{name:'Medication / FMR',exact:true}).fill('QA-MED');
+  await page.locator('.stock-records-table tbody tr').filter({hasText:'QA-MED'}).getByRole('button',{name:'Manage stock',exact:true}).click();
+  const stockDialog=page.getByRole('dialog',{name:'Manage stock',exact:true});
+  assert.match(await stockDialog.getByLabel('Selected variant stock balances').innerText(),/On hand[\s\S]*17 Bags[\s\S]*Reserved[\s\S]*0 Bags[\s\S]*Available[\s\S]*17 Bags/);
+  assert.equal(await stockDialog.locator('.stock-policy-details').getAttribute('open'),null,'Policy starts collapsed');
+  await stockDialog.locator('summary').filter({hasText:'Record receiving, return, rework or physical-count adjustment'}).click();
+  assert.equal(await stockDialog.getByLabel('Medication',{exact:true}).inputValue(),'QA-MED');
+  assert.equal(await stockDialog.getByLabel('FMR / OMED',{exact:true}).inputValue(),'QA-FMR');
+  await stockDialog.getByLabel('Medication',{exact:true}).fill('QA-OTHER');
+  await stockDialog.getByText(/a different variant from the balance above/).waitFor();
+  await stockDialog.getByLabel('Medication',{exact:true}).fill('QA-MED');
+  await stockDialog.getByRole('checkbox',{name:'Selected variant only',exact:true}).waitFor();
+  assert.equal(await stockDialog.getByRole('checkbox',{name:'Selected variant only',exact:true}).isChecked(),true);
+  await page.screenshot({path:path.join(output,'selected-stock-variant-desktop.png')});
+  await page.setViewportSize({width:390,height:844});await bounds(stockDialog,{width:390,height:844});
+  await page.screenshot({path:path.join(output,'selected-stock-variant-mobile.png')});
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox',{name:'Medication / FMR',exact:true}).fill('');
+  for (const width of [900,390]) {
+    await page.setViewportSize({width,height:844});
+    const stockArea=page.getByRole('region',{name:'Stock table — scroll for more columns',exact:true});
+    await stockArea.evaluate(el=>{el.scrollLeft=260;});
+    const identity=stockArea.locator('tbody tr').first().locator('td').first();
+    assert.ok(await identity.evaluate(el=>Math.abs(el.getBoundingClientRect().left-el.closest('.record-table-scroll').getBoundingClientRect().left)<3),'Stock product stays pinned during horizontal scrolling');
+    assert.ok((await identity.boundingBox()).width<width*.6,'Pinned stock identity leaves usable space for other columns');
+    await page.screenshot({path:path.join(output,'stock-pinned-'+width+'.png')});
+  }
+  await page.setViewportSize({width:900,height:844});
+  if(await page.getByRole('button',{name:'Open navigation',exact:true}).isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('button',{name:'Orders',exact:true}).click();
+  const orderArea=page.getByRole('region',{name:'Order table — scroll for more columns',exact:true});
+  await orderArea.locator('tbody tr').first().waitFor();await orderArea.evaluate(el=>{el.scrollLeft=260;});
+  assert.ok(await orderArea.locator('tbody tr td').first().evaluate(el=>Math.abs(el.getBoundingClientRect().left-el.closest('.data-table-scroll').getBoundingClientRect().left)<3),'DO stays pinned during horizontal scrolling');
+  console.log('PASS Stock balances and adjustment defaults retain clicked variant, policy is collapsed, and Stock/Orders identity columns stay pinned without blocking mobile content');
   for(const width of[390,320]){
    const viewport={width,height:844};await page.setViewportSize(viewport);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('button',{name:'Planning board',exact:true}).click();await page.locator('.production-list').waitFor();

@@ -118,7 +118,7 @@ async function fixture(file) {
   const stockDetails=page.getByRole('dialog',{name:'Manage stock',exact:true});await stockDetails.waitFor();
   assert.ok(await stockDetails.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));assert.equal(await page.locator('#root').evaluate(el=>el.inert),true);
   let stockSummaryReached=false;for(let n=0;n<12;n++){await page.keyboard.press('Tab');assert.ok(await stockDetails.evaluate(el=>el.contains(document.activeElement)));stockSummaryReached ||= await page.evaluate(()=>document.activeElement.tagName==='SUMMARY');}assert.ok(stockSummaryReached,'Stock adjustment disclosure remains keyboard reachable');
-  await stockDetails.getByLabel('Safety stock (Bags)',{exact:true}).fill('25');await stockDetails.getByRole('button',{name:'Save stock policy',exact:true}).click();
+  await stockDetails.locator('.stock-policy-details > summary').click();await stockDetails.getByLabel('Safety stock (Bags)',{exact:true}).fill('25');await stockDetails.getByRole('button',{name:'Save stock policy',exact:true}).click();
   await wait(async()=>(await json('/api/inventory')).items.find(item=>item.itemId===bag.itemId).targetQuantity===25);await stockDetails.getByRole('status').filter({hasText:'Stock policy saved'}).waitFor();
   await page.getByRole('heading',{name:'Stock movements',exact:true}).waitFor();await page.screenshot({path:path.join(output,'stock-desktop.png'),fullPage:true});
   await page.keyboard.press('Escape');await stockDetails.waitFor({state:'hidden'});assert.equal(await manage.evaluate(el=>el===document.activeElement),true);assert.ok(Math.abs((await page.evaluate(()=>scrollY))-stockScroll)<3,'Closing stock details preserves list scroll');

@@ -5,7 +5,7 @@ import './RecordTable.css';
 import { useListTableScroll } from '../lib/listNavigation';
 
 /** Keep wide, paginated operational tables navigable without scrolling to their last row. */
-export function RecordTable({ label, resetKey, children, memoryKey, ready = true }: { label: string; resetKey: string | number; children: ReactNode; memoryKey?: string; ready?: boolean }) {
+export function RecordTable({ label, resetKey, children, memoryKey, ready = true, pinIdentity = false }: { label: string; resetKey: string | number; children: ReactNode; memoryKey?: string; ready?: boolean; pinIdentity?: boolean }) {
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   useListTableScroll(area, memoryKey ?? null, resetKey, ready);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -23,7 +23,7 @@ export function RecordTable({ label, resetKey, children, memoryKey, ready = true
     update();
     return () => { observer.disconnect(); node.removeEventListener('scroll', update); };
   }, [area]);
-  return <div className="record-table">
+  return <div className={`record-table${pinIdentity ? ' pin-identity' : ''}`}>
     {(edges.left || edges.right) && <div className="record-table-tools" role="group" aria-label={`${label} scrolling`}>
       <span>More columns</span>
       <button type="button" className="button secondary" aria-label={`Scroll ${label.toLowerCase()} left`} disabled={!edges.left} onClick={() => area?.scrollBy({ left: -area.clientWidth * .7 })}><ChevronLeft size={15}/>Left</button>

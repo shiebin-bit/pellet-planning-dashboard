@@ -14,7 +14,8 @@ export function useModal(onClose: () => void, isolateBackground = false) {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close.current(); }
       if (event.key === 'Tab') {
-        const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:enabled,input:enabled,select:enabled,textarea:enabled,summary,a[href],[tabindex="0"]') ?? []).filter(element => element.offsetParent !== null && element.tabIndex >= 0 && !element.closest('[inert]'));
+        // Closed <details> descendants can still have an offsetParent, but cannot receive focus.
+        const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:enabled,input:enabled,select:enabled,textarea:enabled,summary,a[href],[tabindex="0"]') ?? []).filter(element => element.offsetParent !== null && element.checkVisibility({ visibilityProperty: true }) && element.tabIndex >= 0 && !element.closest('[inert]'));
         if (!controls.length) { event.preventDefault(); dialog.current?.focus(); return; }
         const first = controls[0], last = controls.at(-1)!;
         if (event.shiftKey && (document.activeElement === first || !dialog.current?.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
