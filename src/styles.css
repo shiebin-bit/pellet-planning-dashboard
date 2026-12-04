@@ -2763,7 +2763,11 @@ body:has(.editor-layer) .toast { display: none; }
     left: -38px;
   }
   .export-menu {
-    right: 0;
+    position: fixed;
+    top: 116px;
+    left: 16px;
+    right: 16px;
+    width: auto;
     max-width: calc(100vw - 32px);
   }
 }
