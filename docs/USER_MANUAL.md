@@ -449,7 +449,7 @@ This is not a machine-sensor feed. Faster or slower recorded output may change t
 
 ### Plant display
 
-From Overview or Planning board, select **Plant display**. The dedicated read-only view shows all four PMs, actual running production, the next two pending tasks, recorded output where available, issues and open handover notes. It follows today in Malaysia and refreshes every 15 seconds. A planned time does not automatically start production. Multiple running cards on one PM show a review warning.
+From Overview or Planning board, select **Plant display**. On a phone, open the navigation menu and choose **Plant display**. The dedicated read-only view shows all four PMs, actual running production, the next two pending tasks, recorded output where available, issues and open handover notes. It follows today in Malaysia and refreshes every 15 seconds. A planned time does not automatically start production. Multiple running cards on one PM show a review warning.
 
 Select **Full screen** for a shared screen, **Exit full screen** or Escape to leave browser full screen, and **Back to board** to return to planning. Use a Viewer account for a shared display. Authentication and session expiry still apply. Last connected is the most recent successful workspace check, not the last production edit. A connection warning means the displayed data may be old; retry the connection. Output follows staff entries, not a machine sensor feed.
 

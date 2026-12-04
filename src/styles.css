@@ -1,6 +1,7 @@
 /* Millplan production workbench: aligned data and purposeful status colour. */
 .wallboard-launch{white-space:nowrap}
-@media(max-width:600px){.wallboard-launch span{display:none}.wallboard-launch{padding-inline:10px;min-width:40px}}
+.sidebar .mobile-wallboard-link{display:none}
+@media(max-width:600px){.page-toolbar .wallboard-launch{display:none}.sidebar .mobile-wallboard-link{display:flex}}
 :root {
   font-family: "Segoe UI",Arial,sans-serif;
   color: #20282f;

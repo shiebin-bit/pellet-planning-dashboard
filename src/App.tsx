@@ -34,6 +34,7 @@ const navigation = [
   { id: 'stock' as Page, label: 'Stock', icon: Warehouse },
   { id: 'history' as Page, label: 'History', icon: History },
   { id: 'handover' as Page, label: 'Shift handover', icon: ClipboardCheck },
+  { id: 'wallboard' as Page, label: 'Plant display', icon: Monitor },
   { id: 'settings' as Page, label: 'Settings', icon: Settings2 },
 ];
 export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><Dashboard /></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider></AuthGate></AuthProvider>; }
@@ -100,7 +101,7 @@ function Dashboard() {
       </button>
       <button ref={closeNavigationRef} className="mobile-close icon-button" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={20} /></button>
       <div className="site-switch"><strong>{state.settings.siteName}</strong><span>Production planning</span></div>
-      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (item.id === 'wallboard' ? 'mobile-wallboard-link ' : '') + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}</nav>
       <div className="sidebar-bottom">
         <div className="workspace-note"><HardDrive size={15}/><div><strong>{storageMode==='database'?'PostgreSQL workspace':'Local workspace'}</strong><p>{storageMode==='database'?'PostgreSQL connected':'Saved on this browser'}</p></div></div>
         {isDemo&&<div className="demo-note">Demo workspace</div>}
