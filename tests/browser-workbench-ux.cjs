@@ -51,6 +51,7 @@ async function bounds(locator,viewport){const b=await locator.boundingBox();asse
   await orderRow.locator('.data-order-link').click();await page.getByRole('dialog',{name:'Order details',exact:true}).waitFor();await page.keyboard.press('Escape');
   await page.screenshot({path:path.join(output,'orders-desktop.png')});
   await page.getByRole('button',{name:'Stock',exact:true}).click();const stockRow=page.locator('.stock-records-table tbody tr').first();await stockRow.waitFor();
+  await page.getByLabel('Stock display options',{exact:true}).click();await page.getByRole('radio',{name:'Compact',exact:true}).check();await page.getByLabel('Stock display options',{exact:true}).click();
   assert.ok(Number(await stockRow.locator('td').nth(2).evaluate(el=>parseFloat(getComputedStyle(el).fontSize)))>=14);assert.ok((await stockRow.boundingBox()).height<=85);
   await stockRow.locator('.product-identity-details summary').click();await stockRow.locator('.product-identity-material').waitFor();await stockRow.locator('.product-identity-details summary').click();
   await stockRow.getByRole('button',{name:'Manage stock',exact:true}).click();await page.getByRole('dialog',{name:'Manage stock',exact:true}).waitFor();await page.keyboard.press('Escape');
