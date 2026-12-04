@@ -2931,3 +2931,5 @@ body:has(.editor-layer) .toast { display: none; }
 .overview-page > .capacity-panel .queue-toggle {flex-wrap:wrap;gap:8px}
 .overview-page > .recorded-downtime {margin-bottom:20px}
 .capacity-panel[open] .queue-toggle svg {transform:rotate(180deg)}
+
+.metric-help-content.opens-up { top: auto; bottom: calc(100% + 6px); }

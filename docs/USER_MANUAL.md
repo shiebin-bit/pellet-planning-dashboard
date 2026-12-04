@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 3 December 2026
+**Last reviewed:** 4 December 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -106,7 +106,7 @@ The short label is for readability. Order matching and inventory use the **compl
 
 ## 3. Overview
 
-Use **Overview** to check the plan before opening individual cards.
+Use **Overview** to check the plan before opening individual cards. **Orders & stock priorities** appears first, using today's date independently of the selected planning day. The daily metrics and plan follow, with **Needs attention** above the schedule. Empty attention/results sections and zero recorded downtime use compact summaries; existing details remain available when there is activity.
 
 | Metric | Meaning |
 | --- | --- |
@@ -303,6 +303,8 @@ Some demand may not fit the selected range. Review **Unscheduled demand** and ex
 
 Each new draft card has an expandable assignment explanation: **Preferred PM**, **Capacity diversion**, **Balanced across available PMs**, or **Earliest available capacity** with preferences off. It describes the capacity available when that card was generated, including required changeover. Changing its date, PM, quantity or start constraint shows **Manual adjustment** rather than presenting the original decision as the current assignment. **Unscheduled demand** shows the recorded blocker and suggested next action, such as extending the date range, checking capacity or correcting bag weight. These explanations do not change scheduling rules; regenerate to obtain reasons for current conditions. Earlier saved drafts remain readable without the new explanation details.
 
+The **Line capacity** matrix groups planning dates into rows and PM1-PM4 into columns. Each cell compares the existing plan with the full proposed draft and shows production hours plus unallocated hours after changeovers. These are full-shift totals and can include elapsed time; draft validation checks the remaining usable time. Confirmed work and unfinished-work proposals are included; card search/PM/date filters do not restrict these totals. **Unavailable** means no working hours, and **Continues beyond shift** highlights carry-over. The same matrix appears at confirmation. On narrow screens, scroll sideways to compare all PMs.
+
 #### Filter and adjust several new draft cards
 
 1. In **New production cards**, search by product, Material code or DO, or filter by PM and draft date. Filters search all new cards before the 50-row pages are shown.
@@ -382,6 +384,12 @@ New order references are mandatory because copied references start blank. The co
 **Undo** is available for the most recent supported move; it is not a general undo for imports, production receipts or collections.
 
 ## 9. Record actual production
+
+### Production detail tabs
+
+The card header shows product, PM, status, batch quantity and planned time. **Orders** contains allocations, the full planned schedule, remarks and move/split controls. **Production** contains actual times, runtime/stops, production receipts and problem reporting. **Activity** lists the latest 50 loaded workspace events for this card, including any recorded before/after values; this is not a complete stock ledger. Full workspace activity remains in History.
+
+Unstarted cards open on Orders; running and completed cards open on Production. Start production, Record quantity and Mark as done open Production automatically. Switching tabs keeps the mounted forms and remembers each tab's scroll position. While entering a final output, finish or cancel that entry before switching tabs. Arrow keys, Home and End navigate the tabs.
 
 ### Card colours
 

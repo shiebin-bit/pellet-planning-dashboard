@@ -12,6 +12,7 @@ import {draftPlanningFloor} from '../domain/draftTiming';
 import { useWorkspace } from '../lib/workspace';
 import { localDate, numberLabel, fullDateTime, dateLabel } from '../lib/format';
 import { useModal } from './useModal';
+import { DraftCapacityMatrix } from './DraftCapacityMatrix';
 import { DraftBulkAdjustmentPanel } from './DraftBulkAdjustmentPanel';
 import { InventoryOrderPicker } from './InventoryOrderPicker';
 import { DateInput } from './DateInput';
@@ -93,7 +94,7 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
   const calculated = useMemo(() => {
     if (!preview) return null;
     try {
-      const { byId, utilization, invalid } = projectInventoryDraft(state, preview, jobs);
+      const { byId, utilization, invalid, state: projectedState } = projectInventoryDraft(state, preview, jobs);
       const demandProgress=preview.demand.map(d=>{const matched=jobs.filter(j=>j.itemId===d.itemId&&(j.sourceOrderId===d.sourceOrderId||!!d.sourceOrderId&&j.sourceAllocations?.some(a=>a.sourceOrderId===d.sourceOrderId))&&j.productionPurpose===d.purpose);const quantity=matched.reduce((sum,j)=>sum+(d.sourceOrderId&&j.sourceAllocations?.length?j.sourceAllocations.filter(a=>a.sourceOrderId===d.sourceOrderId).reduce((n,a)=>n+a.plannedQuantity,0):j.quantity),0);const remaining=Math.max(0,Math.round(((d.sourceAllocationQuantity ?? d.quantity)-quantity)*1000)/1000);const finish=Math.max(0,...matched.map(j=>byId.get(j.draftId)?.plannedEnd??0));const plannedDate=finish?new Date(finish+8*3600000).toISOString().slice(0,10):null;return{d,remaining,plannedDate};});
       const stockExtra = new Map<string,{d:InventoryPlanningDemandRow;target:number}>();
       const bucket = (value:{itemId:string;medication:string;fmrOmed:string}) => JSON.stringify([value.itemId,value.medication.trim().toLowerCase(),value.fmrOmed.trim().toLowerCase()]);
@@ -113,9 +114,10 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
       const progress=[...demandProgress,...extraProgress];
       const backlog=progress.filter(row=>row.remaining>0).map(row=>({...row.d,quantity:row.remaining}));
       const late=progress.filter(row=>row.remaining>0||row.plannedDate&&row.plannedDate>row.d.dueDate);
-      return { byId, utilization, invalid, backlog, late };
+      return { byId, utilization, invalid, backlog, late, projectedState };
     } catch { return null; }
   }, [state, jobs, preview]);
+  const capacityDates=useMemo(()=>calculated?.utilization.map(row=>row.date)??[],[calculated]);
   const proposalCount = jobs.length + carryovers.length;
   const unplannedCount = (calculated?.backlog.length ?? preview?.backlog.length ?? 0) + carryoverBacklog.length;
   const warningCount = calculated?.late.length ?? preview?.late.length ?? 0;
@@ -148,7 +150,7 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
     {(hasConflict || draft.stale) && !draft.pending && <p className="notice warning" role="alert">{draft.datePassed ? 'A planning date has passed' : draft.startPassed ? 'The first proposed start has passed' : 'The workspace changed'}; your draft is preserved. Refresh, then regenerate using current orders, inventory and capacity. <button className="text-link" disabled={busy || mutationLocked} onClick={() => void refresh()}>Refresh workspace</button></p>}
     {preview && draft.confirmationDeadline !== null && !draft.startPassed && !draft.pending && <p className="notice" role="status">Confirm before {fullDateTime(draft.confirmationDeadline)}. After this time, regenerate using the remaining capacity.</p>}
     {preview && <section hidden={step !== 2} aria-label="Adjust proposed planning"><fieldset className="draft-fields" disabled={editingLocked}><div className="draft-summary"><div><strong>{jobs.length + carryovers.length}</strong><span>New cards / carryovers</span></div><div><strong>{(calculated?.backlog.length??preview.backlog.length) + carryoverBacklog.length}</strong><span>Demand rows still unplanned</span></div><div><strong>{calculated?.late.length??preview.late.length}</strong><span>Late / capacity warnings</span></div></div>
-      <div className="draft-line-stats">{calculated?.utilization.map(l => <span key={`${l.date}-${l.lineId}`}>{l.date} · {l.lineId} <strong>{l.available > 0 ? Math.round(l.hours / l.available * 100) : 0}%</strong></span>)}</div>
+      {calculated&&<DraftCapacityMatrix before={state} after={calculated.projectedState} dates={capacityDates}/>}
       {carryovers.length > 0 && <section aria-label="Unfinished production proposals"><h3>Unfinished production - {carryovers.length}</h3><p className="data-note">Original card IDs, order allocations and actual records are retained. A continuation keeps its original PM and reserves only the remaining production.</p><div className="table-scroll draft-edit-table"><table><thead><tr><th>TYPE / ORIGINAL CARD</th><th>PRODUCT / ORDERS</th><th>REMAINING</th><th>PROPOSED DATE / PM</th><th>CAPACITY</th></tr></thead><tbody>{carryovers.map(row => { const original = state.jobs.find(job => job.id === row.jobId); return <tr key={row.jobId}><td><strong>{row.kind === 'continuation' ? 'Continue' : 'Carry over'}</strong><small>{row.jobId}</small><small>From {dateLabel(row.originalDate, true)} / {row.originalLineId}</small></td><td><strong>{original ? productLabel(original) : row.jobId}</strong><small>{original?.orderNo}</small></td><td><strong>{numberLabel(row.remainingQuantity,row.unit === 'Bags' ? 0 : 3)} {row.unit}</strong></td><td>{dateLabel(row.date, true)}<small>{row.lineId}</small></td><td>{row.segments.length ? fullDateTime(Math.max(...row.segments.map(segment => segment.end))) : 'No capacity reserved'}</td></tr>; })}</tbody></table></div></section>}
       {carryoverBacklog.length > 0 && <div className="notice warning"><strong>Unfinished work still awaiting capacity</strong>{carryoverBacklog.map(row => <p key={row.jobId}>{row.kind === 'continuation' ? 'Continue' : 'Carry over'} - {state.jobs.find(job => job.id === row.jobId)?.orderNo || row.jobId} - {numberLabel(row.remainingQuantity,row.unit === 'Bags' ? 0 : 3)} {row.unit}. The original card is retained.</p>)}</div>}
       {jobs.length > 0 && <section className="draft-new-cards" aria-label="New production cards">
@@ -176,7 +178,7 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
     {preview && step === 3 && <section className="draft-confirmation" aria-label="Planning confirmation summary">
       <p>Review the complete draft. Confirming saves all proposals together.</p>
       <dl className="draft-review-facts"><div><dt>Planning dates</dt><dd>{dateLabel(from, true)} - {dateLabel(to, true)}</dd></div><div><dt>Goods Issue Dates</dt><dd>{issueDates.length ? issueDates.map(date => dateLabel(date, true)).join(' / ') : 'No new order dates selected'}</dd></div><div><dt>New production cards</dt><dd>{jobs.length}</dd></div><div><dt>Unfinished work proposals</dt><dd>{carryovers.length}</dd></div></dl>
-      <div className="table-scroll draft-review-table"><table><caption>Proposed line capacity</caption><thead><tr><th>DATE / PM</th><th>PRODUCTION HOURS</th><th>AVAILABLE HOURS</th><th>PLANNED UTILISATION</th></tr></thead><tbody>{calculated?.utilization.map(line => <tr key={`${line.date}-${line.lineId}`}><td>{dateLabel(line.date, true)} / <strong>{line.lineId}</strong></td><td>{numberLabel(line.hours, 1)}</td><td>{numberLabel(line.available, 1)}</td><td>{line.available > 0 ? Math.round(line.hours / line.available * 100) : 0}%</td></tr>)}</tbody></table></div>
+      {calculated&&<DraftCapacityMatrix before={state} after={calculated.projectedState} dates={capacityDates}/>}
       {(unplannedCount > 0 || warningCount > 0) && <div className="notice warning"><strong>{unplannedCount} demand rows unplanned / {warningCount} late / capacity warnings</strong><p>Unplanned demand stays outside this confirmed plan. Review the details before continuing.</p><button type="button" className="text-link" onClick={() => setStep(2)}>Review draft warnings</button></div>}
       {calculated?.invalid && <p className="notice warning">A card extends beyond its day. Return to adjustments to fix its quantity or date.</p>}
       {!proposalCount && <p className="data-empty">There are no proposals to confirm. Return to orders to generate another draft.</p>}

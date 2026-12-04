@@ -126,6 +126,11 @@ async function command(value) {
     assert.deepEqual(selected, [references[0], references[3]].sort());
     await dialog.getByTestId('draft-new-card-table').waitFor();
     assert.equal(await dialog.getByLabel('Choose planning orders').isVisible(), false);
+    const matrix=dialog.locator('.draft-capacity-scroll:visible');
+    assert.equal(await matrix.locator('thead th').count(),5);
+    assert.ok(await matrix.locator('[data-capacity-pm]').count()>=4);
+    assert.match(await matrix.innerText(),/unallocated after changeovers/);
+    await matrix.screenshot({path:output+'/capacity-matrix.png'});
     const beforeReview = await json('/api/workspace');
     const assignmentReason = dialog.locator('.draft-assignment-reason').first();
     assert.match(await assignmentReason.locator('summary').innerText(), /Preferred PM/);

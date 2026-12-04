@@ -57,10 +57,12 @@ async function bounds(locator,width,height){const b=await locator.boundingBox();
   }
   const help=page.locator('.metric-help').first();await help.locator('summary').click();await page.getByRole('heading',{name:'Production overview',exact:true}).click();assert.equal(await help.getAttribute('open'),null);
   await help.locator('summary').focus();await page.keyboard.press('Enter');await page.keyboard.press('Tab');assert.equal(await help.getAttribute('open'),null);
+  assert.ok((await page.locator('.business-priorities').boundingBox()).y<(await page.locator('.metrics-grid').boundingBox()).y);
+  await page.locator('.schedule-panel').scrollIntoViewIfNeeded();
   await bounds(page.locator('.schedule-panel'),1366,768);
   assert.ok((await page.locator('.schedule-panel').boundingBox()).y<(await page.locator('.capacity-panel').boundingBox()).y);
   await page.screenshot({path:path.join(output,'overview-desktop.png'),animations:'disabled',fullPage:true});
-  console.log('PASS Four complete mill lanes fit 1366x768; Overview exposes totals and schedule before capacity details');
+  console.log('PASS Four complete mill lanes fit 1366x768; Overview puts priorities before totals and schedule, with capacity details below');
   for(const viewport of [{width:1440,height:960},{width:768,height:1024},{width:390,height:844},{width:320,height:760}]){
    await page.setViewportSize(viewport);
    if(viewport.width<=600){

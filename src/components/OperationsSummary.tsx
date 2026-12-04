@@ -19,7 +19,7 @@ export function NeedsAttention() {
   useEffect(()=>setExpanded(false),[board.date]);
   const items=getAttentionItems(board,now);
   const visible=expanded?items:items.slice(0,3);
-  return <section className="panel attention-panel" aria-labelledby="attention-title">
+  return <section className={"panel attention-panel"+(!items.length?" is-empty":"")} aria-labelledby="attention-title">
     <div className="operations-heading"><div><h2 id="attention-title">{items.length?<AlertTriangle size={17}/>:<CheckCircle2 size={17}/>}Needs attention<span className="count-tag">{items.length} tasks</span></h2><p>Quantity, bin and issue checks for this plan. Time checks refresh automatically.</p></div></div>
     {items.length?<><div className="attention-list">{visible.map(({job,kinds,plannedEnd})=><button type="button" className="attention-item" key={job.id} data-attention-job={job.id} onClick={()=>openJob(job.id)} aria-label={`Review ${productLabel(job)} on ${job.lineId}: ${kinds.map(kind=>REASONS[kind]).join(', ')}`}>
       <span className="attention-product"><strong>{productLabel(job)}</strong><small>{job.lineId} · {job.orderNo||'No order reference'}</small></span>
@@ -34,7 +34,7 @@ export function ProductionResults({jobs}:{jobs:Job[]}) {
   const planned=recorded.reduce((sum,item)=>sum+item.job.quantityMt,0);
   const actual=recorded.reduce((sum,item)=>sum+item.result.actualQuantityMt!,0);
   const variance=actual-planned;
-  return <section className="panel results-panel" aria-labelledby="results-title">
+  return <section className={"panel results-panel"+(!completed.length?" is-empty":"")} aria-labelledby="results-title">
     <div className="operations-heading"><div><h2 id="results-title">Plan vs actual</h2><p>Completed tasks from this planning date.</p></div><span className="results-coverage">{recorded.length} / {completed.length} recorded</span></div>
     {recorded.length?<><div className="results-values"><div><span>Planned target</span><strong>{numberLabel(planned,2)}<small>MT</small></strong></div><div><span>Actual recorded</span><strong>{numberLabel(actual,2)}<small>MT</small></strong></div></div><p className={'results-variance '+(variance<0?'shortfall':'')}>{varianceText(variance)}</p><p className="results-note">Compares the {recorded.length} completed {recorded.length===1?'task':'tasks'} with actual output recorded.{recorded.length<completed.length?` ${completed.length-recorded.length} completed tasks still need actual output.`:''}</p></>:<p className="results-empty">{completed.length?`Actual output has not been recorded for these ${completed.length} completed tasks. Open a completed card to add it.`:'Complete a production task to compare planned and actual output.'}</p>}
   </section>;
