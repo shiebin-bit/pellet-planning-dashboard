@@ -295,6 +295,8 @@ Coverage includes stock-only and future-date imports, duplicates and reviews, pr
 
 | Guide | Audience and purpose |
 | --- | --- |
+| **[One-page Quick Start — English](docs/QUICK_START.md)** | Daily workflow with printable [Word](docs/Millplan_Quick_Start_EN.docx) and [PDF](docs/Millplan_Quick_Start_EN.pdf) |
+| **[Maintainer handoff](docs/HANDOFF.md)** | Current deployment, backup-format boundaries and IT transfer checklist |
 | **[User Manual — English](docs/USER_MANUAL.md)** | Daily operators: feature explanations, step-by-step workflows, troubleshooting and worked example |
 | [Inventory workflow](docs/inventory-workflow.md) | Detailed stock, import, reservation and scheduling rules |
 | [Operations and handoff](docs/OPERATIONS.md) | Startup, configuration, tunnel, updates, backup and recovery |

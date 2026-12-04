@@ -7,6 +7,8 @@ This manual is for planners, production supervisors and staff who maintain order
 
 Button names in **bold** match the English interface. All examples are fictional. A field's displayed unit always takes precedence over the examples in this manual.
 
+For a printable daily reference, use the [one-page Quick Start](QUICK_START.md), available in Word and PDF.
+
 ## Contents
 
 1. [Quick start and daily routine](#1-quick-start-and-daily-routine)

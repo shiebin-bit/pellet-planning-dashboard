@@ -1,5 +1,7 @@
 # Operations and handoff
 
+Reviewed for v0.5.14 on 4 December 2026. For a concise transfer checklist, see [maintainer handoff](HANDOFF.md); for daily use, see [Quick Start](QUICK_START.md).
+
 ## Windows desktop installation
 
 Install the supplied **Millplan Setup** executable as the Windows user who will operate the dashboard. It includes Electron, the built interface/API and PostgreSQL 16. A company PC needs no separate database, Node.js or container software installation. First launch creates an empty database. Real company workbooks, credentials and existing records are never included in the installer.

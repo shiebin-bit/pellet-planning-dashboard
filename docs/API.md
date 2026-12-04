@@ -1,5 +1,7 @@
 # Command API
 
+Reviewed against Millplan v0.5.14 on 4 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
+
 Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses use JSON. All business endpoints require a valid session. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
 
 ## Authentication and authorization
@@ -19,7 +21,7 @@ Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses
 
 Passwords contain 8–128 characters. New/reset staff passwords require a change before any business access. Login and setup return the session response; password change returns `{user,signedOut:true}` and clears the cookie. Account updates/reset return `{user}`. There is no registration endpoint. Duplicate usernames are case-insensitive. The last active Admin is protected.
 
-The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure over HTTPS. All auth writes retain exact-origin/JSON checks. All business writes and previews require Admin; `/api/backup`, `/api/backup/previous` and `/api/backup/status` require Admin. Viewer reads support browser-generated Excel/PDF exports and redact workspace recovery payloads. Anonymous business calls return 401; insufficient roles or temporary-password restrictions return 403. Account disable, role change and password reset revoke sessions. Authentication tables are outside portable V7 backups/restores; native dumps omit live session rows.
+The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure over HTTPS. All auth writes retain exact-origin/JSON checks. All business writes and previews require Admin; `/api/backup`, `/api/backup/previous` and `/api/backup/status` require Admin. Viewer reads support browser-generated Excel/PDF exports and redact workspace recovery payloads. Anonymous business calls return 401; insufficient roles or temporary-password restrictions return 403. Account disable, role change and password reset revoke sessions. Authentication tables are outside portable V8 backups/restores; native dumps omit live session rows.
 
 ## Endpoints
 
@@ -29,6 +31,14 @@ The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure ov
 | `GET /api/inventory/production-summary?date=YYYY-MM-DD` | Repeatable-read `{revision,date,netQuantityMt,jobCount,unconvertedCount}`; exactly one valid date, no other filters |
 | `GET /api/workspace` | Consistent workspace envelope; `Cache-Control: no-store` |
 | `GET /api/operations-summary` | Read-only repeatable-read `{revision,serverNow,asOfDate,dueSoonThrough,counts,freshness}`; rejects all query parameters |
+| `GET /api/inventory` | Finished-goods products, exact variant buckets and stock freshness |
+| `GET /api/inventory/orders` | Reservation, production, collection and net-to-plan progress |
+| `GET /api/inventory/daily?date=YYYY-MM-DD` | Daily Opening, movements and Closing; date is optional |
+| `GET /api/inventory/ledger?itemId=...&limit=...` | Ledger entries; optional item and limit filters |
+| `GET /api/inventory/orders/:id/journal` | Production and collection history for an order |
+| `POST /api/data/preview` | Admin-only, read-only SAP comparison |
+| `POST /api/inventory/daily-import/preview` | Admin-only, read-only stock-report comparison |
+| `POST /api/inventory/draft` | Admin-only, read-only planning proposal |
 | `GET /api/backup/status` | Read-only automatic portable-backup status; rejects all query parameters; no filesystem paths or backup payloads |
 | `POST /api/commands` | Applies one validated command and returns the confirmed envelope |
 
@@ -36,7 +46,7 @@ Envelope:
 
 The operations summary captures one MYT date and counts all matching rows, independently of pagination. `counts.overdueToPlan` matches `/api/data?view=needs-production&deliveryTo=<yesterday>`; `dueSoon` matches pending delivery orders between `asOfDate` and `dueSoonThrough` (today + 3, inclusive). `stockShortages` counts standard blank-Medication/FMR MTS products whose available stock is below a non-null safety target; missing standard buckets count as zero stock and other variants cannot offset them. `pendingImportReviews` counts pending review rows. Freshness includes `latestOrderImport: {asOfDate,importedAt} | null`, `newestExcelAsOfDate`, `inventoryBaselineDate` and `lastVerifiedStockCountDate`. A late upload of an older file can therefore have a newer upload time and an older file date. This endpoint writes no records and changes no revision.
 
-Automatic-backup status returns `enabled`, `format: "portable-v7"`, `intervalHours`, `retentionCount`, `state` (`disabled`, `idle`, `running` or `degraded`), `lastAttempt: {at,result,code?,sanitizedMessage?} | null`, `lastSuccess: {at,fileName,bytes} | null` and `nextAttemptAt: string | null`. Attempt results are `success`, `failed` or `success_with_warning`. UTC timestamps are formatted as MYT in Settings. Failure is operational status, not a business-data mutation or a failed database health check. No HTTP trigger, deletion or stored-file listing endpoint is provided; manual export and previewed restore continue through the existing backup flow.
+Automatic-backup status returns `enabled`, `format: "portable-v8"`, `intervalHours`, `retentionCount`, `state` (`disabled`, `idle`, `running` or `degraded`), `lastAttempt: {at,result,code?,sanitizedMessage?} | null`, `lastSuccess: {at,fileName,bytes} | null` and `nextAttemptAt: string | null`. Attempt results are `success`, `failed` or `success_with_warning`. UTC timestamps are formatted as MYT in Settings. Failure is operational status, not a business-data mutation or a failed database health check. No HTTP trigger, deletion or stored-file listing endpoint is provided; manual export and previewed restore continue through the existing backup flow.
 
 ```typescript
 interface WorkspaceEnvelope {
@@ -49,7 +59,7 @@ interface WorkspaceEnvelope {
 }
 ```
 
-POST requires `Content-Type: application/json`. The command body limit is 66 MB (portable backup payloads are capped at 64 MB); import preview is capped at 10 MB; unknown request/command fields are rejected.
+POST requires `Content-Type: application/json`. The command body limit is 66 MB (portable backup payloads are capped at 64 MB); SAP order preview is capped at 10 MB, daily-stock preview at 66 MB and planning-draft preview at 1 MB; unknown request/command fields are rejected.
 
 ```json
 {
@@ -96,7 +106,7 @@ Read the current revision first. Use a new command ID for a new action; retain t
 | `catalog.update` | `productId`, `patch: Partial<{code, description, defaultMode}>` |
 | `catalog.setActive` | `productId`, `active: boolean` |
 | `settings.update` | complete `settings: Settings` |
-| `workspace.restore` | `backup: AppState`; validates then replaces workspace with recovery copy |
+| `workspace.restore` | `backup: AppState` or supported portable V3–V8 backup; validates then replaces the business workspace with a recovery copy |
 | `workspace.resetDemo` | `date: YYYY-MM-DD`; replaces workspace with demo and retains recovery copy |
 | `workspace.undoLastMove` | No additional fields |
 
@@ -108,7 +118,27 @@ Catalog codes are trimmed and unique ignoring case, including inactive products.
 
 Working hours remain editable through `settings.update`, including after legacy calendar activation. Changing `dayStart` or `availableHours` creates or replaces today's MYT calendar period using the transaction timestamp; callers must preserve the returned `calendarHistory` / `calendarCutover` metadata unchanged. Earlier assigned-day calendars and started/paused/completed locked segments are retained. Newly committed inventory drafts have a server-owned `calendarManagedRelease` field so their pending release floors can follow later hours changes; public job create/update inputs cannot write it. Manual and unmarked older release floors are preserved. Generate and review a fresh planning draft after changing hours; the save does not add or delete production cards.
 
-Database portable exports are version 3; offline planning exports remain version 2. `workspace.restore` also accepts strict version 1 JSON, normalizes its planning state to version 2 with an empty catalog, clears source links/Data, and preserves a recovery copy of the replaced workspace.
+Current database portable exports use **V8**; the embedded planning `AppState` and offline planning exports remain **V2**. These are independent format numbers. Restore accepts supported V1–V7 legacy files, with warnings for missing sections; V1 planning is normalized with an empty catalog. A planning-only restore does not contain source orders or inventory and replaces those business sections with empty data. Portable restore retains a recovery copy but does not replace authentication tables. Full database dumps are a separate recovery format.
+
+## Inventory and order command reference
+
+These commands use the same revision, receipt, Admin and transaction boundaries. Refer to [inventory command types](../src/domain/inventoryTypes.ts), [daily-import types](../src/domain/dailyImport.ts) and [command parser](../src/domain/commands.ts) for complete required fields and strict validation.
+
+| Command | Purpose / main fields |
+| --- | --- |
+| `inventory.configure` | `itemId`, policy/weight/extra `patch`; historical movement snapshots stay unchanged |
+| `inventory.adjust` | Reasoned count adjustment; `itemId`, bucket, `quantityDelta`, optional `countedQuantity`, `reason`, `postingKey`, optional `occurredOn` |
+| `inventory.receive` | `itemId`, bucket, positive `quantity`, optional `movementType` (`received`, `return`, `rework`), `postingKey`, optional note/date; rework removes stock |
+| `production.recordReceipt` | `jobId`, cumulative native-unit `totalActualQuantity`, optional `occurredOn`; the UI converts its new-entry quantity to this cumulative total |
+| `production.correct` | Original `movementId`, `correctedTotalQuantity`, `reason`, `postingKey`, optional date |
+| `production.correctJobTotal` | `jobId`, `correctedTotalQuantity`, `reason`, `postingKey`, optional date; retains correction/reversal history |
+| `delivery.record` | `sourceOrderId`, this collection's native-unit `quantity`, `postingKey`, optional date |
+| `delivery.reverse` | Original `movementId`, this reversal's `quantity`, `reason`, `postingKey`, optional date |
+| `data.updateManualFields` | `sourceOrderId`, protected manual-field `patch`; SAP imports do not overwrite it |
+| `data.setOrderNotes` | `sourceOrderId`, `notes` (up to 2,000 characters); separate from SAP Remark |
+| `job.transferOrder` | `jobId`, `sourceOrderId`, `toLineId`, optional `targetJobId`; moves one allocation from an eligible pending card |
+
+`inventory.importBaseline`, `inventory.importWorkbook` and `inventory.importDailyReports` remain compatibility entries. New UI stock imports use `inventory.importStockReports`; compatibility paths do not authorize importing lower dated-sheet orders. Collection and physical stock receipt are separate actions from production status.
 
 ## Pause intervals and change history
 
@@ -118,7 +148,7 @@ Do not send pause/resume timestamps: unknown command fields are rejected. Both c
 
 New activity may carry `changes: {field: string, before: string | number | boolean | null, after: string | number | boolean | null}[]`. These snapshots are derived from normalized persisted values. Unchanged fields and incidental timestamps are omitted; missing values use `null`. Move Undo stores the reverse changes. Settings changes record causal settings values, not every derived pending-job quantity. Large settings lists use bounded count/fingerprint summaries. At most 100 unique changed fields are accepted per event.
 
-Existing jobs/events may omit these optional fields and remain readable in version 1 or 2 imports. The JSON schema version remains 2; no SQL migration is needed for the optional JSONB fields. Restore replaces activity along with the workspace. These records have no authenticated actor and are not an immutable compliance log.
+Existing jobs/events may omit these optional fields and remain readable in version 1 or 2 imports. The JSON schema version remains 2; no SQL migration is needed for the optional JSONB fields. Restore replaces activity along with the workspace. The visible activity entries are not an immutable compliance log. Authenticated command actor metadata is retained separately in `security_audit`, outside portable business restores.
 
 ## Errors
 
@@ -136,7 +166,10 @@ Existing jobs/events may omit these optional fields and remain readable in versi
 | Status | Typical codes | Client handling |
 | --- | --- | --- |
 | 400 | `INVALID_COMMAND`, `INVALID_REQUEST`, `MALFORMED_JSON`, `INVALID_HOST` | Correct input/request; domain validation did not apply a change |
+| 401 | `AUTH_REQUIRED` | Sign in again; preserve unsaved work before retrying |
+| 403 | `ADMIN_REQUIRED`, `PASSWORD_CHANGE_REQUIRED` | Use an authorized account or complete the required password change |
 | 403 | `INVALID_ORIGIN`, `CROSS_SITE_REQUEST` | Use the local application or explicitly configured development origin |
+| 409 | `DRAFT_EXPIRED`, `IMPORT_TARGET_DATE_CHANGED` | Keep the selected files/draft, refresh server context and regenerate or preview again |
 | 409 | `STALE_REVISION` | Accept latest envelope, keep draft and review before submitting a new action |
 | 409 | `COMMAND_ID_CONFLICT`, `UNDO_NOT_AVAILABLE` | Do not reuse an ID for different content; Undo may have expired |
 | 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Reduce input / send JSON |
@@ -155,7 +188,7 @@ Do not infer a failed commit from a disconnected response: the database may have
 - `GET /api/data/imports`: batch options (ID, file name, as-of date, import timestamp and row count).
 - `GET /api/data/:id`: current fields, production/delivery status, linked card ID, deadline counts, review flag and immutable versions.
 - `POST /api/data/preview`: `SourceImportInput` (`fileName`, `sheetName`, `digest`, `asOfDate`, normalized `rows`). Read-only validation/comparison; every row must have Goods Issue Date (`deliveryDate`) on or after server tomorrow and `asOfDate` equal to server today. Response includes `asOfDate`, `targetIssueDate`, added/changed/unchanged totals and changed field names. `409 IMPORT_TARGET_DATE_CHANGED` requires reloading context and re-previewing the retained file.
-- `GET /api/backup`, `GET /api/backup/previous`: current or recovery portable version 7 backup. Data is fetched on demand, not in the live workspace response or Undo snapshot.
+- `GET /api/backup`, `GET /api/backup/previous`: current V8 backup or retained compatible recovery backup (which may use an earlier supported format). Data is fetched on demand, not in the live workspace response or Undo snapshot.
 
 All source mutations use the existing `POST /api/commands` revision/command-ID envelope:
 
@@ -181,7 +214,7 @@ Legacy database portable backup v3 is `{schemaVersion:3, exportedAt, planning:Ap
 
 Create accepts 1–500 unique order shares and derives the product, snapshots and card total on the server. Combine accepts 2–500 pending/unposted source cards on one date and line with identical product/packaging/bucket identity. It keeps the earliest card and cancels the other originals atomically. Stale versions, incompatible products and invalid allocations roll back the whole command. All normal revision checks and command receipts apply.
 
-`Job.sourceAllocations[]` saves source ID, version, immutable source snapshot (including customer/date when available) and planned quantity in the source unit. Legacy singular source metadata remains readable. Portable backup v4 includes the optional allocation field and full production ledger. Import previews expose `skipped` and per-row `importAction: "insert" | "queue-review" | "skip-unchanged"`; `changed` is informational and never authorizes overwrite.
+`Job.sourceAllocations[]` saves source ID, version, immutable source snapshot (including customer/date when available) and planned quantity in the source unit. Legacy singular source metadata remains readable. Current V8 backups retain source allocations and the full production ledger; allocations were introduced in V4. Import previews expose `skipped` and per-row `importAction: "insert" | "queue-review" | "skip-unchanged"`; `changed` is informational and never authorizes overwrite.
 
 `GET /api/inventory/jobs/:id/production` returns the physical card total and optional `orderTotals` split by source order; a `null` source ID identifies extra stock. Correcting a card total retains original postings and records the required reversal or additional receipt. A combined card is posted once and attributed in allocation order, with output beyond the allocated total becoming compatible stock.
 
@@ -189,6 +222,8 @@ Draft demand rows may include `sourceAllocationQuantity`: the actual order porti
 
 `POST /api/inventory/draft` accepts optional boolean `combineSameProduct` (default `true`). Adjacent compatible MTO orders in accepted priority order are grouped within the same due date before line allocation; each card retains its source allocations, with at most 500 orders per card. Grouping never pulls a later order ahead of intervening demand. Different due dates remain separate batches. `false` keeps separate order cards. Queue priority is in-progress continuation, unfinished earlier accepted batches, newly accepted batches, then MTS; batch order is stable. The response includes `carryovers` and `carryoverBacklog` in addition to new `jobs`, demand/backlog, utilisation and late warnings. Generation is read-only; it only proposes changes to eligible existing cards.
 
+
+Draft preview accepts `fromDate`, `toDate` (at most 31 planning days), optional `issueDates` (up to 366 distinct Goods Issue Dates), optional `sourceOrderIds`, `planningMode: "preference" | "balanced"`, `includeStockReplenishment` and `combineSameProduct`. An explicit empty `issueDates` array excludes new MTO demand, while unfinished work is considered separately. The legacy `demandThrough` field remains accepted for compatibility; the current UI selects Issue Dates rather than a due-by cutoff. Selection and remaining quantities are revalidated at preview and commit.
 
 Current-day preview capacity begins at a five-minute boundary at least five minutes after generation. `generatedAt` remains the actual generation timestamp. Confirm before the earliest proposed `notBefore` (including carryover segment starts); `planning.commitDraft` returns `409 DRAFT_EXPIRED` after that time instead of silently shifting release times. Revision, inventory and capacity validation still apply. A previously recorded command receipt is resolved before expiry checks, so retries of an uncertain committed request remain safe.
 
@@ -198,7 +233,7 @@ Production summary counts `production` movements and reversals of production by 
 
 Move review is a pure client-side calculation using shared scheduling rules and current order deadlines from the same revision. Confirm sends the existing `job.move` command with the unchanged workspace version guard. Deadline risk uses Malaysia calendar finish date, matching Generate planning.
 
-Generated drafts use browser-local storage key `millplan.planning-draft.v1`, with a strict version1 parser and 8 MB limit. There is no new server draft endpoint or database schema change. Saved drafts retain their base revision/timestamp; a changed workspace or passed planning date requires regeneration. Before `planning.commitDraft`, the exact command ID, expected revision and body are persisted. Reload retries reuse them so the command receipt resolves an already-committed result before stale checking. Local storage uses best-effort instance/timestamp/fingerprint checks and storage events for other tabs; it is not an atomic multi-user draft service. Workspace backup is version5 and does not include this browser-local draft.
+Generated drafts use browser-local storage key `millplan.planning-draft.v1`, with a strict V2 payload parser and 8 MB limit. The storage key keeps its `.v1` suffix; that suffix is not the payload version. Legacy V1 drafts are recognized, but migrated criteria require regeneration; a concrete pending command keeps its original retry identity. There is no server-side saved-draft service or database schema change for browser-local persistence. Saved drafts retain their base revision/timestamp; a changed workspace or passed planning date requires regeneration. Before `planning.commitDraft`, the exact command ID, expected revision and body are persisted. Reload retries reuse them so the command receipt resolves an already-committed result before stale checking. Local storage uses best-effort instance/timestamp/fingerprint checks and storage events for other tabs; it is not an atomic multi-user draft service. Portable workspace backup is V8 and does not include this browser-local draft.
 
 ## Date-specific line hours, progress and import reviews
 
@@ -210,13 +245,13 @@ Generated drafts use browser-local storage key `millplan.planning-draft.v1`, wit
 
 Commands `data.applySourceCorrection {reviewId,expectedSourceVersion,selectedFields,reason}` and `data.dismissSourceCorrection {reviewId,expectedSourceVersion,reason}` use the ordinary versioned command envelope. Apply verifies the pending candidate and source version under lock, permits only selected safe fields, recalculates compatible reservations and creates an immutable source version. DO/material/unit identity, protected manual fields and quantity with reservations/execution cannot be replaced. Stock movements, old allocations and card snapshots are not replayed or rewritten. An obsolete review can be dismissed against the current source version. Duplicated semantic imports backfill missing review candidates without replaying inventory.
 
-Portable database backup V7 is `{schemaVersion:7,exportedAt,planning,sourceData,inventory,productionProgress,baselineHistory,dailyPlanning}`. The complete reference graph is validated and the previous workspace is retained transactionally. `dailyPlanning` contains `admissionBatches`, `orderAdmissions` and `continuationReservations`; `planning.settings.linePreferences` stores routing preferences. Planning `AppState` and offline export remain version 2. V1-V6 restore remains supported; missing admission metadata does not silently admit legacy orders into automatic new demand.
+Current portable database backup V8 is `{schemaVersion:8,exportedAt,planning,sourceData,inventory,productionProgress,baselineHistory,dailyPlanning}`. V8 retains `sourceData.orders[].manualNotes`; V7 has the same top-level sections but lacks those notes. The complete reference graph is validated and the previous workspace is retained transactionally. `dailyPlanning` contains `admissionBatches`, `orderAdmissions` and `continuationReservations`; `planning.settings.linePreferences` stores routing preferences. Planning `AppState` and offline export remain version 2. V1–V7 restore remains supported; missing admission metadata does not silently admit legacy orders into automatic new demand.
 
-## Stock-only Baseline, future-dated SAP and split cards (V7)
+## Stock-only Baseline, future-dated SAP and split cards
 
 `POST /api/inventory/daily-import/preview` accepts `{reports: StockReportInput[]}` and returns revision, file/date/stock counts, formula/continuity/count differences, warnings and `requiresReconcile`. It is read-only and does not inspect or project orders. `GET /api/data/:id/observations` reads retained historical observations; new stock-only imports do not append them.
 
-New revision-checked `/api/commands` variants:
+Stock/import revision-checked `/api/commands` variants:
 
 ```typescript
 {type:'inventory.importStockReports', reports:StockReportInput[], reconcile:boolean, reason:string}
@@ -235,7 +270,7 @@ SAP `data.import` and `data.importBatch` enforce Goods Issue Date later than Mal
 
 A split creates2–500 nonempty pending children with server-owned `derivedFromJobId`. Quantities use whole Bags or0.001MT; every source allocation and unallocated quantity must balance exactly. Dates/lines/bin/remarks may vary, product and saved source facts cannot. The original is cancelled and retained; its actual output/stock is never changed. Unstarted cards with posted output or locks are rejected. Same-order split portions can recombine only with matching saved source version and snapshot. All validation, child persistence, audit, revision and retry receipts commit together.
 
-Database and automatic backups export V7 and retain validated legacy V5/V6 recovery files. Older restore previews warn about omitted acceptance/continuation history. Historical observations, controls and split lineage remain restorable; a new Baseline never adds order history.
+Database and automatic backups export V8. The automatic-backup service recognizes validated managed V5–V8 snapshots; portable restore additionally supports older formats. Older restore previews warn about omitted acceptance/continuation history. Historical observations, controls and split lineage remain restorable; a new Baseline never adds order history.
 
 ### Reviewed carryovers and PM preferences
 

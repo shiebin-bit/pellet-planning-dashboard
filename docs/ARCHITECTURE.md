@@ -1,5 +1,7 @@
 # Architecture
 
+Reviewed against Millplan v0.5.14 on 4 December 2026. Start with [maintainer handoff](HANDOFF.md) for the current deployment and recovery checklist. Migration numbers and explicitly labelled legacy formats below describe compatibility history.
+
 ## Request flow
 
 ```mermaid
@@ -36,7 +38,7 @@ HTTP(S) always uses the authenticated API, even if browser records exist. Its in
 
 ## Data model
 
-One workspace is supported. Domain backups use `schemaVersion: 2` with a top-level `catalog` array. Strict version 1 imports are normalized to version 2 with an empty catalog; legacy recovery and Undo snapshots are normalized on read. Database migration versions are independent.
+One workspace is supported. The planning `AppState` and offline planning export use `schemaVersion: 2` with a top-level `catalog` array; the database portable business graph uses V8. A planning-only file is not a full database backup. Strict version 1 imports are normalized to version 2 with an empty catalog; legacy recovery and Undo snapshots are normalized on read. Database migration versions are independent.
 
 | Table | Stored information |
 | --- | --- |
@@ -88,7 +90,7 @@ Only health, static UI and the authentication endpoints are public. Every busine
 
 The Electron host receives a random, one-use first-Admin ticket directly from `startServer()` when no accounts exist. Its 15-minute ticket is passed in the URL fragment, stripped immediately by the client and redacted from load errors. Public session responses expose only whether setup is required. Standalone setup/recovery uses the local maintainer CLI. The last active Admin is protected transactionally; disable, role change and password changes revoke sessions.
 
-The client mounts the workspace only after authentication and mandatory password change. Logout/expiry unmounts dialogs, reports and workspace state, clears Millplan browser storage and signals other tabs. Different account owners do not inherit stored planning drafts. Direct `file:` entry is blocked. Auth tables are deliberately separate from portable V8 business backups/restores. The native tray checks the actual desktop cookie session before backup/folder actions; CLI maintenance remains a trusted host-OS operation.
+The client mounts the workspace only after authentication and mandatory password change. Logout/expiry unmounts dialogs, reports and workspace state, clears private Millplan browser state and signals other tabs. Account-scoped saved order-filter presets are retained by their explicit scope rule, and device-only table layout preferences under `millplan-ui.table-display.v1.*` contain no business data and survive sign-out. Different account owners do not inherit stored planning drafts. Direct `file:` entry is blocked. Auth tables are deliberately separate from portable V8 business backups/restores. The native tray checks the actual desktop cookie session before backup/folder actions; CLI maintenance remains a trusted host-OS operation.
 
 ## Current deployment limits
 
@@ -101,16 +103,14 @@ The client mounts the workspace only after authentication and mandatory password
 
 ## Dependency status
 
-The deployed dependency audit passed on 16 October 2026 with `npm audit --omit=dev`. ExcelJS uses a tested `uuid` override to avoid its older vulnerable transitive version.
-
-The build-only `vite-plugin-singlefile → micromatch → braces` chain currently reports [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm), a deeply nested pattern denial of service. The build uses fixed local patterns rather than user-supplied patterns; these packages are removed from the runtime image. Track an upstream fix or replace that build plugin. Do not use `npm audit fix --force` without reviewing its proposed plugin downgrade and rerunning the build/offline tests. Audits reflect their run date, not a permanent guarantee.
+Release CI runs `npm audit --omit=dev` against the checked-in lockfile. The lockfile and current CI result are the evidence for a release; an old audit date or advisory paragraph is not a current dependency finding. ExcelJS transitive overrides are declared in `package.json` and checked by `tests/dependency-compatibility.test.cjs`. Review dependency changes with their build and runtime effects; use the [testing guide](TESTING.md) for the maintained release checks.
 
 
 ## Excel source orders and calendar cutover
 
-ExcelJS parses `.xlsx` in the browser; a shared normalized row contract is revalidated by the server. Import preview compares business keys (DO + material), then a revision-checked command stores the whole confirmed batch in one PostgreSQL transaction. `source_imports` retains provenance and as-of dates; `source_orders` has stable identity/delivery state; `source_order_versions` retains immutable imported payloads. Source data is queried independently of the 15-second planning workspace refresh. File formulas are not evaluated.
+ExcelJS reads `.xlsx` / `.xlsm` cell data in the browser without executing VBA, formulas or external links; a shared normalized row contract is revalidated by the server. Import preview compares business keys (DO + material), then a revision-checked command stores the whole confirmed batch in one PostgreSQL transaction. `source_imports` retains provenance and as-of dates; `source_orders` has stable identity/delivery state; `source_order_versions` retains immutable imported payloads. Source data is queried independently of the 15-second planning workspace refresh. File formulas are not evaluated.
 
-`jobs.source_order_id` projects the nullable link from the JSON payload. Multiple cards can fulfil an order. A combined card stores sourceAllocations in its JSON; job_source_allocations projects all order links for queries. Legacy singular links are backfilled into that projection without changing job JSON. Jobs retain source versions, quantity/code/customer/date snapshots and Bags weight snapshots. Repeat imports skip existing source identities entirely. Planning Undo excludes source tables. Restore/reset captures a full source recovery copy; portable backup v3 downloads source data on demand.
+`jobs.source_order_id` projects the nullable link from the JSON payload. Multiple cards can fulfil an order. A combined card stores sourceAllocations in its JSON; job_source_allocations projects all order links for queries. Legacy singular links are backfilled into that projection without changing job JSON. Jobs retain source versions, quantity/code/customer/date snapshots and Bags weight snapshots. Repeat imports retain existing source identities and accepted priority. Business-field differences queue a review candidate; rolling counters and worksheet position alone do not authorize changes. Existing quantities, dates, status and manual fields are not silently overwritten. Planning Undo excludes source tables. Restore/reset captures a full source recovery copy; current V8 portable backup downloads the complete business graph on demand; V3 was the legacy source-data format.
 
 The calendar cutover command records its effective MYT date and prior calendar. Past pending tasks use that prior calendar for all segments, including overflow. Started/completed tasks use locked absolute segments; any legacy unlocked execution plan is frozen before cutover. Pending work allocates around locked segments and downtime and may delay later assigned dates. Validation rejects actual overlaps, not legitimate queue spill into another assigned day. Start uses the transaction's server timestamp and existing command receipts preserve that timestamp on retries.
 
@@ -120,7 +120,7 @@ Ordinary `settings.update` changes to `dayStart` / `availableHours` create a ser
 
 The allocator resolves the effective calendar and per-line date exception for each future working window; it does not reuse the assigned date’s hours for all overflow segments. Started/paused/completed tasks keep absolute locked segments, including previously unlocked legacy execution plans frozen at the transition. New committed inventory drafts receive the server-owned `calendarManagedRelease` marker; only pending, unlocked, marked cards have their release floors rebased after a working-hours change. Manual/API constraints and unmarked older cards retain their original floors. Copies are unmarked; a combined card remains managed only when all members were managed, and retains the latest member floor. New drafts retain a release floor instead of a calculated slot start. Engine and generator share shift-window and business-day downtime intervals, including times after midnight. Draft edits and atomic confirmation validate against the saved shift rather than a fixed 19:00 cutoff. Revisions, command receipts and transaction rollback apply to calendar changes.
 
-The optional history is included in current planning/version4 backups. Old backups without it still load. Older application binaries cannot read the new settings key after an hours change; recover with a current compatible build or the complete pre-change database backup.
+The optional history is included in current V2 planning state and V8 database portable backups. Old backups without it still load. Older application binaries cannot read the new settings key after an hours change; recover with a current compatible build or the complete pre-change database backup.
 
 
 ## Planning review and browser drafts
@@ -155,9 +155,9 @@ A single-flight job writes an exclusive temporary file, syncs/closes it and rena
 
 ## Dated report history and pending-card replacement
 
-Migration014 adds immutable order observations, planning control events, import modes and per-report reconciliation diagnostics. Raw workbook facts and current accepted operational state are separate projections: SAP appends identities; dated reports retain observations without replaying completed/collected statuses as physical movements. The first empty-ledger history batch uses Opening plus daily anonymous flows. Existing-ledger reports only affect stock through explicit count reconciliation. Reservations and planner/start guards honour hold/cancel/review controls.
+Migration014 adds immutable order observations, planning control events, import modes and per-report reconciliation diagnostics. Raw workbook facts and current accepted operational state are separate projections: SAP appends identities; legacy dated-order observations remain readable without replaying completed/collected statuses as physical movements. New Baseline imports read stock only and neither create order observations nor change order status/reservations. The first empty-ledger history batch uses Opening plus daily anonymous flows. Existing-ledger reports only affect stock through explicit count reconciliation. Reservations and planner/start guards honour hold/cancel/review controls.
 
-`job.splitPending` runs as a pure conservation mutation inside the existing store transaction. The database checks posting history, then cancels the original and inserts linked children. Job payloads preserve `derivedFromJobId`; source allocations retain their saved versions and snapshots. Recombining matching portions aggregates quantities by source ID without changing that ID's allocation key. Backup V6 contains the full graph, observation/control history, import modes and diagnostics. Legacy formats retain explicit compatibility readers.
+`job.splitPending` runs as a pure conservation mutation inside the existing store transaction. The database checks posting history, then cancels the original and inserts linked children. Job payloads preserve `derivedFromJobId`; source allocations retain their saved versions and snapshots. Recombining matching portions aggregates quantities by source ID without changing that ID's allocation key. Current V8 backups retain that graph, observation/control history, import modes and diagnostics; the dated-history section was introduced in V6. Legacy formats retain explicit compatibility readers.
 
 ## Selected demand, balancing and manual notes
 
@@ -174,3 +174,11 @@ The Electron main process owns `electron-updater` and a fixed public GitHub rele
 The computer-local `closeToTray` preference is backward compatible and defaults to true. It persists independently of shared planning settings and changes runtime behavior only after a successful config write. With the preference disabled, a normal window close respects renderer unload handling before shutdown. The tray retains open/quit access when the main window is hidden. Desktop state subscriptions have explicit disposal, and normal browser sessions have no preload bridge.
 
 Each published version includes its generated NSIS installer, blockmap and `latest.yml` from the same build. Standard SHA-512 artifact validation is retained. Windows builds currently have no signing certificate or publisher-name configuration; publishing credentials are never included in the app. Installed-release upgrade behavior and company endpoint policy remain target-machine rollout checks.
+
+## Presentation and report scope
+
+Production details use kept-mounted Orders / Production / Activity panels. Running/completed cards open on Production; final output entry must be finished or cancelled before changing panels. Tab changes do not write business data.
+
+Draft capacity is derived from `getBoard` for confirmed work plus all draft proposals, independently of card filters. Matrix figures cover the whole shift, including elapsed time; remaining contiguous capacity is validated separately. Overview puts order/stock priorities before the daily production schedule.
+
+Orders, Stock, Daily stock and production History have device-local Compact / Comfortable and optional-column preferences. Hidden cells, headers and colgroups use the same selection. Identity, key dates/quantities, stock variants and actions stay available. These controls affect presentation only; report generation still selects complete records and fields. History filtered exports include all matching pages; quick reports use the selected planning day and all four lines.

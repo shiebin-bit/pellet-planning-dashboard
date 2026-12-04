@@ -1,5 +1,7 @@
 # Testing
 
+Reviewed against Millplan v0.5.14 on 4 December 2026. Test counts recorded with older dated releases are historical evidence, not the current suite size. `package.json`, `tests/browser-suite.json` and the linked release CI are authoritative for current commands and results.
+
 ## Packaged desktop compatibility smoke (Windows)
 
 After a fresh `npm run desktop:dist` or `npm run desktop:pack`, run `npm run test:desktop:packaged`. The smoke verifies the 0.4.2 ordinary-file artifact matches the reviewed desktop sources before launching it. It checks Electron 45.3.4 and uses a new temporary `MILLPLAN_DESKTOP_DATA_DIR` with unused HTTP/PostgreSQL ports; the regular company workspace is not selected.
@@ -39,8 +41,8 @@ The six synthetic-history cases cover a bounded fictional month, preserved sourc
 These tests **truncate their configured tables**. Use a dedicated database with a separated `test` token in its name, such as `millplan_test`. The guard rejects the configured application database even if its credentials/query parameters differ. With no TEST_DATABASE_URL the suite skips; skipped tests are not a successful database verification.
 
 ```powershell
-createdb --host 127.0.0.1 --port 5434 --username millplan millplan_test
-# Set TEST_DATABASE_URL privately to the matching loopback:5434/millplan_test URL.
+createdb --host 127.0.0.1 --port 55432 --username millplan millplan_test
+# Set TEST_DATABASE_URL privately to the matching disposable loopback:55432/millplan_test URL.
 npm run test:api
 Remove-Item Env:TEST_DATABASE_URL
 ```
@@ -49,7 +51,7 @@ The API tests exercise concurrent revisions, invalid-command rollback, duplicate
 
 ## Browser integration
 
-`npm run test:browser` runs a real-login authorization scenario plus the 26 business workflow scripts listed in `tests/browser-suite.json`. A test-side client signs in with a fictional Admin and supplies its session cookie; the application has no authentication bypass. The runner locally provisions that Admin only in the explicitly disposable test database. Mutation suites replace the selected workspace and restore the starting state in `finally`. Use a **separate disposable database/server**, never the real planning service. Create `millplan_browser_test` in a separate native PostgreSQL test cluster on port 55432, using `createdb --host 127.0.0.1 --port 55432 --username millplan millplan_browser_test`. The browser account/bootstrap helpers refuse the production default database port 5434. Copy `.env` to ignored `.env.browser-test`; change only its DATABASE_URL database path to `/millplan_browser_test`, keep HOST=127.0.0.1 and set PORT=8091. Build `dist` first.
+`npm run test:browser` runs a real-login authorization scenario plus the maintained business workflow scripts listed in `tests/browser-suite.json`. A test-side client signs in with a fictional Admin and supplies its session cookie; the application has no authentication bypass. The runner locally provisions that Admin only in the explicitly disposable test database. Mutation suites replace the selected workspace and restore the starting state in `finally`. Use a **separate disposable database/server**, never the real planning service. Create `millplan_browser_test` in a separate native PostgreSQL test cluster on port 55432, using `createdb --host 127.0.0.1 --port 55432 --username millplan millplan_browser_test`. The browser account/bootstrap helpers refuse the production default database port 5434. Copy `.env` to ignored `.env.browser-test`; set its DATABASE_URL to the disposable cluster on `127.0.0.1:55432` with database `/millplan_browser_test` and test-only credentials; keep HOST=127.0.0.1, set PORT=8091 and AUTOMATIC_BACKUP_ENABLED=false. Do not leave the copied production host, port or credentials in place. Build `dist` first.
 
 ```powershell
 npx playwright install chromium
@@ -170,7 +172,7 @@ Local release verification on3November2026 passed181 domain tests,1 dependency c
 
 `browser-weekly-list.cjs` verifies independent desktop/mobile Timeline and List choices, complete descriptions and native quantities, detail opening, navigation memory, non-overlapping rows and read-only weekly drill-through. The weekly fixtures cover overtime, closures, overnight downtime, changeovers, backlog and proportional carry-over quantities. Domain checks also cover closed-day queues, historical locked work outside availability, week boundaries and 0.001 MT precision. Overview shift totals use each line's actual working hours.
 
-Automatic-backup tests cover atomic publication, export/write failures, retry, single-flight execution, shutdown, restart catch-up and retention that protects manual or invalid files. Status API tests check strict read-only behavior and sanitized responses. `automatic-backup-db.test.ts` exports a current V7 copy from fictional PostgreSQL data, restores it in the disposable database and compares planning, source history, inventory and production progress. `browser-backup-status.cjs` checks disabled/saved/running/degraded/unavailable states, recovery, usable manual download/restore and 320/390px layouts without posting commands.
+Automatic-backup tests cover atomic publication, export/write failures, retry, single-flight execution, shutdown, restart catch-up and retention that protects manual or invalid files. Status API tests check strict read-only behavior and sanitized responses. `automatic-backup-db.test.ts` exports a current V8 copy from fictional PostgreSQL data, restores it in the disposable database and compares planning, source history, inventory and production progress. `browser-backup-status.cjs` checks disabled/saved/running/degraded/unavailable states, recovery, usable manual download/restore and 320/390px layouts without posting commands.
 
 The 4 November 2026 release includes 342 domain tests, one dependency compatibility test, 11 backup scheduler/status tests, 45 serial PostgreSQL API tests and 18 browser scripts. Runtime dependency audit reports zero vulnerabilities. Production rollout compares all 17 existing tables and the complete portable workspace graph before and after the app-only update; the public repository contains only fictional fixtures.
 
@@ -184,18 +186,18 @@ Card-preview regressions cover late focus-induced scroll events, real page scrol
 
 ## Dated-import and split regression coverage
 
-`tests/daily-import-api.test.ts` covers stock-only read-only previews, exact anonymous stock history, reasoned count-only reconciliation and duplicate no-op behavior. Lower dated-sheet orders, status and manual fields are deliberately ignored. Next-day API checks cover authoritative Malaysia dates, mixed/empty dates, duplicate and changed orders, accepted-batch priority, carryover/continuation capacity, V7 restoration and transactional conflicts/retries. `tests/split-api.test.ts` retains quantity-conservation, lineage, rollback, stale-revision and retry coverage.
+`tests/daily-import-api.test.ts` covers stock-only read-only previews, exact anonymous stock history, reasoned count-only reconciliation and duplicate no-op behavior. Lower dated-sheet orders, status and manual fields are deliberately ignored. The historically named nextday API checks cover authoritative Malaysia dates and all future Issue Dates, mixed/empty dates, duplicate and changed orders, accepted-batch priority, carryover/continuation capacity, V7 restoration and transactional conflicts/retries. `tests/split-api.test.ts` retains quantity-conservation, lineage, rollback, stale-revision and retry coverage.
 
 `tests/browser-baseline-split.cjs` uses fictional multi-file workbooks to exercise the single Baseline/SAP modal, preserved file drafts across mode changes, failed/retried read-only preview, keyboard/focus restoration, scrolling at1366/390/320px, packaging filters and partial-order split/recombine. No mutation suite is allowed against production8080. Real company workbook reconciliation is a separate private staged rehearsal; its files and screenshots must stay outside public Git history.
 
 Verification on 16 November 2026 passed 200 maintained unit tests, one dependency compatibility test, 11 backup scheduler/status tests, 55 PostgreSQL API tests and all 20 browser scripts. Unit discovery is restricted to the actual `src` directory so ignored rollback copies cannot inflate local results. Additional API checks cover duplicate history after later stock activity and manual review, an established zero-stock baseline, and historical DONE/OUT without invented timestamps. The production build passed at that release; the runtime dependency audit reports zero vulnerabilities. A private five-day baseline was imported and restored in a separate database, with every latest Closing checked against the ledger. Real records and maintenance payloads are excluded from the public repository.
 
 
-## Next-day import, carryovers and PM preferences
+## Future-dated SAP import, carryovers and PM preferences
 
-`src/lib/feedWorkbook.test.ts` verifies date-first exclusion of old/future/invalid SAP rows without evaluating their malformed material or quantity cells, full identifiers, manual mapping with the same date gate, duplicate validation only among eligible rows, month/year boundaries and empty matches. The dated-sheet parser ignores malformed lower order cells entirely.
+`src/lib/feedWorkbook.test.ts` verifies that every future Goods Issue Date is eligible, while today/earlier/invalid-date rows are excluded before unrelated material or quantity validation. Eligible rows still require valid fields. Coverage also includes full identifiers, manual mapping with the same date gate, duplicate validation among eligible rows, month/year boundaries and empty matches. The dated-sheet parser ignores malformed lower order cells entirely.
 
-`tests/browser-nextday.cjs` uses fictional `.xlsm` fixtures and an explicitly disposable loopback database (`BROWSER_ALLOW_REPLACE=1`, production 8080 rejected). It exercises stock-only import with no order creation, next-day/exclusion counts, duplicate retention, a simulated midnight context change that preserves the file, zero eligible rows, read-only dates, line-preference search, and single-modal scrolling/focus at 320/390/1366px. Business data is backed up and restored in `finally`; browsers are closed even on failure.
+`tests/browser-nextday.cjs` uses fictional `.xlsm` fixtures and an explicitly disposable loopback database (`BROWSER_ALLOW_REPLACE=1`, production 8080 rejected). It exercises stock-only import with no order creation, tomorrow-and-later eligibility/exclusion counts, duplicate retention, a simulated midnight context change that preserves the file, zero eligible rows, read-only dates, line-preference search, and single-modal scrolling/focus at 320/390/1366px. Business data is backed up and restored in `finally`; browsers are closed even on failure.
 
 Run new scenarios alongside maintained unit/API/browser regressions in the isolated databases. The local-only reset rehearsal must compare retained catalog, inventory-product policies and Settings, prove a full restore first, and verify empty operational records afterward. Do not import actual company files or include private backups/screenshots in public tests. Release test totals are recorded only after the current verification completes.
 
@@ -216,3 +218,11 @@ Verification on 20 November 2026 passed 230 maintained domain tests, one depende
 The Windows release job runs `scripts/test-desktop-installer-upgrade.ps1` after packaging. This is a disposable-CI-only installer check, not a user maintenance script. It installs into a temporary path without the product name, performs a silent update, checks the exact executable path and desktop/Start menu link targets, retains a private-data sentinel, and repeats after removing the desktop shortcut to verify that an opt-out remains respected. Never run installer integration checks against an existing user installation or production data directory.
 
 Planning wizard regression checks cover selection without writes, retained edits across step navigation, final review/confirmation, native date input labels, short Timeline order summaries and complete order moves. Existing carryover, batch transfer, retry and bulk-adjustment checks use the explicit review step.
+
+## Current table display and detail-panel checks
+
+`browser-uiux-remaining.cjs` verifies per-table density/column choices, reload persistence, reset, corrupt/unavailable storage, keyboard dismissal, mobile bounds, and all-page Excel/PDF exports while optional table columns are hidden. It also checks exact before/after business-data equality, production detail tabs and guarded order-detail return.
+
+`browser-workbench-ux.cjs` explicitly selects Compact before asserting compact row heights; Comfortable intentionally uses larger text/spacing. `browser-business-priorities.cjs` keeps its first-screen table-position limits so new controls cannot silently push Orders/Stock below the established viewport target. Draft matrix checks live in `browser-issue-selection.cjs`; keyboard/responsive metric-help checks live in `browser-ui.cjs`.
+
+For documentation-only changes, validate referenced files/links and current contracts, and render every delivered document page. Application and installer suites need not be rerun locally when no executable code, dependency, configuration or binary changes; the repository CI still runs on pushes.

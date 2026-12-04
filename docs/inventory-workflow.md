@@ -1,5 +1,7 @@
 # Inventory and stock workflow
 
+Reviewed against Millplan v0.5.14 on 4 December 2026. See [Quick Start](QUICK_START.md) for daily actions and [maintainer handoff](HANDOFF.md) for recovery/deployment.
+
 This document is the operational handoff for the inventory upgrade. It describes the current PostgreSQL-backed workflow for importing the daily stock workbook, reconciling orders to stock, generating a reviewable production draft, recording physical movements, and recovering the workspace.
 
 ## Scope and operating boundary
@@ -54,7 +56,7 @@ Previously stored historical observations remain available for audit, but a new 
 
 SAP sheets use A:I: Delivery, raw goods movement status, Goods Issue Date, sold-to, ship-to, full Material, Description, Delivery quantity, Sales Unit. Both `bag order` and `bulk order` are read when present. The server supplies Malaysia today and tomorrow; all Goods Issue Dates from tomorrow onward are eligible. Today, earlier and invalid-date rows are counted and excluded before validating unrelated fields. Manual column mapping uses the same rule. No matches means no empty batch is saved.
 
-The preview shows target Issue Date, matching Bags/Bulk rows and earlier/later/invalid exclusions. Dates are read-only. The server revalidates on commit; if midnight changes the day, keep the file and preview again. New identities are appended. Existing quantities, dates, execution status and manual fields remain unchanged, and differences enter the review queue. Missing orders are never deleted or assumed OUT. Each newly accepted order keeps its original batch target date and stable ordinal; a duplicate import never promotes its priority.
+The preview shows the earliest eligible Issue Date (tomorrow), matching Bags/Bulk rows and today/earlier/invalid exclusions. Later future dates are eligible, not excluded. Dates are read-only. The server revalidates on commit; if midnight changes the day, keep the file and preview again. New identities are appended. Existing quantities, dates, execution status and manual fields remain unchanged, and differences enter the review queue. Missing orders are never deleted or assumed OUT. Each newly accepted order keeps its original batch target date and stable ordinal; a duplicate import never promotes its priority.
 
 Import previews write nothing. Confirmation revalidates the batch under the workspace revision lock. Repeated files and network retries cannot replay inventory. Selected files and draft values stay available after a failed save or conflict.
 
