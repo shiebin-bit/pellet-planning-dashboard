@@ -45,6 +45,7 @@ async function bounds(locator,viewport){const b=await locator.boundingBox();asse
   await page.keyboard.press('Enter');assert.equal(await material.isVisible(),false);
   assert.match(await orderRow.locator('.product-identity-title').innerText(),/5220.*25kg Bags/);assert.equal(await orderRow.locator('td').nth(3).innerText(),'100 Bags');
   const bulk=page.locator('.orders-table tbody tr').filter({hasText:'QA-WORKBENCH-1'}).first();assert.match(await bulk.locator('td').nth(3).innerText(),/0\.001 MT/);
+  await page.getByLabel('Orders display options',{exact:true}).click();await page.getByRole('radio',{name:'Compact',exact:true}).check();await page.getByLabel('Orders display options',{exact:true}).click();
   assert.ok((await orderRow.boundingBox()).height<=95,'Ordinary Orders rows fit a compact reading height');
   const visibleRows=await page.locator('.orders-table tbody tr').evaluateAll(rows=>rows.filter(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}).length);assert.ok(visibleRows>=4,`At least4 complete Orders rows in768px, saw${visibleRows}`);
   await orderRow.locator('.data-order-link').click();await page.getByRole('dialog',{name:'Order details',exact:true}).waitFor();await page.keyboard.press('Escape');

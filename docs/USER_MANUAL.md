@@ -94,6 +94,14 @@ On a new workspace, **establish stock first, then import future-dated SAP orders
 - On smaller screens, open the navigation menu to switch pages. Planning defaults to **List**; **Timeline** is still available.
 - Wait while **Saving…** is displayed. **All changes saved** confirms that the current save has finished. An unsaved Settings form or browser-only draft still requires its own save action.
 
+### Table display preferences
+
+Open **Display** above Orders, Stock, Daily stock or production History to choose **Comfortable** (larger text and spacing) or **Compact** (more rows). Each table remembers its own choice on this device, including after sign-out. These layout preferences contain no order or stock data.
+
+Uncheck optional columns to simplify the table. Identity, key dates, quantities and action columns remain available; Stock also keeps Medication / FMR variants visible. The Display summary shows how many columns are hidden. Use **Reset display** to restore Comfortable and every column. Press **Escape** inside Display to close it and return focus to its heading.
+
+Display settings do not change filters, totals, stock calculations, permissions or Excel/PDF columns. If browser storage is unavailable, a message explains that preferences apply only for the current session. Detailed date rules and the daily Closing formula are available under their expandable explanations.
+
 ### Product identity and quantities
 
 The large product label is read from the description: for example, `FS 5220 BROILER ...` displays as **5220**. Suffixes such as **5220M**, **5220MER** and **5220CCB** remain distinct. Expand the product details to inspect the complete SAP material code.

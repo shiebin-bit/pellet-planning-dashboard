@@ -1,0 +1,34 @@
+.table-display-controls { margin: 0 !important; border-block: 1px solid var(--border); background: #fafbfc; }
+.table-display-controls > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 9px 14px !important; cursor: pointer; font-size: 13px; list-style: none; }
+.table-display-controls > summary::-webkit-details-marker { display: none; }
+.table-display-controls > summary::after { content: '+'; margin-left: auto; color: var(--action); font-size: 18px; }
+.table-display-controls[open] > summary::after { content: '−'; }
+.table-display-controls > summary > span { color: var(--muted); font-weight: 400; }
+.table-display-panel { padding: 0 14px 12px; display: flex; flex-wrap: wrap; gap: 14px 28px; }
+.table-display-panel fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.table-display-panel legend { font-size: 12px; font-weight: 650; margin-bottom: 3px; }
+.table-density-options,.table-column-options { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.table-display-panel label { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 13px; cursor: pointer; }
+.table-display-panel input { width: 16px; height: 16px; accent-color: var(--action); }
+.table-display-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%; }
+.table-display-footer p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+/* Explicit selectors keep hidden headers, cells and colgroups aligned. */
+.display-table :is(th,td,col)[hidden] { display: none !important; }
+table.display-table[data-density] td { padding-block: 12px; font-size: 15px; line-height: 1.5; }
+table.display-table[data-density] td small { font-size: 13px; line-height: 1.5; }
+table.display-table[data-density] .product-identity-title,table.display-table[data-density] .data-order-link { font-size: 15px; }
+table.display-table[data-density] .product-identity-description,table.display-table[data-density] .product-identity-details > summary { font-size: 13px; }
+table.display-table[data-density='compact'] td { padding-block: 6px; font-size: 14px; }
+table.display-table[data-density='compact'] td small { font-size: 12px; margin-top: 2px; }
+table.display-table[data-density='compact'] .product-identity-title,table.display-table[data-density='compact'] .data-order-link { font-size: 14px; }
+table.display-table[data-density='compact'] .product-identity-description,table.display-table[data-density='compact'] .product-identity-details > summary { font-size: 12px; }
+table.display-table .table-key-date,table.display-table .table-key-quantity { font-weight: 650; font-variant-numeric: tabular-nums; }
+.operation-help { padding: 10px 14px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.operation-help > summary { cursor: pointer; color: var(--action); min-height: 30px; font-weight: 500; }
+.operation-help p { margin: 6px 0 0; }
+@media(max-width:600px) { .table-display-panel label,.operation-help > summary { min-height: 44px; }.table-display-panel { gap: 10px; }.table-display-panel fieldset { width: 100%; } }
+@media(max-width:600px) {
+  .stock-page .page-heading { flex-direction: column; align-items: stretch; }
+  .stock-page .page-heading .inventory-toolbar { width: 100%; }
+  .stock-page .page-heading .inventory-toolbar > .button { flex: 1 1 auto; }
+}

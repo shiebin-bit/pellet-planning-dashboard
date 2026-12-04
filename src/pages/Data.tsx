@@ -1,3 +1,4 @@
+import { TableDisplayControls, useTableDisplay } from '../components/TableDisplay';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Upload, RefreshCw, ArrowUpRight, ChevronLeft, ChevronRight, Search, ArrowLeft } from 'lucide-react';
 import type { PlanningControlAction, SourceOrderObservation } from '../domain/dailyImport';
@@ -54,6 +55,8 @@ export function DataPage() {
 export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, initialSearch = '' }: { onChoose?: (order: SourceOrderSummary) => void; compact?: boolean; chooseBlockedReason?: (order: SourceOrderSummary) => string | null; initialSearch?: string }) {
   const { savedAt, openSource, openJob, mutationLocked, hasConflict, notify, canEdit } = useWorkspace();
   const listKey=compact?null:'orders';
+  const display=useTableDisplay('orders',[{id:'progress',label:'Production progress',optional:true},{id:'status',label:'Status / collection',optional:true}]);
+  const column=(id:string)=>compact?{}:display.column(id);
   const [search, setSearch] = useListState(listKey?listKey+'.search':null,initialSearch);
   const [view,setView]=useListState<OrderView>(listKey?listKey+'.view':null,'all');
   const [filtersOpen, setFiltersOpen] = useListState(listKey?listKey+'.filtersOpen':null,false);
@@ -168,10 +171,11 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
         <ActiveFilters label="Active order filters" filters={activeFilters}/>
         {!compact && <p className="date-scope" aria-label="Order date context"><strong>{ORDER_VIEWS.find(item=>item.id===view)?.label}{!activeFilters.length && ' · Goods Issue Dates: All dates'}</strong> · Deadlines as of {dateLabel(today, true)}.{!activeFilters.length && ' The planning date does not filter orders.'}</p>}
       </div>
+      {!compact && <TableDisplayControls label="Orders" view={display}/>}
       {!compact && (scrollEdges.left || scrollEdges.right) && <div className="order-scroll-tools" role="group" aria-label="Order table scrolling"><span>More columns</span><button className="button secondary" aria-label="Scroll order table left" disabled={!scrollEdges.left} onClick={() => scrollArea?.scrollBy({ left: -scrollArea.clientWidth * .7 })}><ChevronLeft size={15}/>Left</button><button className="button secondary" aria-label="Scroll order table right" disabled={!scrollEdges.right} onClick={() => scrollArea?.scrollBy({ left: scrollArea.clientWidth * .7 })}>Right<ChevronRight size={15}/></button></div>}
-      {error ? <div className="data-empty" role="alert"><p>{error}</p><button className="button secondary" onClick={() => setReload(value => value + 1)}>Retry loading</button></div> : loading || awaitingSearch ? <div className="data-empty" role="status">Loading orders…</div> : result?.items.length ? <div ref={setScrollArea} className="table-scroll data-table-scroll" tabIndex={0} role="region" aria-label="Order table — scroll for more columns"><table className={'source-table' + (!compact ? ' orders-table' : '')}>
-        {!compact&&<colgroup>{[15,21,12,11,17,14,10].map((width,index)=><col key={index} style={{width:`${width}%`}}/>)}</colgroup>}
-        <thead><tr><th>DO / CUSTOMER</th><th>MATERIAL / DESCRIPTION</th><th>{compact?'ISSUE DATE':'ISSUE DATE / DEADLINE'}</th><th>QUANTITY</th>{compact&&<><th>PRODUCE BY</th><th>UNCOLLECTED</th></>}<th>PRODUCTION</th><th>{compact?'STATUS':'STATUS / COLLECTION'}</th><th><span className="sr-only">Planning actions</span></th></tr></thead>
+      {error ? <div className="data-empty" role="alert"><p>{error}</p><button className="button secondary" onClick={() => setReload(value => value + 1)}>Retry loading</button></div> : loading || awaitingSearch ? <div className="data-empty" role="status">Loading orders…</div> : result?.items.length ? <div ref={setScrollArea} className="table-scroll data-table-scroll" tabIndex={0} role="region" aria-label="Order table — scroll for more columns"><table data-density={compact?undefined:display.density} style={compact?undefined:{minWidth:1080-display.hidden.length*145}} className={'source-table' + (!compact ? ' orders-table display-table' : '')}>
+        {!compact&&<colgroup>{[15,21,12,11,17,14,10].map((width,index)=><col key={index} {...column(['identity','product','date','quantity','progress','status','actions'][index])} style={{width:`${width}%`}}/>)}</colgroup>}
+        <thead><tr><th>DO / CUSTOMER</th><th>MATERIAL / DESCRIPTION</th><th>{compact?'ISSUE DATE':'ISSUE DATE / DEADLINE'}</th><th>QUANTITY</th>{compact&&<><th>PRODUCE BY</th><th>UNCOLLECTED</th></>}<th {...column('progress')}>PRODUCTION</th><th {...column('status')}>{compact?'STATUS':'STATUS / COLLECTION'}</th><th><span className="sr-only">Planning actions</span></th></tr></thead>
         <tbody>{result.items.map(original=>{
           const p=progress.find(row=>row.sourceOrderId===original.id);
           const order=p?{...original,netToPlan:p.netToPlan}:original;
@@ -180,17 +184,17 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
           return <tr key={order.id}>
             <td><button className="data-order-link" disabled={compact&&(!!blocked||!canPlanSource(order))} title={blocked||undefined} onClick={()=>compact?onChoose?.(order):void showDetail(order.id)}>{order.doNo}</button><small>{order.shipToParty||order.soldToParty||'—'}</small>{order.manualNotes&&<small className="order-manual-note" title={order.manualNotes}>Manual note</small>}</td>
             <td><ProductIdentity variant={compact ? 'full' : 'compact'} materialCode={order.materialCode} description={order.description} unit={order.unit} bagWeightKg={bagWeightFromDescription(order.description) ?? products.find(item=>item.materialCode.toLowerCase()===order.materialCode.toLowerCase()&&item.unit===order.unit)?.bagWeightKg}/></td>
-            <td>{dateLabel(order.deliveryDate,true)}{!compact&&<small className="order-deadline">{lead}</small>}</td>
+            <td className="table-key-date">{dateLabel(order.deliveryDate,true)}{!compact&&<small className="order-deadline">{lead}</small>}</td>
             <td className="tabular order-quantity">{orderQuantity(order.quantity,order.unit)}</td>
             {compact&&<><td>{lead}</td><td><DayCount label="pickup" value={order.currentDaysOutstanding} stopped={order.deliveryStatus==='delivered'}/></td></>}
-            <td><OrderProgress order={order} progress={p} compact={compact}/></td>
-            <td><SourceStatus order={order}/>{!compact&&order.deliveryStatus!=='delivered'&&<small className="order-collection"><DayCount label="pickup" value={order.currentDaysOutstanding}/></small>}</td>
+            <td {...column('progress')}><OrderProgress order={order} progress={p} compact={compact}/></td>
+            <td {...column('status')}><SourceStatus order={order}/>{!compact&&order.deliveryStatus!=='delivered'&&<small className="order-collection"><DayCount label="pickup" value={order.currentDaysOutstanding}/></small>}</td>
             <td>{canEdit&&canPlanSource(order)?<button className="button secondary" aria-label={blocked||'Plan production'} disabled={mutationLocked||hasConflict||!!blocked} title={blocked||undefined} onClick={()=>onChoose?onChoose(order):openSource(order)}>{blocked||(compact?'Plan production':<>Plan<ArrowUpRight size={14}/></>)}</button>:order.linkedJobId&&!compact?<button className="text-link" disabled={mutationLocked} onClick={()=>openJob(order.linkedJobId!,true)}>View card<ArrowUpRight size={14}/></button>:<span className="muted small">{!canEdit&&canPlanSource(order)?'View only':order.planningControl === 'hold' ? 'On hold' : order.planningControl === 'cancel' ? 'Cancelled' : order.planningControl === 'review' ? 'Check status' : order.quantity===0?'No quantity':order.needsReview?'Review order':order.productionStatus==='stock-ready'?'Covered by stock':'Already processed'}</span>}</td>
           </tr>;
         })}</tbody>
       </table></div> : <EmptyState title="No matching orders" text="Import an Excel workbook or adjust the filters."/>}
       <div className="table-foot data-pagination"><span aria-live="polite">{total ? (page - 1) * 50 + 1 : 0}–{Math.min(page * 50, total)} of {total} orders</span><nav aria-label="Order data pages"><button className="button secondary" disabled={loading || page <= 1} onClick={() => setPage(value => value - 1)}><ChevronLeft size={15}/>Previous</button><span>Page {page} of {pages}</span><button className="button secondary" disabled={loading || page >= pages} onClick={() => setPage(value => value + 1)}>Next<ChevronRight size={15}/></button></nav></div>
-    </section><p className="data-note">Production lead is days until the Goods Issue Date in MYT. Outstanding is 1 on the issue date and increases daily until collection is complete. Production and collection are recorded separately.</p>
+    </section><details className="operation-help"><summary>How production and collection dates work</summary><p>Production lead is days until the Goods Issue Date in MYT. Outstanding is 1 on the issue date and increases daily until collection is complete. Production and collection are recorded separately.</p></details>
   </div>;
 }
 
