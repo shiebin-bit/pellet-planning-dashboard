@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.12 adds per-device Compact / Comfortable table views and optional columns for Orders, Stock, Daily stock and production History. Key dates, quantities and customer/product information are easier to scan, with detailed rules available on demand. Capacity matrices, production detail tabs, filtered exports and existing business rules remain available.
+Version 0.5.13 adds per-device Compact / Comfortable table views and optional columns for Orders, Stock, Daily stock and production History. Key dates, quantities and customer/product information are easier to scan, with detailed rules available on demand. Capacity matrices, production detail tabs, filtered exports and existing business rules remain available.
 
 ## About
 

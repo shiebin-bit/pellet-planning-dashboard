@@ -35,12 +35,13 @@ export function RecordTable({ label, resetKey, children, memoryKey, ready = true
   </div>;
 }
 
-export function RecordPagination({ label, position, total, page, onChange, itemLabel = 'records' }: {
-  label: string; position: 'top' | 'bottom'; total: number; page: number; onChange: (page: number) => void; itemLabel?: string;
+export function RecordPagination({ label, position, total, page, onChange, itemLabel = 'records', controls }: {
+  label: string; position: 'top' | 'bottom'; total: number; page: number; onChange: (page: number) => void; itemLabel?: string; controls?: ReactNode;
 }) {
   const pages = Math.max(1, Math.ceil(total / 50));
   return <div className={`record-pagination record-pagination-${position}`}>
     <span aria-live={position === 'top' ? 'polite' : 'off'}>{total ? (page - 1) * 50 + 1 : 0}–{Math.min(page * 50, total)} of {total} {itemLabel}</span>
+    {controls}
     <nav aria-label={`${label} pages — ${position}`}>
       <button type="button" className="button secondary" aria-label={`Previous ${label.toLowerCase()} page`} disabled={page <= 1} onClick={() => onChange(page - 1)}><ChevronLeft size={15}/>Previous</button>
       <span>Page {page} of {pages}</span>

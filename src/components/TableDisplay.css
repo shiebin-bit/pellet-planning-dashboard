@@ -3,6 +3,12 @@
 .table-display-controls > summary::-webkit-details-marker { display: none; }
 .table-display-controls > summary::after { content: '+'; margin-left: auto; color: var(--action); font-size: 18px; }
 .table-display-controls[open] > summary::after { content: '−'; }
+.data-filters > .table-display-controls { flex: 0 0 auto; max-width: 100%; border: 1px solid var(--border); border-radius: 4px; background: white; }
+.data-filters > .table-display-controls > summary { min-height: 38px; padding: 7px 10px !important; }
+.data-filters > .table-display-controls[open] { flex: 1 0 100%; }
+.record-pagination > .table-display-controls { margin-left: auto !important; border: 0; background: transparent; }
+.record-pagination > .table-display-controls > summary { min-height: 32px; padding: 4px 8px !important; }
+.record-pagination > .table-display-controls[open] { flex: 1 0 100%; order: 3; }
 .table-display-controls > summary > span { color: var(--muted); font-weight: 400; }
 .table-display-panel { padding: 0 14px 12px; display: flex; flex-wrap: wrap; gap: 14px 28px; }
 .table-display-panel fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
