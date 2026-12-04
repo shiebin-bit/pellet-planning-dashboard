@@ -8,8 +8,18 @@ import type { PortableProductionProgress, PortableWorkspaceBackupV5 } from "../s
 import { getJobSourceAllocations } from "../src/domain/jobSources";
 import { SOURCE_REVIEWABLE_FIELD_NAMES } from "../src/domain/importReview";
 import type { PortableBaselineHistory, PlanningControl } from "../src/domain/dailyImport";
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8 } from "../src/domain/baselineBackup";
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from "../src/domain/baselineBackup";
 import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
+import type { PortableHandoverData } from '../src/domain/handover';
+import { validatePortableHandoverData } from '../src/domain/handover';
+
+export function validatePortableBackupV9(value:unknown):PortableWorkspaceBackupV9{
+  const root=record(value,'backup');
+  exact(root,['schemaVersion','exportedAt','planning','sourceData','inventory','productionProgress','baselineHistory','dailyPlanning','handoverNotes'],'backup');
+  if(root.schemaVersion!==9)throw new Error('backup.schemaVersion must be 9.');
+  const legacy=validatePortableBackupV8({schemaVersion:8,exportedAt:root.exportedAt,planning:root.planning,sourceData:root.sourceData,inventory:root.inventory,productionProgress:root.productionProgress,baselineHistory:root.baselineHistory,dailyPlanning:root.dailyPlanning});
+  return{...legacy,schemaVersion:9,handoverNotes:validatePortableHandoverData(root.handoverNotes)};
+}
 
 export function validatePortableBackupV8(value:unknown):PortableWorkspaceBackupV8{
   const root=record(value,'backup');
@@ -393,6 +403,8 @@ export function portableBackupV6(planning:AppState,sourceData:PortableSourceData
 export function portableBackupV7(planning:AppState,sourceData:PortableSourceDataWithReviews,inventory:PortableInventoryData,productionProgress:PortableProductionProgress,baselineHistory:PortableBaselineHistory,dailyPlanning:PortableDailyPlanning,exportedAt=new Date().toISOString()):PortableWorkspaceBackupV7{return{schemaVersion:7,exportedAt,planning,sourceData,inventory,productionProgress,baselineHistory,dailyPlanning}}
 
 export function portableBackupV8(planning:AppState,sourceData:PortableSourceDataWithReviews,inventory:PortableInventoryData,productionProgress:PortableProductionProgress,baselineHistory:PortableBaselineHistory,dailyPlanning:PortableDailyPlanning,exportedAt=new Date().toISOString()):PortableWorkspaceBackupV8{return{schemaVersion:8,exportedAt,planning,sourceData:{...sourceData,orders:sourceData.orders.map(order=>({...order,manualNotes:order.manualNotes??''}))},inventory,productionProgress,baselineHistory,dailyPlanning}}
+
+export function portableBackupV9(planning:AppState,sourceData:PortableSourceDataWithReviews,inventory:PortableInventoryData,productionProgress:PortableProductionProgress,baselineHistory:PortableBaselineHistory,dailyPlanning:PortableDailyPlanning,handoverNotes:PortableHandoverData,exportedAt=new Date().toISOString()):PortableWorkspaceBackupV9{return{...portableBackupV8(planning,sourceData,inventory,productionProgress,baselineHistory,dailyPlanning,exportedAt),schemaVersion:9,handoverNotes:validatePortableHandoverData(handoverNotes)}}
 
 function validatePortableDailyPlanning(value:unknown,backup:PortableWorkspaceBackupV6):PortableDailyPlanning{
   const root=record(value,'backup.dailyPlanning');exact(root,['admissionBatches','orderAdmissions','continuationReservations'],'backup.dailyPlanning');

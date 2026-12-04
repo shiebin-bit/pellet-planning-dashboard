@@ -17,7 +17,7 @@ import type { SourceImportInput, SourceImportPreviewContext } from "../src/domai
 import type { PortableSourceData, PortableSourceDataWithReviews } from "../src/domain/sourceTypes";
 import type { PortableInventoryData, PortableWorkspaceBackupV4 } from "../src/domain/inventoryTypes";
 import type { PortableProductionProgress, PortableWorkspaceBackupV5 } from "../src/domain/productionProgress";
-import { clearInventoryData, exportBaselineHistory, exportInventoryData, exportSourceData, portableBackupV5, portableBackupV6, portableBackupV8, restoreBaselineHistory, restoreInventoryData, restoreSourceData, validatePortableBackupV3, validatePortableBackupV4, validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8 } from "./sourceBackup";
+import { clearInventoryData, exportBaselineHistory, exportInventoryData, exportSourceData, portableBackupV5, portableBackupV6, portableBackupV8, portableBackupV9, restoreBaselineHistory, restoreInventoryData, restoreSourceData, validatePortableBackupV3, validatePortableBackupV4, validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8, validatePortableBackupV9 } from "./sourceBackup";
 import {
   clearSourceData,
   createJobFromSource,
@@ -48,8 +48,11 @@ import type { DailyReportInput } from "../src/domain/dailyImport";
 import { importDailyReports, listSourceOrderObservations, previewDailyReports, setPlanningControl } from "./dailyImport";
 import { importNextDaySourceBatch, previewNextDaySourceImport, readSapImportContext } from './nextDayImport';
 import type { PortableBaselineHistory } from "../src/domain/dailyImport";
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8 } from "../src/domain/baselineBackup";
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from "../src/domain/baselineBackup";
 import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
+import type { HandoverQuery } from './handover';
+import type { PortableHandoverData } from '../src/domain/handover';
+import { clearHandoverData, createHandoverNote, exportHandoverData, listHandoverNotes, resolveHandoverNote, restoreHandoverData } from './handover';
 
 export interface CommandActor {
   id: string;
@@ -68,6 +71,7 @@ interface WorkspaceRow {
   previous_production_progress_backup: unknown | null;
   previous_baseline_history_backup: unknown | null;
   previous_daily_planning_backup:unknown|null;
+  previous_handover_backup:unknown|null;
   undo_state: unknown | null;
   undo_revision: string | null;
   updated_at: Date | string;
@@ -83,6 +87,7 @@ interface LoadedWorkspace {
   previousProductionProgressBackup: PortableProductionProgress | null;
   previousBaselineHistoryBackup: PortableBaselineHistory | null;
   previousDailyPlanningBackup:PortableDailyPlanning|null;
+  previousHandoverBackup:PortableHandoverData|null;
   undoState: AppState | null;
   undoRevision: number | null;
   updatedAt: string;
@@ -109,6 +114,11 @@ export class WorkspaceStore {
   async previewDailyReports(reports: DailyReportInput[]) { return previewDailyReports(this.pool, reports); }
   async getSourceOrderObservations(id: string) { return listSourceOrderObservations(this.pool, id); }
   async getSapImportContext() { return readSapImportContext(this.pool); }
+  async listHandoverNotes(query:HandoverQuery) {
+    const client=await this.pool.connect();
+    try{await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');const current=await loadWorkspace(client,false);const result=await listHandoverNotes(client,current.revision,query);await client.query('COMMIT');return result;}
+    catch(error){await client.query('ROLLBACK').catch(()=>undefined);throw error;}finally{client.release();}
+  }
 
   async previewSourceImport(input: SourceImportInput, _context?: SourceImportPreviewContext) { return previewNextDaySourceImport(this.pool, input); }
   async listSourceOrders(query: URLSearchParams) { return listSourceOrders(this.pool, query); }
@@ -196,13 +206,13 @@ export class WorkspaceStore {
     return result.rows.map(row => ({ id: row.id, fileName: row.file_name, asOfDate: String(row.as_of_date).slice(0, 10), importedAt: new Date(row.imported_at).toISOString(), rowCount: row.row_count }));
   }
 
-  async getPortableBackup(): Promise<PortableWorkspaceBackupV8> {
+  async getPortableBackup(): Promise<PortableWorkspaceBackupV9> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const loaded = await loadWorkspace(client, false);
       const sourceData = await exportSourceData(client);
-      const result = portableBackupV8(stripContinuationProjection(loaded.state), sourceData, await exportInventoryData(client), await exportProductionProgress(client), await exportBaselineHistory(client),await exportDailyPlanning(client));
+      const result = portableBackupV9(stripContinuationProjection(loaded.state), sourceData, await exportInventoryData(client), await exportProductionProgress(client), await exportBaselineHistory(client),await exportDailyPlanning(client),await exportHandoverData(client));
       assertPortableBackupSize(result);
       await client.query("COMMIT");
       return result;
@@ -212,11 +222,11 @@ export class WorkspaceStore {
     } finally { client.release(); }
   }
 
-  async getPreviousPortableBackup(): Promise<PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV8 | null> {
+  async getPreviousPortableBackup(): Promise<PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | null> {
     const current = await this.getWorkspaceWithPreviousSource();
     if (!current.previousBackup) return null;
     const result = current.previousBaselineHistoryBackup
-      ? current.previousDailyPlanningBackup?portableBackupV8(stripContinuationProjection(current.previousBackup), current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup,current.previousDailyPlanningBackup)
+      ? current.previousDailyPlanningBackup?(current.previousHandoverBackup?portableBackupV9(stripContinuationProjection(current.previousBackup), current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup,current.previousDailyPlanningBackup,current.previousHandoverBackup):portableBackupV8(stripContinuationProjection(current.previousBackup), current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup,current.previousDailyPlanningBackup))
       : portableBackupV6(current.previousBackup, current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress(), current.previousBaselineHistoryBackup)
       : portableBackupV5(current.previousBackup, current.previousSourceBackup ?? emptySourceData(), current.previousInventoryBackup ?? emptyInventoryData(), current.previousProductionProgressBackup ?? emptyProductionProgress());
     assertPortableBackupSize(result);
@@ -301,9 +311,11 @@ export class WorkspaceStore {
       let previousProductionProgressBackup = current.previousProductionProgressBackup;
       let previousBaselineHistoryBackup = current.previousBaselineHistoryBackup;
       let previousDailyPlanningBackup=current.previousDailyPlanningBackup;
+      let previousHandoverBackup=current.previousHandoverBackup;
       let productionProgressToRestore: PortableProductionProgress | null = null;
       let baselineHistoryToRestore: PortableBaselineHistory | null = null;
       let dailyPlanningToRestore:PortableDailyPlanning|null=null;
+      let handoverToRestore:PortableHandoverData|null=null;
       let undoState: AppState | null = null;
       let undoRevision: number | null = null;
 
@@ -313,7 +325,8 @@ export class WorkspaceStore {
             assertPortableBackupSize(command.backup);
             {
               const backup = "planning" in command.backup
-                ? (command.backup.schemaVersion === 8 ? validatePortableBackupV8(command.backup)
+                ? (command.backup.schemaVersion === 9 ? validatePortableBackupV9(command.backup)
+                  : command.backup.schemaVersion === 8 ? validatePortableBackupV8(command.backup)
                   : command.backup.schemaVersion === 7 ? validatePortableBackupV7(command.backup)
                   : command.backup.schemaVersion === 6 ? validatePortableBackupV6(command.backup)
                   : command.backup.schemaVersion === 5 ? validatePortableBackupV5(command.backup)
@@ -325,6 +338,8 @@ export class WorkspaceStore {
               previousProductionProgressBackup = await exportProductionProgress(client);
               previousBaselineHistoryBackup = await exportBaselineHistory(client);
               previousDailyPlanningBackup=await exportDailyPlanning(client);
+              previousHandoverBackup=await exportHandoverData(client);
+              await clearHandoverData(client);
               await clearDailyPlanning(client);
               await clearProductionProgress(client);
               await clearInventoryData(client);
@@ -335,6 +350,7 @@ export class WorkspaceStore {
               productionProgressToRestore = backup && "productionProgress" in backup ? backup.productionProgress : emptyProductionProgress();
               baselineHistoryToRestore = backup && "baselineHistory" in backup ? backup.baselineHistory : null;
               dailyPlanningToRestore=backup&&'dailyPlanning' in backup?backup.dailyPlanning:{admissionBatches:[],orderAdmissions:[],continuationReservations:[]};
+              handoverToRestore=backup&&'handoverNotes' in backup?backup.handoverNotes:{notes:[]};
               nextState = appendEvent(restoredPlanning, {
                 id: `event-${randomUUID()}`,
                 at: nowIso,
@@ -350,6 +366,8 @@ export class WorkspaceStore {
             previousProductionProgressBackup = await exportProductionProgress(client);
             previousBaselineHistoryBackup = await exportBaselineHistory(client);
             previousDailyPlanningBackup=await exportDailyPlanning(client);
+            previousHandoverBackup=await exportHandoverData(client);
+            await clearHandoverData(client);
             await clearDailyPlanning(client);
             await clearProductionProgress(client);
             await clearInventoryData(client);
@@ -433,6 +451,16 @@ export class WorkspaceStore {
             nextState = result.state;
             break;
           }
+          case "handover.create":
+            if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
+            await createHandoverNote(client,command,actor,nowIso);
+            nextState=current.state;
+            break;
+          case "handover.resolve":
+            if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
+            await resolveHandoverNote(client,command.handoverId,actor,nowIso);
+            nextState=current.state;
+            break;
           case "settings.activateCalendar":
             nextState = activateCalendar(current.state, command.effectiveFrom, command.dayStart, command.availableHours, nowIso);
             break;
@@ -502,6 +530,7 @@ export class WorkspaceStore {
         previousProductionProgressBackup,
         previousBaselineHistoryBackup,
         previousDailyPlanningBackup,
+        previousHandoverBackup,
         undoState,
         undoRevision,
         updatedAt: nowIso,
@@ -509,6 +538,7 @@ export class WorkspaceStore {
       if (productionProgressToRestore) await restoreProductionProgress(client, productionProgressToRestore);
       if (baselineHistoryToRestore) await restoreBaselineHistory(client, baselineHistoryToRestore);
       if(dailyPlanningToRestore){await restoreDailyPlanning(client,dailyPlanningToRestore);nextState=(await loadWorkspace(client,false)).state;}
+      if(handoverToRestore)await restoreHandoverData(client,handoverToRestore);
       await client.query(
         `INSERT INTO command_receipts(command_id, payload_hash, applied_revision, created_at)
          VALUES ($1, $2, $3, $4::timestamptz)`,
@@ -550,7 +580,7 @@ async function loadWorkspace(client: pg.PoolClient, lock: false | "update"): Pro
   const lockClause = lock === "update" ? " FOR UPDATE" : "";
   const workspace = await client.query<WorkspaceRow>(
     `SELECT revision, is_demo, settings, catalog, previous_backup, previous_source_backup, previous_inventory_backup,
-       previous_production_progress_backup, previous_baseline_history_backup,previous_daily_planning_backup, undo_state, undo_revision, updated_at
+       previous_production_progress_backup, previous_baseline_history_backup,previous_daily_planning_backup,previous_handover_backup, undo_state, undo_revision, updated_at
      FROM workspace WHERE id = 1${lockClause}`,
   );
   if (!workspace.rowCount) throw new Error("Workspace has not been initialized.");
@@ -583,6 +613,7 @@ async function loadWorkspace(client: pg.PoolClient, lock: false | "update"): Pro
     previousProductionProgressBackup: row.previous_production_progress_backup === null ? null : row.previous_production_progress_backup as PortableProductionProgress,
     previousBaselineHistoryBackup: row.previous_baseline_history_backup === null ? null : row.previous_baseline_history_backup as PortableBaselineHistory,
     previousDailyPlanningBackup:row.previous_daily_planning_backup===null?null:row.previous_daily_planning_backup as PortableDailyPlanning,
+    previousHandoverBackup:row.previous_handover_backup===null?null:row.previous_handover_backup as PortableHandoverData,
     undoState: row.undo_state === null ? null : validateWorkspaceBackup(row.undo_state),
     undoRevision: row.undo_revision === null ? null : safeRevision(row.undo_revision),
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -594,7 +625,7 @@ async function persistWorkspace(client: pg.PoolClient, value: LoadedWorkspace): 
     `UPDATE workspace SET revision = $1, is_demo = $2, settings = $3::jsonb,
        catalog = $4::jsonb, previous_backup = $5::jsonb, previous_source_backup = $6::jsonb,
        previous_inventory_backup = $7::jsonb, previous_production_progress_backup=$8::jsonb,
-       previous_baseline_history_backup=$9::jsonb,previous_daily_planning_backup=$10::jsonb, undo_state = $11::jsonb, undo_revision = $12, updated_at = $13::timestamptz WHERE id = 1`,
+       previous_baseline_history_backup=$9::jsonb,previous_daily_planning_backup=$10::jsonb,previous_handover_backup=$11::jsonb, undo_state = $12::jsonb, undo_revision = $13, updated_at = $14::timestamptz WHERE id = 1`,
     [
       value.revision,
       value.isDemo,
@@ -606,6 +637,7 @@ async function persistWorkspace(client: pg.PoolClient, value: LoadedWorkspace): 
       value.previousProductionProgressBackup === null ? null : JSON.stringify(value.previousProductionProgressBackup),
       value.previousBaselineHistoryBackup === null ? null : JSON.stringify(value.previousBaselineHistoryBackup),
       value.previousDailyPlanningBackup===null?null:JSON.stringify(value.previousDailyPlanningBackup),
+      value.previousHandoverBackup===null?null:JSON.stringify(value.previousHandoverBackup),
       value.undoState === null ? null : JSON.stringify(value.undoState),
       value.undoRevision,
       value.updatedAt,

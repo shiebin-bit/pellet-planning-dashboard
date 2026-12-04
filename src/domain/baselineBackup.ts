@@ -1,6 +1,7 @@
 import type { PortableBaselineHistory } from './dailyImport';
 import type { PortableWorkspaceBackupV5 } from './productionProgress';
 import type { PortableDailyPlanning } from './dailyPlanning';
+import type { PortableHandoverData } from './handover';
 
 export interface PortableWorkspaceBackupV6 extends Omit<PortableWorkspaceBackupV5, 'schemaVersion'> {
   schemaVersion: 6;
@@ -14,4 +15,9 @@ export interface PortableWorkspaceBackupV7 extends Omit<PortableWorkspaceBackupV
 
 export interface PortableWorkspaceBackupV8 extends Omit<PortableWorkspaceBackupV7,'schemaVersion'> {
   schemaVersion:8;
+}
+
+export interface PortableWorkspaceBackupV9 extends Omit<PortableWorkspaceBackupV8,'schemaVersion'> {
+  schemaVersion:9;
+  handoverNotes:PortableHandoverData;
 }

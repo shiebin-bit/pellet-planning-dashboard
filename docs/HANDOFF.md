@@ -1,10 +1,10 @@
 # Millplan maintainer handoff
 
-Reviewed against application v0.5.14 on 4 December 2026. This is an entry point for IT and the next maintainer; operating procedures are in [Operations](OPERATIONS.md), contracts in [API](API.md), and internal design in [Architecture](ARCHITECTURE.md).
+Reviewed against application v0.5.15 on 4 December 2026. This is an entry point for IT and the next maintainer; operating procedures are in [Operations](OPERATIONS.md), contracts in [API](API.md), and internal design in [Architecture](ARCHITECTURE.md).
 
 ## What is deployed
 
-Millplan is a Windows desktop application containing Electron, a separately supervised Express API, the React interface and PostgreSQL 16. Company PCs use the NSIS installer from the [verified GitHub release](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/tag/v0.5.14); they need no Docker, Node.js or separate PostgreSQL installation. A new installation starts with an empty workspace. Company data and credentials are not part of the installer or public repository.
+Millplan is a Windows desktop application containing Electron, a separately supervised Express API, the React interface and PostgreSQL 16. Company PCs use the NSIS installer from the [verified GitHub release](https://github.com/shiebin-bit/pellet-planning-dashboard/releases/tag/v0.5.15); they need no Docker, Node.js or separate PostgreSQL installation. A new installation starts with an empty workspace. Company data and credentials are not part of the installer or public repository.
 
 | Item | Current behavior / location |
 | --- | --- |
@@ -43,14 +43,20 @@ The application runs as the current Windows user, not as a Windows service. Clos
 
 | Format | Contents / limitations |
 | --- | --- |
-| **V8 database portable JSON** | Business graph: planning/settings/catalog, source imports/orders/versions/reviews/manual notes, inventory/collection ledger, progress, retained baseline history, accepted batches and continuations. Replaces the business workspace on restore. |
-| **V2 planning AppState / offline export** | Planning state only. The embedded `planning` within V8 is also V2. It does not replace a complete business or database backup. |
+| **V9 database portable JSON** | Business graph: planning/settings/catalog, source imports/orders/versions/reviews/manual notes, inventory/collection ledger, progress, retained baseline history, accepted batches, continuations and shift handover notes. Replaces the business workspace on restore. |
+| **V2 planning AppState / offline export** | Planning state only. The embedded `planning` within V9 is also V2. It does not replace a complete business or database backup. |
 | **V2 browser draft payload** | Unconfirmed planning and exact pending retry, stored locally under the historical key `millplan.planning-draft.v1`. Not included in portable/database backups. |
 | **Full database dump** | Separate maintenance recovery: also preserves account hashes, security audit, migrations, receipts and recovery metadata. Live session rows are excluded by the maintained backup workflow. |
 
-Portable restore accepts supported V1–V7 legacy files with missing-data warnings. It does not restore accounts/passwords. Old orders without acceptance records are not silently admitted into new automatic demand. The automatic scheduler writes V8 and recognizes validated managed V5–V8 copies for catch-up/retention. The prior recovery copy can use an earlier supported format; do not infer its format from the current download version.
+Portable restore accepts supported V1–V8 legacy files with missing-data warnings. It does not restore accounts/passwords. Old orders without acceptance records are not silently admitted into new automatic demand. The automatic scheduler writes V9 and recognizes validated managed V5–V9 copies for catch-up/retention. The prior recovery copy can use an earlier supported format; do not infer its format from the current download version.
 
 Device-only table display preferences and account-scoped saved order filters are separate from business backups. Private planning drafts are cleared at sign-out; table layout preferences contain no business data and can remain on the device.
+
+## Plant display and handover
+
+Plant display is an authenticated read-only route. It uses actual running status rather than starting tasks from the planned clock, follows Malaysia today and polls every 15 seconds. Last connected time is the last successful workspace fetch, not the last business edit. Stale/failed connection keeps last known data with a warning; sign-out/session expiry still removes access. The browser needs a click to enter full screen.
+
+Handover notes are relational business records with server-owned author/time and optional logical job/order references plus saved labels. Admin can create and mark handled; Viewer can read. All open items includes earlier dates, with paginated date/PM/status/search history. V9 portable restore includes notes; V1–V8 omit and clear them with a warning. Usernames remain snapshots on portable restore and are not account mappings.
 
 ## Before a change or recovery
 
@@ -63,7 +69,7 @@ Device-only table display preferences and account-scoped saved order filters are
 ## Repository and verification
 
 - Runtime and dependency truth: [`package.json`](../package.json) / lockfile. Developer Node.js is 24; installed desktops use their bundled runtime.
-- API route and role boundaries: [`server/app.ts`](../server/app.ts); write validation: [`src/domain/commands.ts`](../src/domain/commands.ts); V8 reference-graph validation: [`server/sourceBackup.ts`](../server/sourceBackup.ts).
+- API route and role boundaries: [`server/app.ts`](../server/app.ts); write validation: [`src/domain/commands.ts`](../src/domain/commands.ts); V9 reference-graph validation: [`server/sourceBackup.ts`](../server/sourceBackup.ts).
 - Run maintained checks from [Testing](TESTING.md). Database suites require explicitly disposable databases; browser helpers reject production port 5434. Keep company Excel and private backups out of public fixtures.
 - CI verifies domain/API/browser behavior, dependency audit, packaged Windows startup/persistence and installer upgrades/shortcuts. A release needs the matching installer, blockmap and `latest.yml` from one verified build. Documentation-only changes do not require another installer version.
 - Target-PC endpoint policy, plant workflow fit, network/proxy deployment and representative-history performance still need acceptance in the company environment. Passing CI does not establish those results.

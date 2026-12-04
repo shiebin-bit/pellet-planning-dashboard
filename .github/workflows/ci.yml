@@ -82,6 +82,7 @@ jobs:
             output/playwright/draft-bulk/
             output/playwright/issue-selection/
             output/playwright/desktop-settings/
+            output/playwright/handover-wallboard/
           if-no-files-found: ignore
       - name: Stop native test database
         if: always()

@@ -1,7 +1,7 @@
 import { AuthProvider } from './lib/auth';
 import { AuthGate, AccountControl } from './components/AuthGate';
 import { useEffect, useRef, useState } from 'react';
-import { ClipboardList, Warehouse, LayoutDashboard, CalendarRange, Plus, History, Settings2, Download, Menu, X, ChevronDown, FileSpreadsheet, Printer, Check, HardDrive, PanelLeftClose, Undo2 } from 'lucide-react';
+import { ClipboardList, ClipboardCheck, Monitor, Warehouse, LayoutDashboard, CalendarRange, Plus, History, Settings2, Download, Menu, X, ChevronDown, FileSpreadsheet, Printer, Check, HardDrive, PanelLeftClose, Undo2 } from 'lucide-react';
 import { ListNavigationProvider } from './lib/listNavigation';
 import { WorkspaceProvider, useWorkspace } from './lib/workspace';
 import type { Page } from './lib/workspace';
@@ -24,6 +24,8 @@ import { ReportDialog } from './components/ReportDialog';
 import { CopyPlanningDialog } from './components/CopyPlanningDialog';
 import type { ProductionReport } from './domain/reports';
 import { LiveProductionProvider } from './lib/liveProduction';
+import { WallboardPage } from './pages/Wallboard';
+import { HandoverPage } from './pages/Handover';
 
 const navigation = [
   { id: 'overview' as Page, label: 'Overview', icon: LayoutDashboard },
@@ -31,6 +33,7 @@ const navigation = [
   { id: 'data' as Page, label: 'Orders', icon: ClipboardList },
   { id: 'stock' as Page, label: 'Stock', icon: Warehouse },
   { id: 'history' as Page, label: 'History', icon: History },
+  { id: 'handover' as Page, label: 'Shift handover', icon: ClipboardCheck },
   { id: 'settings' as Page, label: 'Settings', icon: Settings2 },
 ];
 export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><Dashboard /></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider></AuthGate></AuthProvider>; }
@@ -51,7 +54,7 @@ function Dashboard() {
   const exportRef = useRef<HTMLButtonElement>(null);
   const planningTools = page === 'overview' || page === 'planning';
   const reportTools = planningTools || page === 'history';
-  const toolbarContext = {data:'Customer orders · filter by delivery date below',stock:'Stock balances · Daily stock uses its own date',history:'Production records · filter by planning date below',settings:'Shared workspace settings'};
+  const toolbarContext = {data:'Customer orders · filter by delivery date below',stock:'Stock balances · Daily stock uses its own date',history:'Production records · filter by planning date below',settings:'Shared workspace settings',handover:'Shift notes · open items carry across days'};
   useEffect(() => {
     const media = window.matchMedia('(max-width: 600px)');
     const changed = () => setSmallScreen(media.matches);
@@ -88,6 +91,7 @@ function Dashboard() {
     catch { notify('The Excel report could not be generated. Please try again.', true); }
     finally { setExporting(false); }
   };
+  if (page === 'wallboard') return <WallboardPage/>;
   return <div className={'app-shell page-is-'+page+' ' + (collapsed ? 'nav-collapsed ' : '') + (mobileNav ? 'nav-open' : '')}>
     {mobileNav && <button className="nav-scrim" tabIndex={-1} aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
     <aside className="sidebar" id="workspace-navigation" ref={navigationRef} role={smallScreen ? 'dialog' : undefined} aria-modal={smallScreen && mobileNav ? true : undefined} aria-label={smallScreen ? 'Workspace navigation' : undefined} inert={modalOpen || (smallScreen && !mobileNav)} aria-hidden={modalOpen || (smallScreen && !mobileNav)}>
@@ -109,6 +113,7 @@ function Dashboard() {
         <div className={'page-toolbar '+(planningTools?'planning-tools':'context-tools')} aria-label="Workspace toolbar">
           {planningTools?<><DatePicker value={date} onChange={setDate}/><button className="today-button" disabled={mutationLocked} onClick={() => setDate(localDate())}>Today</button></>:<span className="toolbar-context">{toolbarContext[page as keyof typeof toolbarContext]}</span>}
           <div className="toolbar-spacer" />
+          {planningTools && <button className="button secondary wallboard-launch" disabled={mutationLocked || modalOpen} onClick={() => navigate('wallboard')}><Monitor size={17}/><span>Plant display</span></button>}
           <span className="save-indicator"><Check size={14} />{busy?'Saving…':storageWarning?'Connection / storage issue':hasConflict?'Review latest changes':savedAt?'All changes saved':storageMode==='database'?'Database connected':'Local workspace'}</span>
           {reportTools&&<div className="export-container" onKeyDown={event => { if (event.key === 'Escape') { setExportsOpen(false); exportRef.current?.focus(); } }}><button ref={exportRef} className="button secondary" aria-label={exporting ? 'Exporting report' : 'Export'} onClick={() => setExportsOpen(!exportsOpen)} aria-expanded={exportsOpen} disabled={exporting}><Download size={15} /><span>{exporting ? 'Exporting…' : 'Export'}</span><ChevronDown size={13} /></button>
             {exportsOpen && <><button className="menu-scrim" tabIndex={-1} onClick={() => setExportsOpen(false)} aria-label="Close export menu" /><div className="dropdown export-menu"><span className="dropdown-label">PLANNING-DAY REPORTS · {dateLabel(date, true)}</span><button onClick={excel}><FileSpreadsheet size={17} /><div><strong>Excel report</strong><small>Planning date: {dateLabel(date, true)} · all four lines</small></div></button><button onClick={() => { setExportsOpen(false); setPrintJob({report:null}); }}><Printer size={17} /><div><strong>Print / save as PDF</strong><small>Planning date: {dateLabel(date, true)} · all four lines</small></div></button><button disabled={mutationLocked} onClick={()=>{setExportsOpen(false);setReportOpen(true);}}><CalendarRange size={17}/><div><strong>Date range report</strong><small>Choose planning dates and production lines</small></div></button><p className="export-scope-note">Quick reports use {dateLabel(date, true)}, all four lines. History filters do not apply. Choose Date range report for other dates or lines.</p></div></>}
@@ -125,6 +130,7 @@ function Dashboard() {
         {page === 'data' && <DataPage />}
         {page === 'stock' && <StockPage />}
         {page === 'history' && <HistoryPage onPrint={report=>setPrintJob({report})}/>}
+        {page === 'handover' && <HandoverPage/>}
         {page === 'settings' && canEdit && <SettingsPage />}
         <footer className="page-footer"><span>{state.settings.siteName}</span><span>{storageMode==='database'?'Database workspace · MYT (UTC+8)':'Offline · Browser storage · MYT (UTC+8)'}</span></footer>
       </main>

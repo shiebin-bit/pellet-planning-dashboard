@@ -1,5 +1,5 @@
 import { useAuth } from './auth';
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8 } from '../domain/baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from '../domain/baselineBackup';
 import type { PortableWorkspaceBackupV4 } from '../domain/inventoryTypes';
 import type { PortableWorkspaceBackupV5 } from '../domain/productionProgress';
 import { createContext, useContext, useState, useRef, useMemo, useEffect, useCallback } from 'react';
@@ -19,9 +19,9 @@ import { ApiError, readDatabaseWorkspace, sendCommand } from './api';
 import type { CommandRequest } from './api';
 import { confirmLeave } from './leaveGuard';
 
-export type Page = 'overview' | 'planning' | 'data' | 'stock' | 'history' | 'settings';
+export type Page = 'overview' | 'planning' | 'data' | 'stock' | 'history' | 'settings' | 'wallboard' | 'handover';
 const STORAGE_KEY = 'millplan.workspace.v1';
-const PAGES: Page[] = ['overview', 'planning', 'data', 'stock', 'history', 'settings'];
+const PAGES: Page[] = ['overview', 'planning', 'data', 'stock', 'history', 'settings', 'wallboard', 'handover'];
 const databaseMode = window.location.protocol !== 'file:';
 function readPage(): Page {
   const candidate = window.location.hash.replace('#/', '').split('?')[0];
@@ -43,7 +43,7 @@ function loadState() {
 }
 interface Workspace {
   canEdit: boolean; state: AppState; board: Board; date: string; setDate: (date: string) => void;
-  revision: number | null; workspaceUpdatedAt: string | null;
+  revision: number | null; workspaceUpdatedAt: string | null; lastSyncedAt: number | null;
   page: Page; navigate: (page: Page) => boolean;
   selectedId: string | null; selectedJob: ScheduledJob | null;
   openJob: (id: string, goToPlanning?: boolean) => void; closeJob: () => void;
@@ -58,7 +58,7 @@ interface Workspace {
   undo: () => Promise<void>; canUndo: boolean; toast: { message: string; error: boolean } | null;
   notify: (message: string, error?: boolean) => void;
   resetDemo: () => Promise<boolean>; isDemo: boolean; savedAt: string | null; storageWarning: string;
-  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8) => Promise<boolean>; previousBackup: AppState | null;
+  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9) => Promise<boolean>; previousBackup: AppState | null;
   storageMode: 'database' | 'offline'; busy: boolean; refresh: () => Promise<void>;
   hasConflict: boolean; resolveConflict: () => void; mutationLocked: boolean;
   confirmedRetry: { nonce: number; type: Command['type'] } | null;
@@ -80,6 +80,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [copyDialog, setCopyDialog] = useState<Workspace['copyDialog']>(null);
   const [toast, setToast] = useState<Workspace['toast']>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [isDemo, setIsDemo] = useState(initial.isDemo);
   const [storageWarning, setStorageWarning] = useState(initial.warning);
   const undoState = useRef<AppState | null>(null);
@@ -125,6 +126,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       stateRef.current = next.state; setState(next.state);
     }
     remote.current = next;
+    setLastSyncedAt(Date.now());
     setIsDemo(next.isDemo); setPreviousBackup(next.previousBackup); setSavedAt(next.updatedAt);
     setCanUndo(next.canUndo); setStorageWarning(''); setLoadError(''); setLoaded(true);
   }, []);
@@ -319,7 +321,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (saved) { setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false); }
     return saved;
   };
-  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8) => {
+  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9) => {
     const saved = await commit({ type: 'workspace.restore', backup }, 'Backup restored. Your previous workspace is available to download in Settings.');
     if (saved) {
       setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false);
@@ -342,7 +344,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
   return <WorkspaceContext.Provider value={{
     canEdit, state, board, date, setDate: changeDate, page, navigate, selectedId, selectedJob,
-    revision: remote.current?.revision ?? null, workspaceUpdatedAt: remote.current?.updatedAt ?? null,
+    revision: remote.current?.revision ?? null, workspaceUpdatedAt: remote.current?.updatedAt ?? null, lastSyncedAt,
     commitPrepared: async (request, message) => ({ confirmed: await commit(request.command, message, false, request), uncertain: uncertain.current !== null, ...commandFailure.current }),
     openJob: (id, goToPlanning = false) => { if (locked()) { blocked(); return; } if (goToPlanning && !navigate('planning')) return; setCopyDialog(null); setEditor(null); setSelectedId(id); },
     closeJob: () => { if (locked()) { blocked(); return; } setSelectedId(null); }, editor,

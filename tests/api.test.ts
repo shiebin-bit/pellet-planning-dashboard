@@ -532,7 +532,7 @@ integration("PostgreSQL workspace API", () => {
 
     const backupResponse = await fetch(`${baseUrl}/api/backup`);
     const backup = await backupResponse.json();
-    assert.equal(backup.schemaVersion, 8);
+    assert.equal(backup.schemaVersion, 9);
     assert.equal(backup.sourceData.orders.length, 1);
     assert.equal(backup.planning.jobs[0].sourceOrderId, source.id);
 

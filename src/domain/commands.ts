@@ -1,4 +1,5 @@
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8 } from './baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from './baselineBackup';
+import type { HandoverCategory } from './handover';
 import {
   cancelJob,
   combinePendingJobs,
@@ -89,7 +90,9 @@ export type Command =
   | { type: "data.import"; input: SourceImportInput }
   | { type: "data.setDeliveryStatus"; sourceOrderId: string; delivered: boolean; reason?: string }
   | { type: "data.setOrderNotes"; sourceOrderId: string; notes: string }
-  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 }
+  | { type: "handover.create"; shiftDate: string; category: HandoverCategory; note: string; lineId?: LineId; jobId?: string; sourceOrderId?: string }
+  | { type: "handover.resolve"; handoverId: string }
+  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 }
   | { type: "workspace.resetDemo"; date: string }
   | { type: "workspace.undoLastMove" };
 
@@ -167,8 +170,11 @@ export function executeCommand(
     case "settings.activateCalendar":
     case "data.import":
     case "data.setDeliveryStatus":
+    case "data.setOrderNotes":
     case "data.applySourceCorrection":
     case "data.dismissSourceCorrection":
+    case "handover.create":
+    case "handover.resolve":
     case "workspace.restore":
     case "workspace.resetDemo":
     case "workspace.undoLastMove":
@@ -369,12 +375,28 @@ export function parseCommand(value: unknown): Command {
     case "data.setOrderNotes":
       exact(source, ["type", "sourceOrderId", "notes"], "command");
       return { type, sourceOrderId: reference(source.sourceOrderId, "command.sourceOrderId"), notes: string(source.notes, "command.notes", 2_000) };
+    case "handover.create": {
+      rejectUnknown(source, ["type", "shiftDate", "category", "note", "lineId", "jobId", "sourceOrderId"], "command");
+      for(const key of ["type","shiftDate","category","note"])if(!has(source,key))throw new Error(`command.${key} is required.`);
+      if (source.category !== "unfinished" && source.category !== "machine" && source.category !== "reminder") throw new Error("command.category is invalid.");
+      const result: Extract<Command, {type:"handover.create"}> = {
+        type, shiftDate: date(source.shiftDate, "command.shiftDate"), category: source.category,
+        note: trimmedText(source.note, "command.note", 2_000),
+      };
+      if (has(source,"lineId")) result.lineId=lineId(source.lineId,"command.lineId");
+      if (has(source,"jobId")) result.jobId=id(source.jobId,"command.jobId");
+      if (has(source,"sourceOrderId")) result.sourceOrderId=reference(source.sourceOrderId,"command.sourceOrderId");
+      return result;
+    }
+    case "handover.resolve":
+      exact(source,["type","handoverId"],"command");
+      return {type,handoverId:id(source.handoverId,"command.handoverId")};
     case "data.applySourceCorrection":
     case "data.dismissSourceCorrection":
       return parseImportReviewCommand(value);
     case "workspace.restore":
       exact(source, ["type", "backup"], "command");
-      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 };
+      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 };
       return { type, backup: validateWorkspaceBackup(source.backup) };
     case "workspace.resetDemo":
       exact(source, ["type", "date"], "command");
@@ -596,8 +618,10 @@ function sha256(value: unknown, path: string): string {
 function plainPortableV3(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const source = value as Record<string, unknown>;
-  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8) return false;
-  exact(source, source.schemaVersion === 8 || source.schemaVersion === 7
+  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8&&source.schemaVersion!==9) return false;
+  exact(source, source.schemaVersion === 9
+    ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning","handoverNotes"]
+    : source.schemaVersion === 8 || source.schemaVersion === 7
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning"]
     : source.schemaVersion === 6
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory"]

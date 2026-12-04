@@ -102,13 +102,13 @@ integration("inventory API", () => {
     assert.equal((await get<any[]>("/api/inventory/ledger")).filter(row => row.movementType === "baseline").length, 1);
 
     const backup = await get<any>("/api/backup");
-    assert.equal(backup.schemaVersion, 8);
+    assert.equal(backup.schemaVersion, 9);
     assert.equal(backup.inventory.items.length, 1);
     assert.equal(backup.inventory.ledger.length, 1);
     await ok(await command(2, "reset-after-backup", { type: "workspace.resetDemo", date: malaysiaToday() }));
     assert.equal((await get<InventorySnapshot>("/api/inventory")).items.length, 0);
     const previous = await get<any>("/api/backup/previous");
-    assert.equal(previous.schemaVersion, 8);
+    assert.equal(previous.schemaVersion, 9);
     assert.equal(previous.inventory.ledger.length, 1);
     await ok(await command(3, "restore-v4", { type: "workspace.restore", backup }));
     const restored = await get<InventorySnapshot>("/api/inventory");
@@ -190,7 +190,7 @@ integration("inventory API", () => {
     assert.equal((await response.json()).error.code, "STALE_ORDER_SELECTION");
   });
 
-  it("stores independent notes idempotently, preserves them across import, and restores them from V8", async () => {
+  it("stores independent notes idempotently, preserves them across import, and restores them from V9", async () => {
     await ok(await command(0, "seed-order-notes", { type: "inventory.importBaseline", input: baselineInput() }));
     const initial = (await get<InventoryOrderProgressSnapshot>("/api/inventory/orders")).orders[0];
     assert.equal(initial.manualNotes, "");
@@ -221,7 +221,7 @@ integration("inventory API", () => {
     assert.equal(source.manualNotes, "Load after silo 3 clears.");
     assert.equal(source.version, sourceBefore.version);
     const backup = await get<any>("/api/backup");
-    assert.equal(backup.schemaVersion, 8);
+    assert.equal(backup.schemaVersion, 9);
     assert.equal(backup.sourceData.orders[0].manualNotes, "Load after silo 3 clears.");
     await ok(await command(3, "clear-order-notes", { type: "data.setOrderNotes", sourceOrderId: initial.sourceOrderId, notes: "" }));
     assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "");
@@ -229,6 +229,7 @@ integration("inventory API", () => {
     assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "Load after silo 3 clears.");
     const legacy = structuredClone(backup);
     legacy.schemaVersion = 7;
+    delete legacy.handoverNotes;
     for (const order of legacy.sourceData.orders) delete order.manualNotes;
     await ok(await command(5, "restore-legacy-notes-backup", { type: "workspace.restore", backup: legacy }));
     assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "");
@@ -541,7 +542,7 @@ integration("inventory API", () => {
     summary=await get<InventoryProductionSummary>(`/api/inventory/production-summary?date=${malaysiaToday()}`);assert.equal(summary.netQuantityMt,30);assert.equal(summary.jobCount,1);
     assert.deepEqual(production.orderTotals.filter((row:any)=>row.total>0).map((row:any)=>[row.sourceOrderId,row.total]),[[source[0].id,30]]);
     const ledger=(await get<any[]>("/api/inventory/ledger")).filter(row=>row.jobId===job.id);assert.equal(ledger.reduce((sum,row)=>sum+row.quantityDelta,0),30);
-    const backup=await get<any>("/api/backup");assert.equal(backup.schemaVersion,8);assert.equal(backup.planning.jobs[0].sourceAllocations.length,2);
+    const backup=await get<any>("/api/backup");assert.equal(backup.schemaVersion,9);assert.equal(backup.planning.jobs[0].sourceAllocations.length,2);
   });
 
   it("rejects an edited draft that overbooks an order across multiple cards atomically",async()=>{

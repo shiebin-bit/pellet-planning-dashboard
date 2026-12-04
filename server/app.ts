@@ -164,8 +164,22 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.getInventoryOrderJournal(id));
   }));
 
+  app.get("/api/handover", asyncRoute(async (request, response) => {
+    const query=new URL(request.originalUrl,"http://localhost").searchParams;
+    for(const [name] of query)if(!["shiftDate","status","lineId","page","search"].includes(name))throw badRequest(`Handover filter ${name} is not supported.`);
+    for(const name of ["shiftDate","status","lineId","page","search"])if(query.getAll(name).length>1)throw badRequest(`Handover filter ${name} may only be supplied once.`);
+    const shiftDate=query.get("shiftDate")??undefined;if(shiftDate&&!validDate(shiftDate))throw badRequest("Handover shiftDate must be a valid YYYY-MM-DD date.");
+    const status=query.get("status")??"open";if(status!=="open"&&status!=="resolved"&&status!=="all")throw badRequest("Handover status must be open, resolved, or all.");
+    if(!shiftDate&&status!=="open")throw badRequest("Handover resolved/all history requires shiftDate.");
+    const lineValue=query.get("lineId")??undefined;if(lineValue&&lineValue!=="PM1"&&lineValue!=="PM2"&&lineValue!=="PM3"&&lineValue!=="PM4")throw badRequest("Handover lineId must be PM1, PM2, PM3, or PM4.");
+    const lineId=lineValue as "PM1"|"PM2"|"PM3"|"PM4"|undefined;
+    const pageText=query.get("page")??"1",page=Number(pageText);if(!/^\d+$/.test(pageText)||!Number.isSafeInteger(page)||page<1||page>2_000_000)throw badRequest("Handover page must be an integer from 1 to 2,000,000.");
+    const search=query.get("search")?.trim()||undefined;if(search&&search.length>200)throw badRequest("Handover search must be 200 characters or fewer.");
+    response.json(await options.store.listHandoverNotes({shiftDate,status,lineId,page,search}));
+  }));
+
   app.get("/api/backup", requireAdmin, asyncRoute(async (_request, response) => {
-    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v8.json"`);
+    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v9.json"`);
     response.json(await options.store.getPortableBackup());
   }));
 
@@ -265,7 +279,7 @@ export function createApp(options: AppOptions): express.Express {
 function disabledAutomaticBackupStatus(): AutomaticBackupStatus {
   return {
     enabled: false,
-    format: "portable-v8",
+    format: "portable-v9",
     intervalHours: 24,
     retentionCount: 14,
     state: "disabled",

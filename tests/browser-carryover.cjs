@@ -51,7 +51,7 @@ async function fits(locator) {
   const yesterday = addDays(today, -1), through = addDays(tomorrow, 1);
   let browser, page;
   try {
-    assert.equal(original.schemaVersion, 8, 'Carryover coverage requires the V8 workspace');
+    assert.equal(original.schemaVersion, 9, 'Carryover coverage requires the V9 workspace');
     const clean = {
       ...original,
       planning: { ...original.planning, jobs: [], events: [], settings: {
@@ -150,7 +150,7 @@ async function fits(locator) {
     assert.equal(runningAfter.actualStart, runningBefore.actualStart); assert.equal(runningAfter.actualEnd, runningBefore.actualEnd);
     assert.deepEqual(runningAfter.lockedSegments, runningBefore.lockedSegments, 'Continuation does not replace historical locks');
     assert.equal(runningAfter.status, 'running'); assert.ok(runningAfter.continuationPlan.segments.length);
-    const backup = await json('/api/backup'); assert.equal(backup.schemaVersion, 8);
+    const backup = await json('/api/backup'); assert.equal(backup.schemaVersion, 9);
     assert.equal(backup.dailyPlanning.continuationReservations.length, 1);
     const reservation = backup.dailyPlanning.continuationReservations[0];
     assert.equal(reservation.jobId, runningId); assert.equal(reservation.lineId, 'PM2'); assert.equal(reservation.remainingQuantity, 6);
@@ -159,7 +159,7 @@ async function fits(locator) {
     assert.deepEqual((await json('/api/workspace')).state.jobs.map(job => job.id).sort(), originalIds, 'Reload creates no duplicate cards');
     assert.equal((await json('/api/backup')).dailyPlanning.continuationReservations.length, 1, 'Reload creates no duplicate continuation reservation');
     assert.deepEqual(errors, []);
-    console.log('PASS carryover-only Continue/Carry over draft, browser save/resume, original IDs/actuals/locks, V8 reservation, reload and responsive focus');
+    console.log('PASS carryover-only Continue/Carry over draft, browser save/resume, original IDs/actuals/locks, V9 reservation, reload and responsive focus');
   } catch (error) {
     if (page) await page.screenshot({ path: path.join(output, 'failure.png'), fullPage: true }).catch(() => {});
     throw error;

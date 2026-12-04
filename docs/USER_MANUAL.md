@@ -19,7 +19,7 @@ For a printable daily reference, use the [one-page Quick Start](QUICK_START.md),
 6. [Stock and Daily stock](#6-stock-and-daily-stock)
 7. [Create a production plan](#7-create-a-production-plan)
 8. [Move, combine, split and copy cards](#8-move-combine-split-and-copy-cards)
-9. [Record actual production](#9-record-actual-production)
+9. [Record actual production](#9-record-actual-production) · [Plant display](#plant-display) · [Shift handover](#shift-handover)
 10. [History and reports](#10-history-and-reports)
 11. [Settings](#11-settings)
 12. [Backup and recovery](#12-backup-and-recovery)
@@ -51,7 +51,7 @@ For company installation, copy the installer. Do not copy another computer's pri
 
 ### Recommended daily routine
 
-**Your role:** Admin can perform the routine below. Viewer can inspect all five operational pages and download Excel/PDF reports, but cannot change records, drag cards, generate plans, import files, record production/collection or open Settings. Hidden editing controls are intentional. Ask an Admin for corrections.
+**Your role:** Admin can perform the routine below. Viewer can inspect operational pages, handover history and plant display and download Excel/PDF reports, but cannot change records, drag cards, generate plans, import files, record production/collection or open Settings. Hidden editing controls are intentional. Ask an Admin for corrections.
 
 ### Accounts, passwords and sign-out
 
@@ -88,6 +88,7 @@ On a new workspace, **establish stock first, then import future-dated SAP orders
 | **Orders** | Import Excel, search orders, review changes, plan shortages and record collections |
 | **Stock** | Check balances, reservations, policies, movements and daily stock |
 | **History** | Review production records and activity, and prepare reports |
+| **Shift handover** | Record instructions and review open or handled items across shifts |
 | **Settings** | Maintain working hours, production rules, products, stock policies and backups |
 
 - The date selector on **Overview** and **Planning board** controls the planning day. Use **Today** to return to the current day.
@@ -446,6 +447,22 @@ Actual progress comes from recorded receipts, not from time passing. An **Estima
 
 This is not a machine-sensor feed. Faster or slower recorded output may change the estimate, but does not automatically rewrite confirmed cards. Review the remaining plan or regenerate a draft when necessary. Treat **last known** data as potentially stale and use **Retry progress** if offered.
 
+### Plant display
+
+From Overview or Planning board, select **Plant display**. The dedicated read-only view shows all four PMs, actual running production, the next two pending tasks, recorded output where available, issues and open handover notes. It follows today in Malaysia and refreshes every 15 seconds. A planned time does not automatically start production. Multiple running cards on one PM show a review warning.
+
+Select **Full screen** for a shared screen, **Exit full screen** or Escape to leave browser full screen, and **Back to board** to return to planning. Use a Viewer account for a shared display. Authentication and session expiry still apply. Last connected is the most recent successful workspace check, not the last production edit. A connection warning means the displayed data may be old; retry the connection. Output follows staff entries, not a machine sensor feed.
+
+### Shift handover
+
+Open **Shift handover** from the sidebar. **All open items** includes unresolved records from earlier days. Use **By date** for a handover date and Open/Handled/All status; filter by PM or search notes and saved references. Results use 50-item pages. Overview and Plant display show a compact open-item summary; open the full page to read every note.
+
+An Admin selects **Add handover note**, records the handover date, category (Unfinished work, Machine issue or Reminder), optional PM and up to 2,000 characters. Under **Link a production card or order**, search and select optional references. Selecting a card sets its PM; an order linked alongside a card must belong to that card. Username and recording time come from the server. Saving a handover does not change production or stock.
+
+After the instruction has been dealt with, select **Mark handled** and confirm. The note leaves All open items but remains under its original date with who handled it and when. Notes are retained rather than deleted or edited. Viewers can read notes and linked details but cannot add or handle them. Unsaved text is retained after a failed save; review the conflict/connection message before retrying.
+
+V9 business backups include open and handled handover notes. Restoring V1–V8 clears current handover notes after an explicit missing-data warning and retains the previous recovery copy. Accounts/passwords remain separate.
+
 ## 10. History and reports
 
 ### History
@@ -528,7 +545,7 @@ Configure extra output as a fixed quantity or percentage where needed; no settin
 
 ### Download a backup
 
-Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V8** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches and continuation plans. Browser-local planning drafts are separate.
+Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V9** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
 
 Automatic backup status shows recent success, the next attempt and failures. The desktop application creates a copy every **24 hours** and retains **14** managed successful snapshots; the maintainer can change these settings. The host must be running. Keep a protected copy outside the host disk as well.
 

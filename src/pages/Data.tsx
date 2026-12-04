@@ -198,7 +198,7 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
 }
 
 /** Reuse the same guarded order details from a production card without navigating away. */
-export function SourceOrderDetails({orderId,onClose}: {orderId:string;onClose:()=>void}) {
+export function SourceOrderDetails({orderId,onClose,returnLabel='Back to production'}: {orderId:string;onClose:()=>void;returnLabel?:string}) {
   const {savedAt,notify}=useWorkspace();
   const [order,setOrder]=useState<SourceOrderDetail|null>(null);
   const [error,setError]=useState('');
@@ -213,9 +213,9 @@ export function SourceOrderDetails({orderId,onClose}: {orderId:string;onClose:()
     });
     return()=>{active=false;};
   },[orderId,savedAt,reload]);
-  if(order)return <SourceDetail order={order} onClose={onClose} backLabel="Back to production" onReload={()=>setReload(value=>value+1)}/>;
-  return <DetailDialog title="Order details" subtitle="Opened from production" closeLabel="Close order details" onClose={onClose}>
-    <button type="button" className="text-link source-back-link" onClick={onClose}><ArrowLeft size={15}/>Back to production</button>
+  if(order)return <SourceDetail order={order} onClose={onClose} backLabel={returnLabel} onReload={()=>setReload(value=>value+1)}/>;
+  return <DetailDialog title="Order details" subtitle={returnLabel === 'Back to production' ? 'Opened from production' : 'Opened from handover'} closeLabel="Close order details" onClose={onClose}>
+    <button type="button" className="text-link source-back-link" onClick={onClose}><ArrowLeft size={15}/>{returnLabel}</button>
     {error?<div className="data-error" role="alert">{error}<p>The production card's saved order allocation is retained.</p><button type="button" className="text-link" onClick={()=>setReload(value=>value+1)}>Retry order details</button></div>:<p role="status">Loading order details…</p>}
   </DetailDialog>;
 }

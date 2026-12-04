@@ -16,13 +16,14 @@ interface LiveProductionState {
 const LiveProductionContext = createContext<LiveProductionState | null>(null);
 
 export function LiveProductionProvider({ children }: { children: ReactNode }) {
-  const { board, selectedJob, page, storageMode, revision, savedAt, refresh } = useWorkspace();
+  const { state, board, selectedJob, page, storageMode, revision, savedAt, refresh } = useWorkspace();
   const ids = [...new Set([
     ...(page === 'planning' ? board.lines.flatMap(line => line.jobs) : []),
+    ...(page === 'wallboard' ? state.jobs.filter(job => job.status === 'running') : []),
     ...(selectedJob ? [selectedJob] : []),
   ].filter(job => job.inventoryItemId && (job.status === 'running' || job.status === 'completed')).map(job => job.id))].sort();
   const key = ids.join('\n');
-  const running = (page === 'planning' && board.lines.some(line => line.jobs.some(job => job.status === 'running'))) || selectedJob?.status === 'running';
+  const running = (page === 'wallboard' && state.jobs.some(job => job.status === 'running')) || (page === 'planning' && board.lines.some(line => line.jobs.some(job => job.status === 'running'))) || selectedJob?.status === 'running';
   const [snapshot, setSnapshot] = useState<{ key: string; data: ProductionProgressSnapshot } | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [loading, setLoading] = useState(false);

@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.14 adds per-device Compact / Comfortable table views and optional columns for Orders, Stock, Daily stock and production History. Key dates, quantities and customer/product information are easier to scan, with detailed rules available on demand. Capacity matrices, production detail tabs, filtered exports and existing business rules remain available.
+Version 0.5.15 adds an authenticated plant display for the four PMs and daily shift handover notes. Open handover items remain visible across days, with Admin-only recording/handling and Viewer read access. Portable business backups are now V9 and retain handover history.
 
 ## About
 
@@ -34,7 +34,7 @@ Millplan connects the daily work that otherwise lives across SAP exports, stock 
 
 The Windows desktop application bundles the dashboard, its API and PostgreSQL 16. Install it once and open Millplan from the desktop or Start menu; no separate Node.js or database installation is needed. The same API remains independently runnable for future server deployment. A new installation starts empty; demonstration data is loaded only through an explicit action.
 
-**Reviewed against the implementation: 3 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
+**Reviewed against the implementation: 4 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
 
 ## Preview
 
@@ -52,6 +52,7 @@ The image uses fictional demonstration records. This repository contains source 
 | **Planning board** | PM1–PM4 Timeline/List, draggable order allocations inside time-scaled batches, manual production, stock-aware drafts, reviewed whole-batch moves, combine/split, copy planning and browser draft recovery |
 | **Orders** | Separate stock/SAP import modes, future order acceptance, named personal filters with MYT-relative dates, per-order production/collection journals, planning controls and import difference reviews |
 | **Stock** | Separate Bags/Bulk balances, reservations and available quantities, MTO/MTS policies, safety stock, extra output, variant filters, Daily stock and physical-count adjustments |
+| **Shift handover** | Open items across days, date/PM/status/search filters, linked production/order references, server-recorded staff/time and retained handled history |
 | **History** | Production records and activity logs, date/PM/status/search filters, statistics and Excel/PDF exports across all matching records, removable filter chips and 50-entry pagination |
 | **Settings · Admin** | Working calendar, line rates and changeover, exact-product PM preferences, downtime and dated shift exceptions, product catalog, stock policies, backup/recovery, user accounts and desktop service diagnostics |
 
@@ -74,6 +75,12 @@ Existing PostgreSQL records remain in place when authentication is added. Portab
 - Copy eligible manual cards to another date with new order references. Linked Excel-order cards are excluded to avoid duplicate demand.
 - Start and finish at the current server time. Record incremental production receipts, pauses with reasons, issues and auditable corrections.
 - Show recorded output and an estimated finish when enough recent, reliable samples exist. Progress is based on entered output; it is not a machine-sensor feed or measured OEE.
+
+### Plant display and shift handover
+
+Open **Plant display** from Overview or Planning for a read-only four-PM screen with current production, next scheduled work, recorded output, connection freshness and open handover items. It follows Malaysia today and refreshes every 15 seconds; use **Full screen** for a shared screen and a Viewer account for viewing. Planned times never start a card automatically.
+
+**Shift handover** retains unfinished-work, machine-issue and reminder notes with optional PM/production/order links. Admin records and marks items handled; Viewer reads. Unresolved notes remain visible across days, with date/line/status/search filters and handled history. Saving notes does not alter stock or production.
 
 ### Reports
 
@@ -214,7 +221,7 @@ flowchart LR
     UI --> API[Node.js / Express API]
     API --> Rules[Planning and inventory rules]
     API --> DB[(PostgreSQL 16)]
-    DB --> Snapshots[V8 workspace backups]
+    DB --> Snapshots[V9 workspace backups]
     DB --> Dumps[Full PostgreSQL dumps]
     UI --> Reports[Excel and print / PDF reports]
 ```
@@ -264,12 +271,12 @@ A configured Cloudflare Tunnel can route an HTTPS hostname to the local app. The
 
 | Backup | Contents and use |
 | --- | --- |
-| **V8 workspace JSON** | Planning, catalog, settings, orders, inventory/collection history, reviews, progress, accepted batches and continuation plans; download/restore through Settings |
-| **Automatic snapshots** | The desktop API writes V8 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
+| **V9 workspace JSON** | Planning, catalog, settings, orders, inventory/collection history, reviews, progress, accepted batches and continuation plans and shift handover history; download/restore through Settings |
+| **Automatic snapshots** | The desktop API writes V9 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
 | **PostgreSQL dump** | Full database recovery, including metadata and command receipts; use the tray's **Back up database…** action; maintainers can also run `.\scripts\backup.ps1` |
 | **Browser-local draft** | Proposal stored in one browser/origin; outside database and workspace backups |
 
-Workspace restoration previews then **replaces** the active workspace, retaining the preceding recovery copy; it does not merge records. Versions 1–6 remain readable with warnings for omitted data. Old orders without accepted-batch metadata do not automatically enter the new-demand queue.
+Workspace restoration previews then **replaces** the active workspace, retaining the preceding recovery copy; it does not merge records. Versions 1–8 remain readable with warnings for omitted data. Restoring an older backup without handover data clears current handover notes, retaining them in the previous recovery copy. Old orders without accepted-batch metadata do not automatically enter the new-demand queue.
 
 Keep protected copies outside the host disk and verify restores in a separate database. The PostgreSQL data directory is persistent storage, not a backup. Recovery procedures are in [Operations](docs/OPERATIONS.md#backups).
 

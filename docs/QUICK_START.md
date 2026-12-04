@@ -15,6 +15,7 @@ For planners and production supervisors. Reviewed for v0.5.14 on 4 December 2026
 ## Check before leaving
 
 - Wait for **All changes saved** and review remaining orders, issues and stock.
+- Review **Shift handover** and record instructions for the next shift. **Plant display** on Overview/Planning opens the read-only four-PM screen.
 - **History → Export filtered results** includes every matching page. Quick Excel/PDF reports use the selected planning day and all four PMs.
 - Closing the window normally keeps Millplan in the tray. **Quit**, Windows sign-out or shutdown stops access to this host.
 

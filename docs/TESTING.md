@@ -172,7 +172,7 @@ Local release verification on3November2026 passed181 domain tests,1 dependency c
 
 `browser-weekly-list.cjs` verifies independent desktop/mobile Timeline and List choices, complete descriptions and native quantities, detail opening, navigation memory, non-overlapping rows and read-only weekly drill-through. The weekly fixtures cover overtime, closures, overnight downtime, changeovers, backlog and proportional carry-over quantities. Domain checks also cover closed-day queues, historical locked work outside availability, week boundaries and 0.001 MT precision. Overview shift totals use each line's actual working hours.
 
-Automatic-backup tests cover atomic publication, export/write failures, retry, single-flight execution, shutdown, restart catch-up and retention that protects manual or invalid files. Status API tests check strict read-only behavior and sanitized responses. `automatic-backup-db.test.ts` exports a current V8 copy from fictional PostgreSQL data, restores it in the disposable database and compares planning, source history, inventory and production progress. `browser-backup-status.cjs` checks disabled/saved/running/degraded/unavailable states, recovery, usable manual download/restore and 320/390px layouts without posting commands.
+Automatic-backup tests cover atomic publication, export/write failures, retry, single-flight execution, shutdown, restart catch-up and retention that protects manual or invalid files. Status API tests check strict read-only behavior and sanitized responses. `automatic-backup-db.test.ts` exports a current V9 copy from fictional PostgreSQL data, restores it in the disposable database and compares planning, source history, inventory and production progress. `browser-backup-status.cjs` checks disabled/saved/running/degraded/unavailable states, recovery, usable manual download/restore and 320/390px layouts without posting commands.
 
 The 4 November 2026 release includes 342 domain tests, one dependency compatibility test, 11 backup scheduler/status tests, 45 serial PostgreSQL API tests and 18 browser scripts. Runtime dependency audit reports zero vulnerabilities. Production rollout compares all 17 existing tables and the complete portable workspace graph before and after the app-only update; the public repository contains only fictional fixtures.
 
@@ -218,6 +218,10 @@ Verification on 20 November 2026 passed 230 maintained domain tests, one depende
 The Windows release job runs `scripts/test-desktop-installer-upgrade.ps1` after packaging. This is a disposable-CI-only installer check, not a user maintenance script. It installs into a temporary path without the product name, performs a silent update, checks the exact executable path and desktop/Start menu link targets, retains a private-data sentinel, and repeats after removing the desktop shortcut to verify that an opt-out remains respected. Never run installer integration checks against an existing user installation or production data directory.
 
 Planning wizard regression checks cover selection without writes, retained edits across step navigation, final review/confirmation, native date input labels, short Timeline order summaries and complete order moves. Existing carryover, batch transfer, retry and bulk-adjustment checks use the explicit review step.
+
+## Plant display and shift handover
+
+`src/domain/handover.test.ts` validates strict command/portable data boundaries. `tests/handover-api.test.ts` covers authenticated Viewer reads, Admin mutations, server actor/time, link validation, revision/idempotency, filtering/pagination, handled history and V9/V8 recovery behavior using a disposable database. `tests/browser-handover-wallboard.cjs` exercises create/conflict text retention, prior-day items, linked details, handling, unsaved-close guard, Viewer controls, read-only wallboard, fullscreen, connection recovery and desktop/mobile bounds.
 
 ## Current table display and detail-panel checks
 

@@ -16,6 +16,7 @@ import { getWorkingHoursForDate } from '../domain/engine';
 import { nonWorkingWindows } from '../domain/planningWindows';
 import { getOverviewMetrics } from '../domain/overviewMetrics';
 import { isJobPaused } from '../domain/production-results';
+import { HandoverSummary } from '../components/HandoverSummary';
 import { readProductionSummary } from '../lib/inventoryApi';
 import type { InventoryProductionSummary } from '../domain/inventoryTypes';
 
@@ -53,6 +54,7 @@ export function Overview() {
     <LegacyCarryoverNotice/>
     {(overflows.length > 0 || board.backlog.length > 0) && <div className="planning-notice"><AlertTriangle size={17} /><p>{overflows.length > 0 && <><strong>{overflows.map(line => line.lineId).join(', ')}</strong> continues beyond this planning day. </>}{board.backlog.length > 0 && <><strong>{board.backlog.length} tasks</strong> need a quantity before they can be scheduled.</>}</p><button onClick={() => navigate('planning')}>Review<ChevronRight size={15} /></button></div>}
     <NeedsAttention/>
+    <HandoverSummary/>
     <section className="panel schedule-panel">
       <SectionHeading title={scheduleView === 'day' ? 'Daily line schedule' : 'Weekly capacity'} description={scheduleView === 'day' ? 'Select a product to view its production details.' : 'Review the week before assigning more production.'} action={<div className="overview-schedule-actions"><div className="overview-view-switch" role="group" aria-label="Overview schedule view"><button type="button" aria-pressed={scheduleView === 'day'} onClick={() => setScheduleView('day')}>Daily</button><button type="button" aria-pressed={scheduleView === 'week'} onClick={() => setScheduleView('week')}>Week capacity</button></div><TextLink onClick={() => navigate('planning')}>Open planning board</TextLink></div>} />
       {scheduleView === 'week' ? <WeeklyCapacity state={state} date={board.date} disabled={mutationLocked || hasConflict} onDate={setDate} onOpen={next => { if (navigate('planning')) setDate(next); }}/> : <><div className="timeline-scroll"><div className="overview-timeline">
