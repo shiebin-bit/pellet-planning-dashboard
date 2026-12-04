@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.9 makes line capacity easier to compare in a date-by-PM matrix, separates production details into Orders / Production / Activity, and puts order and stock priorities first on Overview. Existing filter chips, scoped History exports, saved filters, stock tools and desktop diagnostics remain available.
+Version 0.5.10 makes line capacity easier to compare in a date-by-PM matrix, separates production details into Orders / Production / Activity, and puts order and stock priorities first on Overview. Existing filter chips, scoped History exports, saved filters, stock tools and desktop diagnostics remain available.
 
 ## About
 
