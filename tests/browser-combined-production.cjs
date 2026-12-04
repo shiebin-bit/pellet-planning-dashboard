@@ -72,7 +72,7 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   await drawer.getByRole('button',{name:'Start production',exact:true}).click();await wait(async()=>(await json('/api/workspace')).state.jobs.find(j=>j.id===group.id).status==='running');
   const beforeShortcut=(await json('/api/backup')).inventory.ledger;
   await actions.getByRole('button',{name:'Record quantity',exact:true}).click();
-  assert.equal(await drawer.getByLabel('New quantity (MT)',{exact:true}).evaluate(el=>el===document.activeElement),true);
+  await wait(()=>drawer.getByLabel('New quantity (MT)',{exact:true}).evaluate(el=>el===document.activeElement));
   assert.deepEqual((await json('/api/backup')).inventory.ledger,beforeShortcut,'Quantity shortcut only focuses the receipt form');
   await drawer.getByLabel('New quantity (MT)',{exact:true}).fill('8');await drawer.getByRole('button',{name:'Record production quantity',exact:true}).click();await wait(async()=>(await json('/api/inventory')).items.find(i=>i.materialCode===material).totalOnHand===8);
   let progress=(await json('/api/inventory/orders')).orders;let o1=progress.find(o=>o.doNo==='QA-COMB-1'),o2=progress.find(o=>o.doNo==='QA-COMB-2');assert.equal(o1.produced,8);assert.equal(o2.produced,0);
