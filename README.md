@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.16 adds a configuration-preserving business-data clear, a saved stock-use choice for new SAP orders, and auditable corrections to actual production times. Portable V10 backups retain the new per-order choice alongside the full business history.
+Version 0.5.17 fixes clipped end-time and next-day labels on the planning timeline when the current-time marker is visible. Version 0.5.16 added a configuration-preserving business-data clear, a saved stock-use choice for new SAP orders, and auditable corrections to actual production times. Portable V10 backups retain the new per-order choice alongside the full business history.
 
 ## About
 

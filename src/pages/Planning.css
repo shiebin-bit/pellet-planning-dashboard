@@ -110,10 +110,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.hplan-axis-tick:first-child>span {
+.hplan-axis-tick.is-start>span {
   transform: none;
 }
-.hplan-axis-tick:last-child>span {
+.hplan-axis-tick.is-end>span {
   transform: translateX(-100%);
 }
 .hplan-axis-tick small {
@@ -123,6 +123,10 @@
   color: #34715f;
   font-size: 8px;
   white-space: nowrap;
+}
+.hplan-axis-tick.is-end small {
+  left: auto;
+  right: 3px;
 }
 .hplan-line-label,.hplan-track {
   height: clamp(88px,calc((100vh - 355px)/4),110px);
