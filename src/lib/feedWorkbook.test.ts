@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { IMPORT_FIELDS, cellText, type ColumnMapping, type ImportBook } from './excelImport';
-import { hasSapOrderWorksheets,parseFeedWorkbook,parseDailyReportWorkbook,parseSapOrderWorkbook,parseSapNextDayWorkbook,parseMappedSapNextDayWorkbook } from './feedWorkbook';
+import { isDailyReportWorksheet,hasSapOrderWorksheets,parseFeedWorkbook,parseDailyReportWorkbook,parseSapOrderWorkbook,parseSapNextDayWorkbook,parseMappedSapNextDayWorkbook } from './feedWorkbook';
 
 function workbook(): ImportBook {
   const b = new ExcelJS.Workbook();
@@ -16,6 +16,17 @@ function workbook(): ImportBook {
   return { sheets: b.worksheets, date1904: false, digest: 'a'.repeat(64) };
 }
 describe('daily stock workbook adapter', () => {
+  it('reads a combined-day stock sheet once using R14 and rejects dates outside its range',()=>{
+    const book=workbook(),daily=book.sheets[2];daily.name='05.06th';daily.getCell('R14').value=new Date('2026-12-06T00:00:00Z');
+    daily.getCell('C135').value={formula:'DO_NOT_READ()'};daily.getCell('S135').value={error:'#VALUE!'};
+    expect(isDailyReportWorksheet('05.06th')).toBe(true);
+    expect(isDailyReportWorksheet('06th')).toBe(true);
+    for(const name of ['00th','32nd','06.05th','31.01st','Sheet1'])expect(isDailyReportWorksheet(name)).toBe(false);
+    const parsed=parseDailyReportWorkbook(book,'combined.xlsm');
+    expect(parsed).toMatchObject({sheetName:'05.06th',asOfDate:'2026-12-06',orderRows:[],stockRows:[{opening:30,closing:30}]});
+    daily.getCell('R14').value=new Date('2026-12-04T00:00:00Z');expect(()=>parseDailyReportWorkbook(book,'combined.xlsm')).toThrow('report date in R14');
+    daily.name='05th';daily.getCell('R14').value=new Date('2026-12-06T00:00:00Z');expect(()=>parseDailyReportWorkbook(book,'single.xlsm')).toThrow('report date in R14');
+  });
   it('recognises direct Sheet1 SAP exports with extra columns and preserves date/identifier validation',()=>{
     for (const [unit,code] of [['BAG','7.9999000000025'],['MT','7.9999000000000']]) {
       const original=workbook(),sheet=original.sheets[0];sheet.name='Sheet1';sheet.getCell('I2').value=unit;sheet.getCell('F2').value=code;

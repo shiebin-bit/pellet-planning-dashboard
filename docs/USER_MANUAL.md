@@ -160,6 +160,8 @@ For an empty ledger, the initial report establishes the stock position while ret
 
 Baseline does not create orders or interpret DONE, OUT, HOLD or CANCEL in the lower table. It does not set order status or import manual order Medication / FMR / OMED fields.
 
+**Combined-day stock reports:** Baseline import also accepts worksheet names such as `05.06th`. It reads the saved report date in **R14** and imports one report for that date; it does not create separate daily figures. For example, if R14 is 6 December, the report is dated 6 December. If its Closing differs from the current stock ledger, review the differences, select reconciliation and enter a reason before confirming. Re-importing the same report does not post its movements again.
+
 ### 4.3 SAP orders: future orders only
 
 1. Select **SAP orders** and choose the SAP-export workbook. Direct SAP files named `export.xlsx` or similar can keep their original `Sheet1` name; the application recognises the SAP column headings. If bags and bulk are exported separately, import the two files one at a time.

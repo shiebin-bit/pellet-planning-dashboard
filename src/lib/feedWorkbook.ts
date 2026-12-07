@@ -9,10 +9,19 @@ export interface SapNextDayWorkbook { inputs:SourceImportInput[]; counts:SapNext
 
 const SAP_HEADERS = ['Delivery', 'Goods movement stat.', 'Goods Issue Date', 'Name of sold-to party', 'Name of the ship-to party', 'Material', 'Description', 'Delivery quantity', 'Sales Unit'];
 const sapHeaderKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+function dailyWorksheetRange(name: string): { start: number; end: number } | null {
+  const match = /^(\d{1,2})(?:\.(\d{1,2}))?(st|nd|rd|th)$/i.exec(name.trim());
+  if (!match) return null;
+  const start = Number(match[1]), end = Number(match[2] ?? match[1]);
+  return start >= 1 && end <= 31 && start <= end ? { start, end } : null;
+}
+export function isDailyReportWorksheet(name: string): boolean {
+  return dailyWorksheetRange(name) !== null;
+}
 /** Direct SAP exports retain Sheet1; recognise the standard column layout, not the filename. */
 function isSapOrderWorksheet(sheet: ImportBook['sheets'][number]): boolean {
   if (/^(bag|bulk) order$/i.test(sheet.name.trim())) return true;
-  if (/^\d{1,2}(?:\.\d{1,2})?(st|nd|rd|th)$/i.test(sheet.name.trim())) return false;
+  if (isDailyReportWorksheet(sheet.name)) return false;
   // Only accept the complete standard layout: partial/manual tables need explicit mapping.
   // Extra columns (for example Storage Location) do not change the nine imported fields.
   try {
@@ -91,11 +100,13 @@ export function parseSapOrderWorkbook(book: ImportBook, fileName: string, asOfDa
 
 /** Stock only. Lower dated-sheet order/status cells are deliberately never read. */
 export function parseDailyReportWorkbook(book: ImportBook, fileName: string, sheetName?: string): DailyReportInput & { orderRows: [] } {
-  const candidates = book.sheets.filter(sheet => /^\d+(st|nd|rd|th)$/i.test(sheet.name.trim()));
+  const candidates = book.sheets.filter(sheet => isDailyReportWorksheet(sheet.name));
   const daily = sheetName ? candidates.find(sheet => sheet.name === sheetName) : candidates.length === 1 ? candidates[0] : undefined;
   if (!daily) throw new Error(candidates.length > 1 ? 'Choose the dated worksheet to import.' : 'No dated daily-report worksheet found.');
   const asOfDate = parseDate(daily.getCell('R14'), 'MDY', book.date1904);
-  if (Number(daily.name.match(/^\d+/)?.[0]) !== Number(asOfDate.slice(-2))) throw new Error(`${daily.name}: worksheet day does not match the report date in R14.`);
+  const range = dailyWorksheetRange(daily.name)!;
+  const reportDay = Number(asOfDate.slice(-2));
+  if (reportDay < range.start || reportDay > range.end) throw new Error(`${daily.name}: worksheet day does not match the report date in R14.`);
   const stockRows: DailyReportInput['stockRows'] = [], orderRows: [] = [];
   const seenStock = new Set<string>();
   for (let n = 1; n <= Math.min(130,daily.rowCount); n++) {
@@ -142,7 +153,7 @@ export function isFeedWorkbook(book: ImportBook): boolean {
 /** Reads saved cell values only; VBA, formulas and external links are never run. */
 export function parseFeedWorkbook(book: ImportBook, fileName: string): FeedWorkbookData {
   if (!isFeedWorkbook(book)) throw new Error('The workbook needs bag order and bulk order worksheets.');
-  const daily = book.sheets.find(sheet => /^\d+(st|nd|rd|th)$/i.test(sheet.name.trim()));
+  const daily = book.sheets.find(sheet => isDailyReportWorksheet(sheet.name));
   if (!daily) throw new Error('A dated daily-stock worksheet is required for this template.');
   const asOfDate = parseDate(daily.getCell('R14'), 'MDY', book.date1904);
   const orders: SourceImportInput[] = [];

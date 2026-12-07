@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.18 recognises direct SAP exports with their original worksheet names, including `Sheet1`, using the standard SAP column headings. It retains the future Issue Date filter and existing duplicate-order protection. Portable V10 backups include each order's stock-use choice alongside the full business history.
+Version 0.5.19 supports combined-day stock worksheets such as `05.06th` as a single Baseline report, using the saved report date in R14. Direct SAP exports with `Sheet1` remain supported, alongside future Issue Date filtering and duplicate-order protection. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
 ## About
 
@@ -110,6 +110,8 @@ SAP tables are recognised by their column headings, so direct exports do not nee
 Re-imports do not automatically overwrite order quantities, dates, statuses or manual fields. Changed candidates enter the **Import review queue** for permitted, reasoned corrections. A row missing from a later workbook does not delete an order or mark it collected. If a preview crosses midnight, the server requires a new preview against the new eligible day.
 
 Excel import reads saved data and cached formula results. It does not execute macros or recalculate workbooks. Recalculate and save edited formulas in Excel before importing.
+
+Combined-day stock sheets such as `05.06th` are imported once, using the date saved in **R14**. They are not split into invented daily reports. The saved date must fall within the named day range. Existing stock is reconciled against the reported Closing through the normal reviewed adjustment flow.
 
 ### Stock and Order Rules
 

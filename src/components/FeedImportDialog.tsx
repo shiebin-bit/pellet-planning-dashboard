@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Upload, X } from 'lucide-react';
 import type { DailyImportPreview, DailyReportInput } from '../domain/dailyImport';
 import { readImportBook, type ImportBook } from '../lib/excelImport';
-import { parseDailyReportWorkbook } from '../lib/feedWorkbook';
+import { isDailyReportWorksheet, parseDailyReportWorkbook } from '../lib/feedWorkbook';
 import { previewDailyReports } from '../lib/inventoryApi';
 import { numberLabel } from '../lib/format';
 import { useWorkspace } from '../lib/workspace';
@@ -40,7 +40,7 @@ export function FeedImportDialog({ reports, onReportsChange, onBusyChange }: {
     for (const file of files) {
       try {
         const book = await readImportBook(file);
-        const candidateSheets = book.sheets.filter(sheet => /^\d{1,2}(st|nd|rd|th)$/i.test(sheet.name.trim()));
+        const candidateSheets = book.sheets.filter(sheet => isDailyReportWorksheet(sheet.name));
         let report = parseDailyReportWorkbook(book, file.name, candidateSheets[0]?.name);
         // Another file may contain the same first day plus additional dated sheets.
         // Start with the first unused day so that the worksheet chooser stays usable.
@@ -82,9 +82,9 @@ export function FeedImportDialog({ reports, onReportsChange, onBusyChange }: {
   return <>
     <div className="editor-body">
       {hasConflict && <div className="notice warning" role="alert">The workspace changed. Your files and draft are preserved. <button className="text-link" disabled={mutationLocked} onClick={() => { resolveConflict(); resetPreview(); }}>Reload and compare again</button></div>}
-      {!preview && <div className="import-file"><Upload size={22}/><div><strong>Company daily worksheets</strong><p>Select one or more .xlsx / .xlsm files. Only the dated worksheet (26th, 27th, etc.) is used.</p></div><button className="button secondary" disabled={locked} onClick={() => fileInput.current?.click()}>{reports.length ? 'Add files' : 'Choose files'}</button><input hidden multiple type="file" accept=".xlsx,.xlsm" ref={fileInput} aria-label="Baseline Excel files" onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void readFiles(files); }}/></div>}
+      {!preview && <div className="import-file"><Upload size={22}/><div><strong>Company daily worksheets</strong><p>Select one or more .xlsx / .xlsm files. Only the dated stock worksheet (26th, 27th, 05.06th, etc.) is used. Combined dates use the saved report date.</p></div><button className="button secondary" disabled={locked} onClick={() => fileInput.current?.click()}>{reports.length ? 'Add files' : 'Choose files'}</button><input hidden multiple type="file" accept=".xlsx,.xlsm" ref={fileInput} aria-label="Baseline Excel files" onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void readFiles(files); }}/></div>}
       <p className="data-note">Only the stock table is read. The order table, remarks and manual order fields below it are ignored. In an empty ledger, Opening plus reported movements establishes stock. Later imports keep the report as history and change balances only through confirmed count adjustments, without replaying production or deliveries.</p>
-      {reports.length > 0 && <div className="table-scroll import-file-list" role="region" aria-label="Selected baseline reports" tabIndex={0}><table><thead><tr><th>FILE</th><th>DAILY WORKSHEET</th><th>DATE</th><th>STOCK</th><th/></tr></thead><tbody>{reports.map(report => <tr key={`${report.digest}-${report.sheetName}`}><td>{report.fileName}</td><td>{!preview && books[report.digest] ? <select aria-label={`Daily worksheet for ${report.fileName}`} disabled={locked} value={report.sheetName} onChange={event => changeSheet(report, event.target.value)}>{books[report.digest].sheets.filter(sheet => /^\d{1,2}(st|nd|rd|th)$/i.test(sheet.name.trim())).map(sheet => <option key={sheet.id}>{sheet.name}</option>)}</select> : report.sheetName}</td><td>{report.asOfDate}</td><td>{report.stockRows.length}</td><td>{!preview && <button className="icon-button" disabled={locked} aria-label={`Remove ${report.fileName}`} onClick={() => updateReports(reports.filter(row => row !== report))}><X size={16}/></button>}</td></tr>)}</tbody></table></div>}
+      {reports.length > 0 && <div className="table-scroll import-file-list" role="region" aria-label="Selected baseline reports" tabIndex={0}><table><thead><tr><th>FILE</th><th>DAILY WORKSHEET</th><th>DATE</th><th>STOCK</th><th/></tr></thead><tbody>{reports.map(report => <tr key={`${report.digest}-${report.sheetName}`}><td>{report.fileName}</td><td>{!preview && books[report.digest] ? <select aria-label={`Daily worksheet for ${report.fileName}`} disabled={locked} value={report.sheetName} onChange={event => changeSheet(report, event.target.value)}>{books[report.digest].sheets.filter(sheet => isDailyReportWorksheet(sheet.name)).map(sheet => <option key={sheet.id}>{sheet.name}</option>)}</select> : report.sheetName}</td><td>{report.asOfDate}</td><td>{report.stockRows.length}</td><td>{!preview && <button className="icon-button" disabled={locked} aria-label={`Remove ${report.fileName}`} onClick={() => updateReports(reports.filter(row => row !== report))}><X size={16}/></button>}</td></tr>)}</tbody></table></div>}
       {busy && <p role="status">{reports.length ? 'Reading and comparing daily reports…' : 'Reading workbooks…'}</p>}
       {preview && <>
         <div className="import-summary"><div><strong>{preview.reports.length}</strong><span>Stock reports</span></div><div><strong>{preview.reports.reduce((sum,row)=>sum+row.stockCount,0)}</strong><span>Stock rows</span></div><div><strong>{preview.stockDifferences.length}</strong><span>Ledger / Closing differences</span></div></div>
