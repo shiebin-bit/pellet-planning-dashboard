@@ -179,7 +179,7 @@ export function createApp(options: AppOptions): express.Express {
   }));
 
   app.get("/api/backup", requireAdmin, asyncRoute(async (_request, response) => {
-    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v9.json"`);
+    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v10.json"`);
     response.json(await options.store.getPortableBackup());
   }));
 
@@ -279,7 +279,7 @@ export function createApp(options: AppOptions): express.Express {
 function disabledAutomaticBackupStatus(): AutomaticBackupStatus {
   return {
     enabled: false,
-    format: "portable-v9",
+    format: "portable-v10",
     intervalHours: 24,
     retentionCount: 14,
     state: "disabled",

@@ -1,5 +1,5 @@
 import { useAuth } from './auth';
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from '../domain/baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9, PortableWorkspaceBackupV10 } from '../domain/baselineBackup';
 import type { PortableWorkspaceBackupV4 } from '../domain/inventoryTypes';
 import type { PortableWorkspaceBackupV5 } from '../domain/productionProgress';
 import { createContext, useContext, useState, useRef, useMemo, useEffect, useCallback } from 'react';
@@ -18,6 +18,7 @@ import { PREVIOUS_WORKSPACE_KEY, storeRestoredWorkspace } from './restore';
 import { ApiError, readDatabaseWorkspace, sendCommand } from './api';
 import type { CommandRequest } from './api';
 import { confirmLeave } from './leaveGuard';
+import { PLANNING_DRAFT_STORAGE_KEY } from './planningDraftStorage';
 
 export type Page = 'overview' | 'planning' | 'data' | 'stock' | 'history' | 'settings' | 'wallboard' | 'handover';
 const STORAGE_KEY = 'millplan.workspace.v1';
@@ -58,7 +59,7 @@ interface Workspace {
   undo: () => Promise<void>; canUndo: boolean; toast: { message: string; error: boolean } | null;
   notify: (message: string, error?: boolean) => void;
   resetDemo: () => Promise<boolean>; isDemo: boolean; savedAt: string | null; storageWarning: string;
-  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9) => Promise<boolean>; previousBackup: AppState | null;
+  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableWorkspaceBackupV10) => Promise<boolean>; previousBackup: AppState | null;
   storageMode: 'database' | 'offline'; busy: boolean; refresh: () => Promise<void>;
   hasConflict: boolean; resolveConflict: () => void; mutationLocked: boolean;
   confirmedRetry: { nonce: number; type: Command['type'] } | null;
@@ -140,6 +141,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const source = uncertainSource.current;
         const result = await sendCommand(pending);
         clearUncertain(); acceptRemote(result);
+        if(pending.command.type==='workspace.clearBusinessData'){
+          try{localStorage.removeItem(PLANNING_DRAFT_STORAGE_KEY);}catch{/* Revision checks still prevent an old draft from being saved. */}
+          setSelectedId(null);setEditor(null);setCopyDialog(null);setSourceDialog(null);setImportOpen(false);
+        }
         setConfirmedRetry({ nonce: ++confirmationNonce.current, type: pending.command.type });
         const currentEditor = editorRef.current;
         const currentEditorKey = currentEditor ? `${currentEditor.jobId ?? 'new'}:${currentEditor.lineId}` : null;
@@ -291,7 +296,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         undoState.current = undoable ? structuredClone(previous) : null;
         setCanUndo(undoState.current !== null);
       }
-      if (command.type === 'workspace.restore' || command.type === 'workspace.resetDemo') {
+      if(command.type==='workspace.clearBusinessData'){
+        try{localStorage.removeItem(PLANNING_DRAFT_STORAGE_KEY);}catch{/* Revision checks still prevent an old draft from being saved. */}
+        setSelectedId(null);setEditor(null);setCopyDialog(null);setSourceDialog(null);setImportOpen(false);
+      }
+      if (command.type === 'workspace.restore' || command.type === 'workspace.resetDemo' || command.type==='workspace.clearBusinessData') {
         setConfirmedRetry({ nonce: ++confirmationNonce.current, type: command.type });
       }
       notify(message); return true;
@@ -321,7 +330,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (saved) { setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false); }
     return saved;
   };
-  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9) => {
+  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableWorkspaceBackupV10) => {
     const saved = await commit({ type: 'workspace.restore', backup }, 'Backup restored. Your previous workspace is available to download in Settings.');
     if (saved) {
       setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false);

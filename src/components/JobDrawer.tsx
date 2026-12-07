@@ -21,6 +21,7 @@ import { InventoryReceiptForm } from './InventoryWorkspace';
 import './JobDrawer.css';
 import { MoveImpactDialog } from './MoveImpactDialog';
 import { LiveProduction } from './LiveProduction';
+import { ActualTimesDialog } from './ActualTimesDialog';
 
 export function JobDrawer() {
   const {selectedJob:job,closeJob,openJob,editJob,state,board,commit,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked,savedAt,canEdit}=useWorkspace();
@@ -41,6 +42,9 @@ export function JobDrawer() {
   const [outputValid,setOutputValid]=useState(false);
   const [showCombine,setShowCombine]=useState(false);
   const [showSplit,setShowSplit]=useState(false);
+  const [showTimes,setShowTimes]=useState(false);
+  const timesToggle=useRef<HTMLButtonElement>(null);
+  const restoreTimesFocus=useRef(false);
   const outputToggle=useRef<HTMLButtonElement>(null);
   const receiptInput=useRef<HTMLInputElement>(null);
   const combineToggle=useRef<HTMLButtonElement>(null);
@@ -53,16 +57,17 @@ export function JobDrawer() {
     if(!job)return;
     setDetailOrderId(null);orderReturn.current=null;setActiveTab(job.status==='running'||job.status==='completed'?'production':'orders');tabScroll.current={};
     setToLine(job.lineId);setBeforeId('');setShowMove(false);setReviewMove(false);setConfirmCancel(false);
-    setShowIssue(false);setIssueReason('');setShowOutput(false);setShowCombine(false);setShowSplit(false);
+    setShowIssue(false);setIssueReason('');setShowOutput(false);setShowCombine(false);setShowSplit(false);setShowTimes(false);
   },[job?.id]);
   useEffect(()=>{
-    if(!job||showCombine||showSplit||reviewMove||detailOrderId)return;
+    if(!job||showCombine||showSplit||showTimes||reviewMove||detailOrderId)return;
     if(orderReturn.current){
       const {id,scroll}=orderReturn.current;
       const body=drawerRef.current?.querySelector<HTMLElement>('.drawer-body');if(body)body.scrollTop=scroll;
       Array.from(drawerRef.current?.querySelectorAll<HTMLButtonElement>('[data-order-details]')??[]).find(button=>button.dataset.orderDetails===id)?.focus({preventScroll:true});
       orderReturn.current=null;
     }
+    else if(restoreTimesFocus.current){timesToggle.current?.focus();restoreTimesFocus.current=false;}
     else if(restoreCombineFocus.current){combineToggle.current?.focus();restoreCombineFocus.current=false;}
     else {previousFocus.current=document.activeElement as HTMLElement;closeRef.current?.focus();}
     const originalOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
@@ -77,7 +82,7 @@ export function JobDrawer() {
     };
     window.addEventListener('keydown',key);
     return()=>{document.body.style.overflow=originalOverflow;window.removeEventListener('keydown',key);previousFocus.current?.focus();};
-  },[job?.id,showCombine,showSplit,reviewMove,detailOrderId]);
+  },[job?.id,showCombine,showSplit,showTimes,reviewMove,detailOrderId]);
   if(!job)return null;
   const allocations=getJobSourceAllocations(job);
   const pending=job.status==='pending';
@@ -107,6 +112,7 @@ export function JobDrawer() {
     setShowIssue(false);setIssueReason('');setShowOutput(false);resolveConflict();
   };
   if(detailOrderId)return <SourceOrderDetails key={detailOrderId} orderId={detailOrderId} onClose={()=>setDetailOrderId(null)}/>;
+  if(canEdit&&showTimes)return <ActualTimesDialog job={job} onClose={()=>{restoreTimesFocus.current=true;setShowTimes(false);}}/>;
   if(canEdit&&showCombine)return <CombinePlanningDialog anchorJobId={job.id} onClose={()=>{restoreCombineFocus.current=true;setShowCombine(false);}} onSaved={id=>{setShowCombine(false);openJob(id);}}/>;
   if(canEdit&&showSplit)return <SplitPlanningDialog job={job} onClose={()=>setShowSplit(false)} onSaved={()=>{setShowSplit(false);closeJob();}}/>;
   if(canEdit&&reviewMove)return <MoveImpactDialog input={{jobId:job.id,toLineId:toLine,...(beforeId?{beforeJobId:beforeId}:{})}} onClose={()=>{setReviewMove(false);requestAnimationFrame(()=>drawerRef.current?.querySelector<HTMLButtonElement>('.drawer-move-form .button')?.focus());}} onSaved={()=>{setReviewMove(false);setShowMove(false);}}/>;
@@ -138,6 +144,7 @@ export function JobDrawer() {
         {pending?<p className="field-help">{canEdit?'Start production records the current time automatically. Use the action bar below.':'Production has not started.'}</p>:
         <><div className="actual-time-row"><span>Actual start</span><strong>{fullDateTime(job.actualStart)}</strong></div><div className="actual-time-row"><span>Actual end</span><strong>{fullDateTime(job.actualEnd)}</strong></div>{elapsed!==null&&<div className="actual-time-row"><span>Elapsed time</span><strong>{durationLabel(elapsed)}</strong></div>}
         {job.status==='completed'&&<><ActualOutputResult job={job}/><p className="field-help">Elapsed time includes any stops. It is separate from planned production time.</p></>}
+        {canEdit&&(job.status==='running'||job.status==='completed')&&<button ref={timesToggle} type="button" className="text-link actual-times-action" disabled={mutationLocked||hasConflict||showOutput} onClick={()=>setShowTimes(true)}><Pencil size={15}/>Correct actual times</button>}
         {canEdit&&(job.status==='running'||job.status==='completed')&&showOutput&&<ActualOutputForm key={job.id} job={job} completing={job.status==='running'} onCancel={closeOutput} onSaved={closeOutput} formId={outputFormId} onValidityChange={setOutputValid}/>}
         </>}
       </section>

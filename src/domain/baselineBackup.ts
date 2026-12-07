@@ -21,3 +21,8 @@ export interface PortableWorkspaceBackupV9 extends Omit<PortableWorkspaceBackupV
   schemaVersion:9;
   handoverNotes:PortableHandoverData;
 }
+
+export interface PortableWorkspaceBackupV10 extends Omit<PortableWorkspaceBackupV9,'schemaVersion'|'inventory'> {
+  schemaVersion:10;
+  inventory:Omit<PortableWorkspaceBackupV9['inventory'],'orders'>&{orders:Array<PortableWorkspaceBackupV9['inventory']['orders'][number]&{useExistingStock:boolean}>};
+}

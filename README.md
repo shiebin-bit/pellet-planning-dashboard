@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.15 adds an authenticated plant display for the four PMs and daily shift handover notes. Open handover items remain visible across days, with Admin-only recording/handling and Viewer read access. Portable business backups are now V9 and retain handover history.
+Version 0.5.16 adds a configuration-preserving business-data clear, a saved stock-use choice for new SAP orders, and auditable corrections to actual production times. Portable V10 backups retain the new per-order choice alongside the full business history.
 
 ## About
 
@@ -34,7 +34,7 @@ Millplan connects the daily work that otherwise lives across SAP exports, stock 
 
 The Windows desktop application bundles the dashboard, its API and PostgreSQL 16. Install it once and open Millplan from the desktop or Start menu; no separate Node.js or database installation is needed. The same API remains independently runnable for future server deployment. A new installation starts empty; demonstration data is loaded only through an explicit action.
 
-**Reviewed against the implementation: 4 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
+**Reviewed against the implementation: 7 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
 
 ## Preview
 
@@ -73,7 +73,7 @@ Existing PostgreSQL records remain in place when authentication is added. Portab
 - Combine compatible unstarted cards on the same date and PM, or split orders/partial quantities across new cards while preserving every allocation and extra-stock total.
 - In **Timeline**, drag an order into a compatible batch on any PM, or onto a PM label / empty line space to pull it out. Batch quantities, widths and schedules recalculate together; extra stock stays in the source batch. Narrow batches have a scrollable order strip and a **View orders** button. The arrow button offers the same move without dragging. Started, locked or output-recorded batches cannot transfer orders.
 - Copy eligible manual cards to another date with new order references. Linked Excel-order cards are excluded to avoid duplicate demand.
-- Start and finish at the current server time. Record incremental production receipts, pauses with reasons, issues and auditable corrections.
+- Start and finish at the current server time. Admin can correct actual start/end times with a reason when an action was recorded late, without posting output again. Record incremental production receipts, pauses, issues and auditable corrections.
 - Show recorded output and an estimated finish when enough recent, reliable samples exist. Progress is based on entered output; it is not a machine-sensor feed or measured OEE.
 
 ### Plant display and shift handover
@@ -89,7 +89,7 @@ Export the selected planning day to Excel or browser Print / Save as PDF. Date-r
 ## Daily Workflow
 
 1. **Establish or reconcile stock.** Review the latest dated stock report, or maintain the ledger through actual movements. The last count date is visible so old balances are not mistaken for a current physical count.
-2. **Import future SAP orders.** Review the eligible date, packaging counts, exclusions and duplicates before confirming.
+2. **Import future SAP orders.** Choose whether new orders use compatible existing stock, then review eligible dates, packaging counts, exclusions and duplicates before confirming.
 3. **Review demand.** Check reservations, shortages, held/cancelled orders and any import differences requiring attention.
 4. **Prepare a plan.** Generate a reviewed draft or select orders manually. Continue unfinished work before new demand, then replenish applicable MTS targets.
 5. **Record production.** Start the card, enter new receipts as output occurs and complete it with the final cumulative actual quantity.
@@ -117,7 +117,7 @@ Excel import reads saved data and cached formula results. It does not execute ma
 | Stock compatibility | Bags/Bulk, saved bag weight and Medication / FMR / OMED variants are kept separate |
 | Precision | Whole Bags; bulk inventory and order allocations to 0.001 MT; saved bag weight supports MT conversion |
 | Available stock | On hand minus reserved stock |
-| MTO | Produce the remaining order shortage after compatible stock and existing unreceived plans |
+| MTO | Produce the remaining shortage after eligible stock and existing unreceived plans; imports can require own production instead of consuming general stock |
 | MTS | Meet demand and replenish a numeric safety-stock target; PER ADVICE means MTO, and blank policies require confirmation |
 | Extra output | Fixed or percentage extra is configured per stock product and applied once before splitting |
 | Stock ready | Existing compatible stock covers the outstanding requirement; no new production is implied |
@@ -221,7 +221,7 @@ flowchart LR
     UI --> API[Node.js / Express API]
     API --> Rules[Planning and inventory rules]
     API --> DB[(PostgreSQL 16)]
-    DB --> Snapshots[V9 workspace backups]
+    DB --> Snapshots[V10 workspace backups]
     DB --> Dumps[Full PostgreSQL dumps]
     UI --> Reports[Excel and print / PDF reports]
 ```
@@ -271,8 +271,8 @@ A configured Cloudflare Tunnel can route an HTTPS hostname to the local app. The
 
 | Backup | Contents and use |
 | --- | --- |
-| **V9 workspace JSON** | Planning, catalog, settings, orders, inventory/collection history, reviews, progress, accepted batches and continuation plans and shift handover history; download/restore through Settings |
-| **Automatic snapshots** | The desktop API writes V9 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
+| **V10 workspace JSON** | Planning, catalog, settings, orders with stock-use choices, inventory/collection history, reviews, progress, accepted batches, continuation plans and handover history; download/restore through Settings |
+| **Automatic snapshots** | The desktop API writes V10 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
 | **PostgreSQL dump** | Full database recovery, including metadata and command receipts; use the tray's **Back up database…** action; maintainers can also run `.\scripts\backup.ps1` |
 | **Browser-local draft** | Proposal stored in one browser/origin; outside database and workspace backups |
 

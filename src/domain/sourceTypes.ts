@@ -28,6 +28,8 @@ export interface SourceImportInput {
   digest: string;
   asOfDate: string;
   rows: SourceOrderFields[];
+  /** New orders only. Absent means the legacy/default behaviour: use compatible existing stock. */
+  useExistingStock?: boolean;
 }
 
 export interface SourceImportPreviewContext {

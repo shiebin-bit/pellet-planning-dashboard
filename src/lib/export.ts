@@ -17,7 +17,7 @@ export async function exportDatabaseBackup(previous = false) {
   const response = await authFetch(previous ? '/api/backup/previous' : '/api/backup', { cache: 'no-store' });
   if (!response.ok) throw new Error('The database backup could not be downloaded.');
   const backup = await response.json();
-  if (!backup || ![3,4,5,6,7,8,9].includes(backup.schemaVersion)) throw new Error('No database recovery backup is available.');
+  if (!backup || ![3,4,5,6,7,8,9,10].includes(backup.schemaVersion)) throw new Error('No database recovery backup is available.');
   saveBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), previous ? 'millplan-workspace-before-restore.json' : 'millplan-workspace-backup.json');
 }
 export function exportBackup(state: AppState,filename='millplan-workspace-backup.json') {

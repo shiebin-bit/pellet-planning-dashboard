@@ -1,0 +1,80 @@
+import { createTestAuth, cookieFor } from './api-auth-fixture';
+import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
+import { before, beforeEach, after, describe, it } from 'node:test';
+import { randomUUID, createHash } from 'node:crypto';
+import pg from 'pg';
+import { createApp } from '../server/app';
+import { runMigrations } from '../server/migrate';
+import { WorkspaceStore } from '../server/store';
+import { createDefaultSettings } from '../src/domain/defaults';
+import { validatePortableBackupV10 } from '../server/sourceBackup';
+
+const url=process.env.TEST_DATABASE_URL;
+(url?describe:describe.skip)('business operations controls',()=>{
+ let pool:pg.Pool,server:Server,base:string;
+ before(async()=>{
+  const target=new URL(url!);assert.ok(['127.0.0.1','localhost'].includes(target.hostname));assert.match(target.pathname,/test/i);assert.notEqual(target.port,'5434');assert.notEqual(url,process.env.DATABASE_URL);
+  pool=new pg.Pool({connectionString:url,max:5});await runMigrations(pool);
+  await pool.query('TRUNCATE auth_sessions,security_audit,auth_users,command_receipts,history_events,jobs,workspace CASCADE');
+  server=createServer();await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));const address=server.address();assert.ok(address&&typeof address!=='string');base=`http://127.0.0.1:${address.port}`;
+  server.on('request',createApp({store:new WorkspaceStore(pool),auth:createTestAuth(pool),hostPorts:new Set([address.port]),allowedOrigins:new Set([base]),distDir:'Z:/missing'}));
+ });
+ beforeEach(async()=>{await pool.query('TRUNCATE command_receipts,history_events,jobs,workspace CASCADE');await new WorkspaceStore(pool).initialize(createDefaultSettings());});
+ after(async()=>{if(server)await new Promise<void>(resolve=>server.close(()=>resolve()));await pool?.end();});
+ const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
+ async function raw(route:string,value?:unknown,cookie?:string){const response=await fetch(base+route,{method:value===undefined?'GET':'POST',headers:{...(value===undefined?{}:{Origin:base,'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},...(value===undefined?{}:{body:JSON.stringify(value)})});return{status:response.status,body:await response.json()};}
+ async function get(route:string){const response=await raw(route);assert.equal(response.status,200,JSON.stringify(response.body));return response.body;}
+ async function command(value:unknown,expectedRevision?:number,id=randomUUID()){return raw('/api/commands',{expectedRevision:expectedRevision??(await get('/api/workspace')).revision,commandId:id,command:value});}
+ async function ok(value:unknown){const result=await command(value);assert.equal(result.status,200,JSON.stringify(result.body));return result.body;}
+ async function baseline(){const context=await get('/api/data/import-context');await ok({type:'inventory.importStockReports',reports:[{fileName:'fictional-controls.xlsm',sheetName:'daily',digest:hash('controls'),asOfDate:context.asOfDate,stockRows:[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});return context;}
+ function input(context:any,doNo:string,quantity:number,useExistingStock:boolean){return{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash(doNo),asOfDate:context.asOfDate,useExistingStock,rows:[{doNo,materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional farm',quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]};}
+
+ it('retains import stock choices, protects attributed output, corrects receipts and round-trips V10/legacy',async()=>{
+  const context=await baseline(),own=input(context,'FICTION-OWN',100,false);await ok({type:'data.importBatch',inputs:[own,input(context,'FICTION-NORMAL',25,true)]});
+  let orders=(await get('/api/inventory/orders')).orders,order=orders.find((row:any)=>row.doNo==='FICTION-OWN'),normal=orders.find((row:any)=>row.doNo==='FICTION-NORMAL');assert.equal(order.reserved,0);assert.equal(order.netToPlan,100);assert.equal(normal.reserved,25);
+  const source=await get('/api/data/'+order.sourceOrderId);const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId:source.id,sourceOrderVersion:source.version,plannedQuantity:100}],date:context.asOfDate,lineId:'PM1',bin:'',remarks:''}});const jobId=plan.state.jobs[0].id;
+  await ok({type:'job.start',jobId});await ok({type:'production.recordReceipt',jobId,totalActualQuantity:20});
+  orders=(await get('/api/inventory/orders')).orders;order=orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId);assert.equal(order.reserved,20);assert.equal(orders.find((row:any)=>row.doNo==='FICTION-NORMAL').reserved,25);
+  await ok({type:'delivery.record',sourceOrderId:order.sourceOrderId,quantity:10,occurredOn:context.asOfDate,postingKey:'fiction-pickup'});
+  await ok({type:'production.correctJobTotal',jobId,correctedTotalQuantity:15,reason:'Fictional scale correction',postingKey:'fiction-correction'});
+  order=(await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId);assert.equal(order.reserved,5);assert.equal(order.orderNeed,85);assert.equal(order.delivered,10);
+  await ok({type:'data.importBatch',inputs:[{...own,digest:hash('repeat'),useExistingStock:true}]});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
+  const backup=validatePortableBackupV10(await get('/api/backup'));await ok({type:'workspace.restore',backup});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
+  const legacy={...backup,schemaVersion:9,inventory:{...backup.inventory,orders:backup.inventory.orders.map(({useExistingStock:_ignored,...row})=>row)}};await ok({type:'workspace.restore',backup:legacy});assert.ok((await get('/api/inventory/orders')).orders.every((row:any)=>row.useExistingStock===true));
+ });
+
+ it('clears atomically with recovery/config/accounts kept, rejects stale and redundant clears, and retries once',async()=>{
+  const context=await baseline();await ok({type:'data.importBatch',inputs:[input(context,'FICTION-CLEAR',100,false)]});
+  await ok({type:'catalog.create',input:{code:'FICTION-CATALOG',description:'Fictional product',defaultMode:'bulk'}});
+  await ok({type:'job.create',input:{date:context.asOfDate,lineId:'PM2',orderNo:'FICTION-CLEAR-JOB',productCode:'5999',description:'FS 5999 FICTIONAL',mode:'bulk',bagCount:null,quantityMt:1,bin:'',remarks:''}});
+  await ok({type:'handover.create',shiftDate:context.asOfDate,category:'reminder',note:'Fictional handover before reset'});
+  const before=validatePortableBackupV10(await get('/api/backup')),revision=(await get('/api/workspace')).revision,users=(await pool.query('SELECT id FROM auth_users ORDER BY id')).rows;
+  const action={type:'workspace.clearBusinessData',reason:'Fictional isolated reset',confirmation:'DELETE'};
+  assert.equal((await command(action,revision-1)).status,409);assert.equal((await command({...action,confirmation:'delete'})).status,400);
+  await pool.query("CREATE FUNCTION controls_fail_clear() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.payload->>'type'='workspace.businessDataCleared' THEN RAISE EXCEPTION 'Fictional rollback'; END IF; RETURN NEW; END $$");
+  await pool.query('CREATE TRIGGER controls_fail_clear BEFORE INSERT ON history_events FOR EACH ROW EXECUTE FUNCTION controls_fail_clear()');
+  try{assert.equal((await command(action,revision)).status,500);}finally{await pool.query('DROP TRIGGER controls_fail_clear ON history_events');await pool.query('DROP FUNCTION controls_fail_clear()');}
+  assert.deepEqual((await get('/api/backup')).inventory,before.inventory);assert.equal((await get('/api/workspace')).revision,revision);
+  const id=randomUUID();assert.equal((await command(action,revision,id)).status,200);assert.equal((await command(action,revision,id)).status,200);
+  const cleared=await get('/api/backup');assert.equal(cleared.planning.jobs.length,0);assert.equal(cleared.sourceData.orders.length,0);assert.equal(cleared.inventory.ledger.length,0);assert.equal(cleared.handoverNotes.notes.length,0);assert.deepEqual(cleared.inventory.items,before.inventory.items);assert.deepEqual(cleared.planning.settings,before.planning.settings);assert.deepEqual(cleared.planning.catalog,before.planning.catalog);assert.deepEqual((await pool.query('SELECT id FROM auth_users ORDER BY id')).rows,users);
+  const previous=await get('/api/backup/previous');assert.deepEqual(previous.inventory,before.inventory);assert.deepEqual(previous.sourceData,before.sourceData);assert.deepEqual(previous.planning.jobs,before.planning.jobs);assert.deepEqual(previous.handoverNotes,before.handoverNotes);
+  assert.equal((await command(action)).status,409);assert.deepEqual((await get('/api/backup/previous')).inventory,previous.inventory);await ok({type:'workspace.restore',backup:previous});assert.deepEqual((await get('/api/backup')).inventory,before.inventory);
+ });
+
+ it('corrects running/completed actual times without stock replay, rejects invalid times and Viewer writes',async()=>{
+  const context=await baseline();await ok({type:'job.create',input:{date:context.asOfDate,lineId:'PM1',orderNo:'FICTION-TIMES',productCode:'5999',description:'FS 5999 FICTIONAL',mode:'bulk',bagCount:null,quantityMt:1,bin:'',remarks:''}});
+  const jobId=(await get('/api/workspace')).state.jobs[0].id;await ok({type:'job.start',jobId});const locked=(await get('/api/workspace')).state.jobs[0].lockedSegments;
+  const start=new Date(Date.now()-3600000).toISOString();await ok({type:'job.correctActualTimes',jobId,actualStart:start,reason:'Fictional delayed Start'});
+  assert.equal((await command({type:'job.correctActualTimes',jobId,actualStart:new Date(Date.now()+3600000).toISOString(),reason:'Future rejected'})).status,400);
+  await ok({type:'job.complete',jobId,actualQuantityMt:1});const before=await get('/api/backup'),end=new Date(Date.now()-1800000).toISOString();const correction={type:'job.correctActualTimes',jobId,actualStart:start,actualEnd:end,reason:'Fictional delayed Done'};const revision=(await get('/api/workspace')).revision,id=randomUUID();assert.equal((await command(correction,revision,id)).status,200);assert.equal((await command(correction,revision,id)).status,200);
+  const after=await get('/api/backup'),job=after.planning.jobs[0];assert.equal(job.actualStart,start);assert.equal(job.actualEnd,end);assert.equal(job.actualQuantityMt,1);assert.deepEqual(job.lockedSegments,locked);assert.deepEqual(after.inventory,before.inventory);assert.equal(after.planning.events.filter((row:any)=>row.type==='job.actualTimesCorrected').length,2);
+  assert.equal((await command({...correction,actualEnd:new Date(Date.parse(start)-1000).toISOString()})).status,400);
+  assert.equal((await command({...correction,reason:''})).status,400);
+  await cookieFor(base);assert.equal((await raw('/api/admin/users',{username:'controls.viewer',role:'viewer',password:'ViewerPass9'})).status,201);
+  let response=await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username:'controls.viewer',password:'ViewerPass9'})});let cookie=response.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await raw('/api/auth/change-password',{currentPassword:'ViewerPass9',newPassword:'ViewerPass10'},cookie)).status,200);
+  response=await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username:'controls.viewer',password:'ViewerPass10'})});cookie=response.headers.get('set-cookie')!.split(';')[0];
+  for(const value of[correction,{type:'workspace.clearBusinessData',reason:'Denied',confirmation:'DELETE'},{type:'data.importBatch',inputs:[input(context,'DENIED',1,false)]}])assert.equal((await raw('/api/commands',{expectedRevision:(await get('/api/workspace')).revision,commandId:randomUUID(),command:value},cookie)).status,403);
+ });
+});

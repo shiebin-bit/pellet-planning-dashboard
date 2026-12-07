@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { open, mkdir, readdir, readFile, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutomaticBackupAttempt, AutomaticBackupStatus, AutomaticBackupSuccess } from '../src/domain/automaticBackup';
-import { validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8, validatePortableBackupV9 } from './sourceBackup';
+import { validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8, validatePortableBackupV9, validatePortableBackupV10 } from './sourceBackup';
 
 const MAX_PORTABLE_BACKUP_BYTES = 64 * 1024 * 1024;
 const RETRY_DELAY_MS = 15 * 60 * 1_000;
-const MANAGED_FILE = /^millplan-auto-v(?:5|6|7|8|9)-(\d{8}T\d{9}Z)\.json$/;
+const MANAGED_FILE = /^millplan-auto-v(?:5|6|7|8|9|10)-(\d{8}T\d{9}Z)\.json$/;
 
 export interface AutomaticBackupConfig {
   enabled: boolean;
@@ -39,7 +39,7 @@ export class AutomaticBackupService {
     this.now = dependencies.now ?? (() => new Date());
     this.validateBackup = dependencies.validateBackup ?? (value => {
       const version=(value as {schemaVersion?:unknown})?.schemaVersion;
-      if(version===9)validatePortableBackupV9(value);else if(version===8)validatePortableBackupV8(value);else if(version===7)validatePortableBackupV7(value);else if(version===6)validatePortableBackupV6(value);else validatePortableBackupV5(value);
+      if(version===10)validatePortableBackupV10(value);else if(version===9)validatePortableBackupV9(value);else if(version===8)validatePortableBackupV8(value);else if(version===7)validatePortableBackupV7(value);else if(version===6)validatePortableBackupV6(value);else validatePortableBackupV5(value);
     });
     this.retryDelayMs = dependencies.retryDelayMs ?? RETRY_DELAY_MS;
     this.state = config.enabled ? 'idle' : 'disabled';
@@ -65,7 +65,7 @@ export class AutomaticBackupService {
   getStatus(): AutomaticBackupStatus {
     return {
       enabled: this.config.enabled,
-      format: 'portable-v9',
+      format: 'portable-v10',
       intervalHours: this.config.intervalHours,
       retentionCount: this.config.retentionCount,
       state: this.state,
@@ -169,9 +169,9 @@ export class AutomaticBackupService {
   private async findLatestValidBackup(): Promise<AutomaticBackupSuccess | null> {
     const entries = await readdir(this.config.directory, { withFileTypes: true });
     const candidates = entries
-      .filter(entry => entry.isFile() && MANAGED_FILE.test(entry.name))
+      .filter(entry => entry.isFile() && timestampFromManagedFile(entry.name) !== null)
       .map(entry => entry.name)
-      .sort((left, right) => right.localeCompare(left));
+      .sort((left, right) => timestampFromManagedFile(right)!.localeCompare(timestampFromManagedFile(left)!) || right.localeCompare(left));
     for (const fileName of candidates) {
       const details = await this.readValidManagedBackup(fileName);
       if (!details) continue;
@@ -184,9 +184,9 @@ export class AutomaticBackupService {
   private async pruneManagedBackups(): Promise<boolean> {
     const entries = await readdir(this.config.directory, { withFileTypes: true });
     const candidates = entries
-      .filter(entry => entry.isFile() && MANAGED_FILE.test(entry.name))
+      .filter(entry => entry.isFile() && timestampFromManagedFile(entry.name) !== null)
       .map(entry => entry.name)
-      .sort((left, right) => right.localeCompare(left));
+      .sort((left, right) => timestampFromManagedFile(right)!.localeCompare(timestampFromManagedFile(left)!) || right.localeCompare(left));
     const valid: string[] = [];
     for (const fileName of candidates) if (await this.readValidManagedBackup(fileName)) valid.push(fileName);
     let complete = true;
@@ -240,7 +240,7 @@ function attempt(at: Date, result: AutomaticBackupAttempt['result'], code?: stri
 }
 
 export function managedFileName(at: Date): string {
-  return `millplan-auto-v9-${at.toISOString().replace(/[-:.]/g, '')}.json`;
+  return `millplan-auto-v10-${at.toISOString().replace(/[-:.]/g, '')}.json`;
 }
 
 function timestampFromManagedFile(fileName: string): string | null {

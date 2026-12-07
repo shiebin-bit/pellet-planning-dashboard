@@ -9,6 +9,7 @@ import { localDate } from '../lib/format';
 import { confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
 import type { Settings, Downtime, LineId } from '../domain/types';
 import { BackupPanel } from '../components/BackupPanel';
+import { ClearBusinessDataPanel } from '../components/ClearBusinessDataPanel';
 import { StockBrowser } from '../components/InventoryWorkspace';
 import { CatalogPanel } from '../components/CatalogPanel';
 import { UserManagement } from '../components/UserManagement';
@@ -162,7 +163,7 @@ export function SettingsPage() {
     <div {...panelProps('users')}><UserManagement/></div>
     {window.millplanDesktop && <div {...panelProps('desktop')}><DesktopSettingsPanel/></div>}
     {storageMode==='database'&&<div {...panelProps('stock')}><section className="panel form-panel"><h2>Stock policies</h2><p>Set per-product bag weight, make-for-stock targets and production extra. Each change saves separately.</p><StockBrowser policiesOnly/></section></div>}
-    <div {...panelProps('backup')} className="settings-backup-layout"><BackupPanel/><div className="reset-area"><h4>Reset sample schedule</h4><p>{storageMode==='database'?'Replaces all database records with the demo for the selected day. A recovery copy is kept.':'Replaces all locally saved records with the original demo for the selected day.'}</p>{confirmReset?<div className="reset-confirm"><strong>Replace the {storageMode==='database'?'database':'local'} workspace?</strong><button type="button" className="button danger" disabled={mutationLocked||hasConflict} onClick={async()=>{if(await resetDemo())setConfirmReset(false);}}>Replace with demo</button><button type="button" className="text-link" disabled={mutationLocked} onClick={()=>setConfirmReset(false)}>Keep my records</button></div>:<button type="button" className="text-link danger-text" disabled={mutationLocked||hasConflict} onClick={()=>setConfirmReset(true)}><RotateCcw size={14}/>Reset demo</button>}</div></div>
+    <div {...panelProps('backup')} className="settings-backup-layout"><BackupPanel/><div className="settings-maintenance-actions"><ClearBusinessDataPanel/><div className="reset-area"><h4>Reset sample schedule</h4><p>{storageMode==='database'?'Replaces all database records with the demo for the selected day. A recovery copy is kept.':'Replaces all locally saved records with the original demo for the selected day.'}</p>{confirmReset?<div className="reset-confirm"><strong>Replace the {storageMode==='database'?'database':'local'} workspace?</strong><button type="button" className="button danger" disabled={mutationLocked||hasConflict} onClick={async()=>{if(await resetDemo())setConfirmReset(false);}}>Replace with demo</button><button type="button" className="text-link" disabled={mutationLocked} onClick={()=>setConfirmReset(false)}>Keep my records</button></div>:<button type="button" className="text-link danger-text" disabled={mutationLocked||hasConflict} onClick={()=>setConfirmReset(true)}><RotateCcw size={14}/>Reset demo</button>}</div></div></div>
     <p className="settings-footnote">Running and completed tasks keep their locked schedule. Switching settings sections keeps your drafts.</p>
   </div>;
 }

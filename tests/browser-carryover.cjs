@@ -51,7 +51,7 @@ async function fits(locator) {
   const yesterday = addDays(today, -1), through = addDays(tomorrow, 1);
   let browser, page;
   try {
-    assert.equal(original.schemaVersion, 9, 'Carryover coverage requires the V9 workspace');
+    assert.equal(original.schemaVersion, 10, 'Carryover coverage requires the V10 workspace');
     const clean = {
       ...original,
       planning: { ...original.planning, jobs: [], events: [], settings: {
@@ -150,7 +150,7 @@ async function fits(locator) {
     assert.equal(runningAfter.actualStart, runningBefore.actualStart); assert.equal(runningAfter.actualEnd, runningBefore.actualEnd);
     assert.deepEqual(runningAfter.lockedSegments, runningBefore.lockedSegments, 'Continuation does not replace historical locks');
     assert.equal(runningAfter.status, 'running'); assert.ok(runningAfter.continuationPlan.segments.length);
-    const backup = await json('/api/backup'); assert.equal(backup.schemaVersion, 9);
+    const backup = await json('/api/backup'); assert.equal(backup.schemaVersion, 10);
     assert.equal(backup.dailyPlanning.continuationReservations.length, 1);
     const reservation = backup.dailyPlanning.continuationReservations[0];
     assert.equal(reservation.jobId, runningId); assert.equal(reservation.lineId, 'PM2'); assert.equal(reservation.remainingQuantity, 6);

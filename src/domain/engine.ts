@@ -396,6 +396,34 @@ export function startJob(
   );
 }
 
+export function correctActualTimes(state:AppState,id:string,actualStartIso:string,actualEndIso:string|undefined,reason:string,nowIso=new Date().toISOString()):AppState {
+  const current=requireJob(state,id);
+  if(current.status!=="running"&&current.status!=="completed")throw new Error("Only a running or completed job can have actual times corrected.");
+  assertIsoDateTime(actualStartIso,"Actual start");assertIsoDateTime(nowIso,"Correction time");
+  const actualStart=new Date(actualStartIso).toISOString(),now=new Date(nowIso).toISOString();
+  let actualEnd:string|null=null;
+  if(current.status==="completed"){
+    if(!actualEndIso)throw new Error("Completed production requires an actual end time.");
+    assertIsoDateTime(actualEndIso,"Actual end");actualEnd=new Date(actualEndIso).toISOString();
+  }else if(actualEndIso!==undefined)throw new Error("A running job cannot have an actual end time.");
+  if(Date.parse(actualStart)>Date.parse(now)||actualEnd&&Date.parse(actualEnd)>Date.parse(now))throw new Error("Actual production times cannot be in the future.");
+  if(actualEnd&&Date.parse(actualEnd)<Date.parse(actualStart))throw new Error("Actual end cannot be earlier than actual start.");
+  const intervalEnd=actualEnd??now;
+  for(const pause of current.pauseIntervals??[]){
+    if(Date.parse(pause.pausedAt)<Date.parse(actualStart)||Date.parse(pause.pausedAt)>Date.parse(intervalEnd))throw new Error("Recorded pauses must remain inside the corrected actual times.");
+    if(pause.resumedAt===null){if(current.status!=="running")throw new Error("Completed production cannot contain an open pause.");}
+    else if(Date.parse(pause.resumedAt)<Date.parse(pause.pausedAt)||Date.parse(pause.resumedAt)>Date.parse(intervalEnd))throw new Error("Recorded pauses must remain inside the corrected actual times.");
+  }
+  const overlap=state.jobs.find(job=>job.id!==id&&job.lineId===current.lineId&&(job.status==="running"||job.status==="completed")&&job.actualStart&&(
+    Date.parse(actualStart)<Date.parse(job.actualEnd??now)&&Date.parse(job.actualStart)<Date.parse(intervalEnd)
+  ));
+  if(overlap)throw new Error(`Actual production overlaps another job on ${current.lineId}.`);
+  const normalizedReason=requiredText(reason,"Correction reason");
+  const corrected={...current,actualStart,actualEnd,updatedAt:now};
+  const jobs=state.jobs.map(job=>job.id===id?corrected:job);
+  return withEvent(state,jobs,event("job.actualTimesCorrected",`Corrected actual production times for order ${current.orderNo}: ${normalizedReason}.`,id,now,getJobHistoryChanges(current,corrected)));
+}
+
 export function completeJob(
   state: AppState,
   id: string,

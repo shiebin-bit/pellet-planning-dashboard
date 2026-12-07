@@ -60,6 +60,7 @@ interface OrderRow {
   admission_target_date:string|Date|null;
   admission_priority_ordinal:number|null;
   manual_notes:string;
+  use_existing_stock:boolean;
 }
 
 interface BalanceRow { item_id: string; medication: string; fmr_omed: string; quantity_scaled: string }
@@ -654,7 +655,7 @@ export async function getOrderProgress(pool: pg.Pool, state: AppState): Promise<
         reserved: scaledToQuantity(row.unit, reserved), orderNeed: scaledToQuantity(row.unit, need), scheduledUnreceived: scaledToQuantity(row.unit, Math.max(0, scheduled)),
         netToPlan: scaledToQuantity(row.unit, netToPlan), historicalStatus: row.historical_status,
         needsReview, planningEligible: Boolean(row.admission_batch_id && row.historical_status === "pending" && row.planning_control === "active" && !needsReview && netToPlan > 0),
-        manualNotes: row.manual_notes,
+        manualNotes: row.manual_notes,useExistingStock:row.use_existing_stock,
         planningControl: row.planning_control, ...(row.planning_control_reason ? { planningControlReason: row.planning_control_reason } : {}) });
     }
     await client.query("COMMIT");
@@ -790,16 +791,19 @@ export async function recalculateReservations(client: pg.PoolClient, nowIso: str
     || dbDate(a.admission_target_date??a.due_date).localeCompare(dbDate(b.admission_target_date??b.due_date))
     || (a.admission_priority_ordinal??Number.MAX_SAFE_INTEGER)-(b.admission_priority_ordinal??Number.MAX_SAFE_INTEGER)
     || dbDate(a.due_date).localeCompare(dbDate(b.due_date)) || a.source_order_id.localeCompare(b.source_order_id));
-  for (const order of sorted) {
+  const reserve=(order:OrderRow,restricted:boolean)=>{
     const ordered = numeric(order.ordered_quantity_scaled);
     const delivered = order.historical_status === "out" ? ordered : movementTotals.get(order.source_order_id)?.delivered ?? 0;
     const remaining = Math.max(0, ordered - delivered);
     const key = bucketKey(order.item_id, order.medication, order.fmr_omed);
     const reservable = Boolean(order.admission_batch_id) && (order.planning_control === "active" || order.planning_control === "hold");
-    const reserved = reservable ? Math.min(remaining, available.get(key) ?? 0) : 0;
+    const entitlement=restricted?Math.max(0,(movementTotals.get(order.source_order_id)?.produced??0)-delivered):Number.POSITIVE_INFINITY;
+    const reserved = reservable ? Math.min(remaining,entitlement, available.get(key) ?? 0) : 0;
     allocations.set(order.source_order_id, reserved);
     available.set(key, (available.get(key) ?? 0) - reserved);
-  }
+  };
+  for(const order of sorted.filter(row=>!row.use_existing_stock))reserve(order,true);
+  for(const order of sorted.filter(row=>row.use_existing_stock))reserve(order,false);
   await client.query("DELETE FROM inventory_reservations WHERE source_order_id NOT IN (SELECT source_order_id FROM inventory_orders)");
   for (let offset=0;offset<orders.length;offset+=1000) {
     const rows=orders.slice(offset,offset+1000).map(order=>({source_order_id:order.source_order_id,item_id:order.item_id,medication:order.medication,fmr_omed:order.fmr_omed,quantity_scaled:allocations.get(order.source_order_id)??0,updated_at:nowIso}));

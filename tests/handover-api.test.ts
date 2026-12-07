@@ -7,7 +7,7 @@ import { createApp } from '../server/app';
 import { runMigrations } from '../server/migrate';
 import { WorkspaceStore } from '../server/store';
 import { createDefaultSettings } from '../src/domain/defaults';
-import { validatePortableBackupV9 } from '../server/sourceBackup';
+import { validatePortableBackupV10 } from '../server/sourceBackup';
 
 const databaseUrl=process.env.TEST_DATABASE_URL;
 const integration=databaseUrl?describe:describe.skip;
@@ -51,10 +51,10 @@ integration('daily handover API',()=>{
     assert.equal((await command(0,'backup-handover',{type:'handover.create',shiftDate:'2026-12-04',category:'reminder',note:'Check handover backup'})).status,200);
     assert.equal((await raw('/api/handover?status=open&page=1',undefined,viewerCookie)).status,200);
     assert.equal((await raw('/api/commands',{expectedRevision:1,commandId:'viewer-handover',command:{type:'handover.resolve',handoverId:'missing'}},viewerCookie)).status,403);
-    const backup=validatePortableBackupV9((await get('/api/backup')).body);assert.equal(backup.handoverNotes.notes.length,1);
+    const backup=validatePortableBackupV10((await get('/api/backup')).body);assert.equal(backup.handoverNotes.notes.length,1);
     const {handoverNotes:_ignored,...legacyFields}=backup;const legacy={...legacyFields,schemaVersion:8};
     assert.equal((await command(1,'restore-v8',{type:'workspace.restore',backup:legacy})).status,200);assert.equal((await get('/api/handover?status=open&page=1')).body.total,0);
-    const previous=validatePortableBackupV9((await get('/api/backup/previous')).body);assert.equal(previous.handoverNotes.notes.length,1);
+    const previous=validatePortableBackupV10((await get('/api/backup/previous')).body);assert.equal(previous.handoverNotes.notes.length,1);
     assert.equal((await command(2,'restore-v9',{type:'workspace.restore',backup:previous})).status,200);assert.equal((await get('/api/handover?status=open&page=1')).body.total,1);
   });
 

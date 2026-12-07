@@ -21,7 +21,7 @@ describe('automatic portable V9 backups', () => {
     await service.runDueBackup();
 
     const files = await readdir(directory);
-    assert.deepEqual(files, ['millplan-auto-v9-20261104T010203456Z.json']);
+    assert.deepEqual(files, ['millplan-auto-v10-20261104T010203456Z.json']);
     assert.deepEqual(JSON.parse(await readFile(path.join(directory, files[0]), 'utf8')), { schemaVersion: 5, marker: 'complete' });
     const status = service.getStatus();
     assert.equal(status.state, 'idle');
@@ -86,7 +86,7 @@ describe('automatic portable V9 backups', () => {
     const service = automaticBackup(directory, clock.now, async () => ({ schemaVersion: 5 }));
     await service.start();
     assert.deepEqual(service.getStatus(), {
-      enabled: true, format: 'portable-v9', intervalHours: 24, retentionCount: 14, state: 'degraded',
+      enabled: true, format: 'portable-v10', intervalHours: 24, retentionCount: 14, state: 'degraded',
       lastAttempt: { at: clock.now().toISOString(), result: 'failed', code: 'DIRECTORY_UNAVAILABLE', sanitizedMessage: 'The automatic backup directory is unavailable.' },
       lastSuccess: null, nextAttemptAt: '2026-11-04T03:45:00.000Z',
     });

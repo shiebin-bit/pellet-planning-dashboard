@@ -8,7 +8,7 @@ import pg from 'pg';
 import { runMigrations } from '../server/migrate';
 import { WorkspaceStore } from '../server/store';
 import { AutomaticBackupService } from '../server/automaticBackup';
-import { validatePortableBackupV9 } from '../server/sourceBackup';
+import { validatePortableBackupV10 } from '../server/sourceBackup';
 import { createDefaultSettings } from '../src/domain/defaults';
 import type { Command } from '../src/domain/commands';
 import type { InventoryWorkbookInput } from '../src/domain/inventoryTypes';
@@ -50,7 +50,7 @@ integration('automatic V9 recovery against PostgreSQL', () => {
       await service.start(); await service.runDueBackup(); await service.close();
       assert.equal(service.getStatus().state, 'idle'); assert.equal((await store.getWorkspace()).revision, revision);
       const files = (await readdir(directory)).filter(file => file.endsWith('.json')); assert.equal(files.length, 1);
-      const saved = validatePortableBackupV9(JSON.parse(await readFile(path.join(directory, files[0]), 'utf8')));
+      const saved = validatePortableBackupV10(JSON.parse(await readFile(path.join(directory, files[0]), 'utf8')));
       assert.deepEqual(saved.planning, expected.planning); assert.deepEqual(saved.sourceData, expected.sourceData); assert.deepEqual(saved.inventory, expected.inventory); assert.deepEqual(saved.productionProgress, expected.productionProgress);
       assert.deepEqual(saved.baselineHistory, expected.baselineHistory); assert.deepEqual(saved.dailyPlanning, expected.dailyPlanning);
       assert.deepEqual(saved.handoverNotes, expected.handoverNotes);

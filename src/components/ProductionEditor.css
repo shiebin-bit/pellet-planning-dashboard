@@ -291,3 +291,8 @@
     display: none!important;
   }
 }
+.actual-times-action { margin-top: 14px; }
+.business-clear-dialog .editor-body, .actual-times-dialog .editor-body { display: grid; gap: 18px; }
+.business-clear-dialog .editor-body p, .actual-times-dialog .editor-body p { margin: 0; line-height: 1.65; }
+.import-stock-choice { padding: 16px; margin: 16px 0; border: 1px solid var(--border); border-radius: 6px; }
+.import-stock-choice .field-help { margin: 9px 0 0; }

@@ -172,6 +172,8 @@ Baseline does not create orders or interpret DONE, OUT, HOLD or CANCEL in the lo
 
 The server rechecks the date when saving. If midnight changes the eligible day after preview, keep the file selected and preview it again. No matching future orders means there is no batch to save.
 
+**Choose whether new orders use existing stock.** The SAP import includes **Use existing stock to fulfil new orders**, checked by default. Leave it checked to reserve compatible available stock and plan only the shortage. Uncheck it when these orders must be produced separately: general stock stays in the ledger, but does not reduce their production requirement. Production allocated to those orders is still reserved for later collection. The choice is saved per new order and shown under **Stock choice** in its details. Re-importing an existing order does not change its saved choice. Changing the checkbox after preview requires a new preview.
+
 ### 4.4 Duplicate orders and changed SAP values
 
 An order is identified by **DO number + complete Material code**. Re-importing an existing identity does not overwrite its quantity, date, status, manual fields, production or collection records. A missing row in a later workbook does not delete the order or mark it OUT.
@@ -441,6 +443,12 @@ For an inventory-linked card, only the unposted difference is added to stock. Fo
 
 For an incorrect recorded quantity, use **Correct output** in the applicable stock movement with a reason. For supported completed-card changes, use **Edit actual output** and review the effect before saving. Original records are retained; avoid compensating with unrelated movements. An unlinked manual card's actual-output record alone should not be treated as a stock receipt.
 
+### Correct a late Start or Done time
+
+Admin can open a running or completed card, select **Production → Correct actual times**, enter the true start and (for a completed card) end in Malaysia time, and provide a reason. Select **Save corrected times**. A running card has no editable end: complete it with its final output first if production has finished.
+
+Future times, an end before the start, pauses outside the corrected interval and overlapping actual production on the same PM are rejected. The correction retains the card status, quantities, receipt/collection dates and existing schedule constraints. It does not add stock again. **Activity** retains the previous values, corrected values and reason. For an output mistake, use the quantity-correction workflow instead.
+
 ### Progress and estimated finish
 
 Actual progress comes from recorded receipts, not from time passing. An **Estimated finish** appears only when there are enough recent, reliable production samples: at least three increasing live records covering at least 15 minutes of active time, with the latest within 20 minutes. Pauses, corrections or stale/insufficient samples can suppress the estimate.
@@ -545,7 +553,7 @@ Configure extra output as a fixed quantity or percentage where needed; no settin
 
 ### Download a backup
 
-Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V9** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
+Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V10** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
 
 Automatic backup status shows recent success, the next attempt and failures. The desktop application creates a copy every **24 hours** and retains **14** managed successful snapshots; the maintainer can change these settings. The host must be running. Keep a protected copy outside the host disk as well.
 
@@ -561,6 +569,14 @@ Restoration is a maintenance operation: it **replaces**, rather than merges with
 Older versions can omit inventory, reviews or accepted-batch/continuation records. Read the warnings; old orders without admission information do not silently become new auto-planning demand. Full PostgreSQL disaster recovery is handled by the maintainer using the [operations guide](OPERATIONS.md).
 
 Do not use **Reset demo** in a working company workspace. It is for intentionally replacing data with fictional demonstration content. Backups/reports may contain customer and company data; store them in the approved location and do not upload them to the public source repository. Admin manages account access; Viewer can export reports but cannot download or restore database backups.
+
+### Delete business data while keeping configuration
+
+Admin can use **Settings → Backup & recovery → Delete existing data** to start a genuinely empty workspace without loading demo records. Download a separate backup first and coordinate with other users. Review the deleted/kept lists, enter a reason, type **DELETE**, check the acknowledgement and select **Delete business data**.
+
+This deletes planning and actual records, orders/imports, stock balances/movements, reservations, collections, daily stock history and handover notes for the shared workspace. It keeps the product catalog, stock product definitions, safety-stock/extra-output policies, production settings, working calendar and user accounts. The pre-deletion business graph is retained under **Download previous workspace**; it can be restored through the normal backup flow. Another replacement can supersede this recovery copy, so download it when needed. A redundant clear of an already empty workspace is rejected.
+
+After deleting, import a new stock baseline and then SAP orders before generating a fresh plan. This device's saved planning draft is cleared; drafts on other devices become stale and must be regenerated. Routine daily imports do not require deletion.
 
 ## 13. Troubleshooting
 

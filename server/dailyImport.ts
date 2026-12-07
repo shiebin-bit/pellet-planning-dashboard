@@ -224,7 +224,7 @@ async function applyLatestProjection(client: pg.PoolClient, importedThrough:stri
   }
 }
 
-async function upsertProjectionOrder(client: pg.PoolClient, state: AppState, sourceOrderId: string, fields: SourceOrderFields, rawStatus: string, asOfDate: string, nowIso: string): Promise<void> {
+async function upsertProjectionOrder(client: pg.PoolClient, state: AppState, sourceOrderId: string, fields: SourceOrderFields, rawStatus: string, asOfDate: string, nowIso: string,useExistingStock=true): Promise<void> {
   const item = await upsertWorkbookItem(client, state, sourceAsStock(fields), nowIso, false);
   const current = await client.query<{ historical_status: 'pending'|'done'|'out'; planning_control: PlanningControl; planning_control_reason: string|null;ordered_quantity_scaled:string }>('SELECT historical_status,planning_control,planning_control_reason,ordered_quantity_scaled::text FROM inventory_orders WHERE source_order_id=$1 FOR UPDATE', [sourceOrderId]);
   const token = rawStatus.trim().toUpperCase();
@@ -251,12 +251,12 @@ async function upsertProjectionOrder(client: pg.PoolClient, state: AppState, sou
     if(ordered<Number(actual.rows[0].total)){ordered=Number(current.rows[0].ordered_quantity_scaled);control='review';controlReason='Reported quantity is below recorded production or collection';needsReview=true;}
   }
   await client.query(
-    `INSERT INTO inventory_orders(source_order_id,workspace_id,item_id,due_date,ordered_quantity_scaled,medication,fmr_omed,historical_status,needs_review,planning_control,planning_control_reason,planning_control_updated_at,created_at,updated_at)
-     VALUES($1,1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz,$11::timestamptz,$11::timestamptz)
+    `INSERT INTO inventory_orders(source_order_id,workspace_id,item_id,due_date,ordered_quantity_scaled,medication,fmr_omed,historical_status,needs_review,planning_control,planning_control_reason,planning_control_updated_at,created_at,updated_at,use_existing_stock)
+     VALUES($1,1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz,$11::timestamptz,$11::timestamptz,$12)
      ON CONFLICT(source_order_id) DO UPDATE SET item_id=EXCLUDED.item_id,due_date=CASE WHEN inventory_orders.manual_due_date THEN inventory_orders.due_date ELSE EXCLUDED.due_date END,
        ordered_quantity_scaled=EXCLUDED.ordered_quantity_scaled,historical_status=EXCLUDED.historical_status,needs_review=inventory_orders.needs_review OR EXCLUDED.needs_review,
        planning_control=EXCLUDED.planning_control,planning_control_reason=EXCLUDED.planning_control_reason,planning_control_updated_at=EXCLUDED.planning_control_updated_at,updated_at=EXCLUDED.updated_at`,
-    [sourceOrderId, item.id, fields.deliveryDate, ordered, normalizeBucketText(fields.medication), normalizeBucketText(fields.fmrOmed), status, needsReview, control, controlReason, nowIso],
+    [sourceOrderId, item.id, fields.deliveryDate, ordered, normalizeBucketText(fields.medication), normalizeBucketText(fields.fmrOmed), status, needsReview, control, controlReason, nowIso,useExistingStock],
   );
 }
 
@@ -267,7 +267,7 @@ export async function syncSapOrders(client: pg.PoolClient, input: SourceImportIn
     const current = await client.query<{ historical_status:string; planning_control:PlanningControl }>('SELECT historical_status,planning_control FROM inventory_orders WHERE source_order_id=$1', [id]);
     if (current.rowCount) continue; // SAP append never regresses established operational/history state.
     const stale = fields.deliveryDate < input.asOfDate;
-    await upsertProjectionOrder(client, { catalog: [] } as unknown as AppState, id, fields, '', input.asOfDate, nowIso);
+    await upsertProjectionOrder(client, { catalog: [] } as unknown as AppState, id, fields, '', input.asOfDate, nowIso,input.useExistingStock??true);
     if (stale) await client.query(`UPDATE inventory_orders SET planning_control='review',planning_control_reason='New SAP order is already overdue',planning_control_updated_at=$2::timestamptz,needs_review=true WHERE source_order_id=$1`, [id, nowIso]);
   }
 }

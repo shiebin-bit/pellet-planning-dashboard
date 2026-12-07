@@ -24,7 +24,7 @@ Publish the actual versioned NSIS installer, `latest.yml` and its `.exe.blockmap
 
 Release publishing starts when a maintainer pushes a matching version tag such as `v0.5.1`. The tag workflow waits for both verification and Windows packaging, downloads **Millplan-Windows-x64** from that same run, verifies the tag/version and installer SHA-512 against the manifest, and creates a draft with the installer, blockmap, `latest.yml` and SHA256 checksums before publishing it. Publishing credentials are scoped to the release job. Ordinary branch pushes do not publish. Maintainers can edit the generated release notes afterward. If publishing fails, use the successful run’s artifact to finish the draft manually; do not distribute an updater-enabled installer while its release is missing metadata or the matching EXE.
 
-The updater-enabled version must be installed manually once on 0.4.x machines. Subsequent updates use the existing installation location and retain `%LOCALAPPDATA%\FFM\MillPlan`. Maintain a verified backup before upgrading, especially when a release contains a database migration. Migration 018 adds a separate manual-notes column without rewriting imported SAP fields. Portable V9 preserves these notes; older formats restore them as empty strings. Company endpoint policy, proxies or blocked GitHub download hosts may still require IT support or a manually downloaded installer.
+The updater-enabled version must be installed manually once on 0.4.x machines. Subsequent updates use the existing installation location and retain `%LOCALAPPDATA%\FFM\MillPlan`. Maintain a verified backup before upgrading, especially when a release contains a database migration. Migration 018 adds a separate manual-notes column without rewriting imported SAP fields. Portable V10 preserves these notes; older formats restore them as empty strings. Company endpoint policy, proxies or blocked GitHub download hosts may still require IT support or a manually downloaded installer.
 
 ## Data and configuration
 
@@ -34,7 +34,7 @@ All mutable files live under `%LOCALAPPDATA%\FFM\MillPlan`, outside the installa
 | --- | --- |
 | `config/desktop.json` | Desktop ports, exact allowed origins and Windows-encrypted database credential |
 | `postgres/data/` | PostgreSQL cluster; do not edit, move or delete while running |
-| `backups/automatic/` | Managed portable V9 snapshots |
+| `backups/automatic/` | Managed portable V10 snapshots |
 | `backups/database/` | Full database dumps |
 | `logs/` | Desktop and PostgreSQL startup/shutdown diagnostics |
 
@@ -67,11 +67,11 @@ PostgreSQL stays on major version 16. A future major upgrade requires a separate
 
 Backup downloads, recovery and desktop tray backup/folder actions require a signed-in Admin. Scheduled snapshots and host-local maintenance commands run with the trusted Windows user's operating-system privileges.
 
-**Portable workspace:** Settings → Backup & recovery → Download backup. V9 includes planning, settings, products, source orders/versions, import reviews, stock ledger, collection records, progress samples/resets, retained daily history, accepted SAP batches, continuation plans and shift handover notes. It omits database migration history, command receipts, revision metadata, recovery copies and browser-only drafts. Restoration previews and replaces the workspace rather than merging. V1–V8 remain readable with warnings about absent sections; old orders without acceptance metadata do not automatically enter the new-demand queue.
+**Portable workspace:** Settings → Backup & recovery → Download backup. V10 includes per-order stock choices, planning, settings, products, source orders/versions, import reviews, stock ledger, collection records, progress samples/resets, retained daily history, accepted SAP batches, continuation plans and shift handover notes. It omits database migration history, command receipts, revision metadata, recovery copies and browser-only drafts. Restoration previews and replaces the workspace rather than merging. V1–V9 remain readable with warnings about absent sections; old orders without acceptance metadata do not automatically enter the new-demand queue.
 
-**Automatic snapshots:** the desktop API creates V9 JSON snapshots every 24 hours by default and retains 14 successful managed copies. The first enabled start queues a copy immediately. On later starts, a missed interval produces one catch-up copy. Settings displays success/failure and the next attempt. The process must be running; there are no backups while the PC is off. Existing validated V5–V9 snapshots remain discoverable. Writes use exclusive temporary files, sync and atomic rename before managed-file pruning. Manual files are not pruned. Failures retain earlier backups and retry after 15 minutes.
+**Automatic snapshots:** the desktop API creates V10 JSON snapshots every 24 hours by default and retains 14 successful managed copies. The first enabled start queues a copy immediately. On later starts, a missed interval produces one catch-up copy. Settings displays success/failure and the next attempt. The process must be running; there are no backups while the PC is off. Existing validated V5–V10 snapshots remain discoverable. Writes use exclusive temporary files, sync and atomic rename before managed-file pruning. Manual files are not pruned. Failures retain earlier backups and retry after 15 minutes.
 
-**Full PostgreSQL dump:** includes database tables, account password hashes, security audit, receipts, recovery metadata and migrations; live `auth_sessions` rows are excluded so restored copies cannot reuse sessions. Protect these dumps as credentials. Portable V9 snapshots contain business data only: they omit accounts, passwords, sessions and security audit, and their restore leaves authentication intact. Use the desktop database-backup action or this source-checkout helper:
+**Full PostgreSQL dump:** includes database tables, account password hashes, security audit, receipts, recovery metadata and migrations; live `auth_sessions` rows are excluded so restored copies cannot reuse sessions. Protect these dumps as credentials. Portable V10 snapshots contain business data only: they omit accounts, passwords, sessions and security audit, and their restore leaves authentication intact. Use the desktop database-backup action or this source-checkout helper:
 
 ```powershell
 .\scripts\backup.ps1

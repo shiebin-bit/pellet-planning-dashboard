@@ -1,4 +1,4 @@
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9 } from './baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9,PortableWorkspaceBackupV10 } from './baselineBackup';
 import type { HandoverCategory } from './handover';
 import {
   cancelJob,
@@ -17,6 +17,7 @@ import {
   resolveJobIssue,
   resumeJob,
   startJob,
+  correctActualTimes,
   setCatalogProductActive,
   updateCatalogProduct,
   updateJob,
@@ -67,6 +68,7 @@ export type Command =
   | { type: "job.update"; jobId: string; patch: Partial<JobInput> }
   | { type: "job.move"; jobId: string; toLineId: LineId; beforeJobId?: string }
   | { type: "job.start"; jobId: string }
+  | { type: "job.correctActualTimes"; jobId: string; actualStart: string; actualEnd?: string; reason: string }
   | { type: "job.createFromSource"; input: CreateJobFromSourceInput }
   | { type: "job.createFromSources"; input: CreateJobFromSourcesInput }
   | { type: "job.complete"; jobId: string; actualQuantityMt: number; completionNote?: string }
@@ -92,8 +94,9 @@ export type Command =
   | { type: "data.setOrderNotes"; sourceOrderId: string; notes: string }
   | { type: "handover.create"; shiftDate: string; category: HandoverCategory; note: string; lineId?: LineId; jobId?: string; sourceOrderId?: string }
   | { type: "handover.resolve"; handoverId: string }
-  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 }
+  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableWorkspaceBackupV10 }
   | { type: "workspace.resetDemo"; date: string }
+  | { type: "workspace.clearBusinessData"; reason: string; confirmation: "DELETE" }
   | { type: "workspace.undoLastMove" };
 
 export interface WorkspaceEnvelope {
@@ -125,6 +128,7 @@ export function executeCommand(
     case "job.update": return updateJob(state, command.jobId, command.patch);
     case "job.move": return moveJob(state, command.jobId, command.toLineId, command.beforeJobId, context.nowIso ?? new Date().toISOString());
     case "job.start": return startJob(state, command.jobId, context.nowIso ?? new Date().toISOString());
+    case "job.correctActualTimes": return correctActualTimes(state,command.jobId,command.actualStart,command.actualEnd,command.reason,context.nowIso??new Date().toISOString());
     case "job.complete":
       return completeJob(
         state,
@@ -177,6 +181,7 @@ export function executeCommand(
     case "handover.resolve":
     case "workspace.restore":
     case "workspace.resetDemo":
+    case "workspace.clearBusinessData":
     case "workspace.undoLastMove":
       throw new Error(`${command.type} requires a trusted workspace provider.`);
     default: throw new Error(`${command.type} requires a trusted database workspace.`);
@@ -187,6 +192,15 @@ export function parseCommand(value: unknown): Command {
   const source = object(value, "command");
   const type = text(source.type, "command.type", 80);
   switch (type) {
+    case "job.correctActualTimes": {
+      exact(source,["type","jobId","actualStart","reason","actualEnd"],"command",true);
+      return {type,jobId:id(source.jobId,"command.jobId"),actualStart:timestamp(source.actualStart,"command.actualStart"),...(has(source,"actualEnd")?{actualEnd:timestamp(source.actualEnd,"command.actualEnd")}:{ }),reason:trimmedText(source.reason,"command.reason",1000)};
+    }
+    case "workspace.clearBusinessData": {
+      exact(source,["type","reason","confirmation"],"command");
+      if(source.confirmation!=="DELETE")throw new Error("command.confirmation must be DELETE.");
+      return {type,reason:trimmedText(source.reason,"command.reason",1000),confirmation:"DELETE"};
+    }
     case 'inventory.importStockReports':
     case 'inventory.importDailyReports':
     case 'data.importBatch':
@@ -396,7 +410,7 @@ export function parseCommand(value: unknown): Command {
       return parseImportReviewCommand(value);
     case "workspace.restore":
       exact(source, ["type", "backup"], "command");
-      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 };
+      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableWorkspaceBackupV10 };
       return { type, backup: validateWorkspaceBackup(source.backup) };
     case "workspace.resetDemo":
       exact(source, ["type", "date"], "command");
@@ -540,7 +554,7 @@ function quantityMode(value: unknown, path: string): "bags" | "bulk" {
 
 function sourceImportInput(value: unknown, path: string): SourceImportInput {
   const source = object(value, path);
-  exact(source, ["fileName", "sheetName", "digest", "asOfDate", "rows"], path);
+  exact(source, ["fileName", "sheetName", "digest", "asOfDate", "rows","useExistingStock"], path,true);
   const rows = array(source.rows, `${path}.rows`, 2_000).map((value, index) => {
     const rowPath = `${path}.rows[${index}]`;
     const row = object(value, rowPath);
@@ -580,6 +594,7 @@ function sourceImportInput(value: unknown, path: string): SourceImportInput {
     digest: sha256(source.digest, `${path}.digest`),
     asOfDate: date(source.asOfDate, `${path}.asOfDate`),
     rows,
+    useExistingStock: has(source,"useExistingStock")?boolean(source.useExistingStock,`${path}.useExistingStock`):true,
   };
 }
 
@@ -618,8 +633,8 @@ function sha256(value: unknown, path: string): string {
 function plainPortableV3(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const source = value as Record<string, unknown>;
-  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8&&source.schemaVersion!==9) return false;
-  exact(source, source.schemaVersion === 9
+  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8&&source.schemaVersion!==9&&source.schemaVersion!==10) return false;
+  exact(source, source.schemaVersion === 9||source.schemaVersion===10
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning","handoverNotes"]
     : source.schemaVersion === 8 || source.schemaVersion === 7
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning"]

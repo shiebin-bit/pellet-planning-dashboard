@@ -109,12 +109,14 @@ function stockReport(value: unknown, path: string, acceptLegacyEmptyOrders: bool
 }
 
 function sourceImport(value: unknown, path: string): SourceImportInput {
-  const root = object(value, path); exact(root, ['fileName', 'sheetName', 'digest', 'asOfDate', 'rows'], path);
+  const root = object(value, path); rejectUnknown(root, ['fileName', 'sheetName', 'digest', 'asOfDate', 'rows','useExistingStock'], path);
+  for(const key of ['fileName','sheetName','digest','asOfDate','rows'])if(!(key in root))throw new Error(`${path}.${key} is required.`);
   if (!Array.isArray(root.rows) || !root.rows.length || root.rows.length > 10_000) throw new Error(`${path}.rows is invalid.`);
   const rows = root.rows.map((row, index) => sourceFields(row, `${path}.rows[${index}]`));
   unique(rows.map(row => `${row.doNo.toLowerCase()}\0${row.materialCode.toLowerCase()}`), `${path} order identity`);
   return { fileName: trimmed(root.fileName, `${path}.fileName`, 255), sheetName: trimmed(root.sheetName, `${path}.sheetName`, 255),
-    digest: sha256(root.digest, `${path}.digest`), asOfDate: date(root.asOfDate, `${path}.asOfDate`), rows };
+    digest: sha256(root.digest, `${path}.digest`), asOfDate: date(root.asOfDate, `${path}.asOfDate`), rows,
+    useExistingStock: root.useExistingStock===undefined?true:bool(root.useExistingStock,`${path}.useExistingStock`) };
 }
 
 function sourceFields(value: unknown, path: string): SourceOrderFields {

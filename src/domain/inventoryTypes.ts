@@ -243,6 +243,7 @@ export interface InventoryOrderProgress extends InventoryBucketKey {
   manualNotes?: string;
   planningControl?: 'active' | 'hold' | 'cancel' | 'review';
   planningControlReason?: string;
+  useExistingStock: boolean;
 }
 
 export interface InventoryOrderProgressSnapshot {
@@ -311,7 +312,7 @@ export interface PortableInventoryData {
   orders: Array<{
     sourceOrderId: string; itemId: string; dueDate: string; orderedQuantityScaled: number;
     medication: string; fmrOmed: string; historicalStatus: InventoryHistoricalStatus;
-    manualMedication: boolean; manualFmrOmed: boolean; manualDueDate: boolean; needsReview: boolean;
+    manualMedication: boolean; manualFmrOmed: boolean; manualDueDate: boolean; needsReview: boolean; useExistingStock?: boolean;
     createdAt: string; updatedAt: string;
   }>;
   ledger: Array<{
