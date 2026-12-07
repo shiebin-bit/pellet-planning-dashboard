@@ -7,6 +7,22 @@ import { quantityToScaled, scaledToQuantity } from '../domain/inventory';
 export interface SapNextDayCounts { matched:number; bag:number; bulk:number; old:number; future:number; invalidDate:number }
 export interface SapNextDayWorkbook { inputs:SourceImportInput[]; counts:SapNextDayCounts }
 
+const SAP_HEADERS = ['Delivery', 'Goods movement stat.', 'Goods Issue Date', 'Name of sold-to party', 'Name of the ship-to party', 'Material', 'Description', 'Delivery quantity', 'Sales Unit'];
+const sapHeaderKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Direct SAP exports retain Sheet1; recognise the standard column layout, not the filename. */
+function isSapOrderWorksheet(sheet: ImportBook['sheets'][number]): boolean {
+  if (/^(bag|bulk) order$/i.test(sheet.name.trim())) return true;
+  if (/^\d{1,2}(?:\.\d{1,2})?(st|nd|rd|th)$/i.test(sheet.name.trim())) return false;
+  // Only accept the complete standard layout: partial/manual tables need explicit mapping.
+  // Extra columns (for example Storage Location) do not change the nine imported fields.
+  try {
+    return SAP_HEADERS.every((heading, index) => sapHeaderKey(cellText(sheet.getRow(1).getCell(index + 1))) === sapHeaderKey(heading));
+  } catch { return false; }
+}
+export function hasSapOrderWorksheets(book: ImportBook): boolean {
+  return book.sheets.some(isSapOrderWorksheet);
+}
+
 /** Manual column mapping obeys the same date gate before any unrelated cell is read. */
 export function parseMappedSapNextDayWorkbook(book: ImportBook, fileName: string, sheetIndex: number, header: number, mapping: ColumnMapping, dateOrder: DateOrder, asOfDate: string, targetIssueDate: string): SapNextDayWorkbook & { rows: ImportedRow[] } {
   const sheet = book.sheets[sheetIndex];
@@ -34,8 +50,8 @@ export function parseMappedSapNextDayWorkbook(book: ImportBook, fileName: string
 export function parseSapNextDayWorkbook(book: ImportBook, fileName: string, asOfDate: string, targetIssueDate: string): SapNextDayWorkbook {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate) || !/^\d{4}-\d{2}-\d{2}$/.test(targetIssueDate)) throw new Error('The SAP import date could not be confirmed. Refresh the import context.');
   const imports: SourceImportInput[] = [];
-  const sheets=book.sheets.filter(sheet => /^(bag|bulk) order$/i.test(sheet.name.trim()));
-  if(!sheets.length)throw new Error('No SAP bag order or bulk order worksheet found.');
+  const sheets=book.sheets.filter(isSapOrderWorksheet);
+  if(!sheets.length)throw new Error('No SAP order worksheet found. Choose a standard SAP export, or bag order / bulk order worksheets.');
   const counts:SapNextDayCounts={matched:0,bag:0,bulk:0,old:0,future:0,invalidDate:0},seen=new Set<string>();
   for (const sheet of sheets) {
     const rows: SourceImportInput['rows'] = [];

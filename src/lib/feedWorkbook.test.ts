@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { IMPORT_FIELDS, cellText, type ColumnMapping, type ImportBook } from './excelImport';
-import { parseFeedWorkbook,parseDailyReportWorkbook,parseSapOrderWorkbook,parseSapNextDayWorkbook,parseMappedSapNextDayWorkbook } from './feedWorkbook';
+import { hasSapOrderWorksheets,parseFeedWorkbook,parseDailyReportWorkbook,parseSapOrderWorkbook,parseSapNextDayWorkbook,parseMappedSapNextDayWorkbook } from './feedWorkbook';
 
 function workbook(): ImportBook {
   const b = new ExcelJS.Workbook();
@@ -16,6 +16,26 @@ function workbook(): ImportBook {
   return { sheets: b.worksheets, date1904: false, digest: 'a'.repeat(64) };
 }
 describe('daily stock workbook adapter', () => {
+  it('recognises direct Sheet1 SAP exports with extra columns and preserves date/identifier validation',()=>{
+    for (const [unit,code] of [['BAG','7.9999000000025'],['MT','7.9999000000000']]) {
+      const original=workbook(),sheet=original.sheets[0];sheet.name='Sheet1';sheet.getCell('I2').value=unit;sheet.getCell('F2').value=code;
+      sheet.getCell('J1').value='Storage Location';sheet.getCell('J2').value='DO NOT IMPORT';
+      sheet.addRow(['OLD','A',new Date('2026-10-19'),'','',{error:'#VALUE!'},'',{formula:'NO_CACHE()'},unit]);
+      const book={...original,sheets:[sheet,original.sheets[2]]};
+      expect(hasSapOrderWorksheets(book)).toBe(true);
+      const parsed=parseSapNextDayWorkbook(book,'export.XLSX','2026-10-19','2026-10-20');
+      expect(parsed.counts).toMatchObject({matched:1,bag:unit==='BAG'?1:0,bulk:unit==='MT'?1:0,old:1});
+      expect(parsed.inputs[0]).toMatchObject({sheetName:'Sheet1',rows:[{doNo:'0012345678',materialCode:code,sourceRow:2,remark:'',medication:'',fmrOmed:''}]});
+      sheet.addRow(sheet.getRow(2).values);expect(()=>parseSapNextDayWorkbook(book,'export.XLSX','2026-10-19','2026-10-20')).toThrow('duplicate DO + Material');
+    }
+  });
+  it('does not guess missing or reordered columns in unnamed non-standard tables',()=>{
+    const book=workbook(),sheet=book.sheets[0];sheet.name='Sheet1';
+    const direct={...book,sheets:[sheet]};sheet.getCell('C1').value='Delivery date';expect(hasSapOrderWorksheets(direct)).toBe(false);
+    expect(()=>parseSapNextDayWorkbook(direct,'other.xlsx','2026-10-19','2026-10-20')).toThrow('No SAP');
+    sheet.getCell('C1').value='Goods Issue Date';sheet.getCell('A1').value='Material';sheet.getCell('F1').value='Delivery';expect(hasSapOrderWorksheets(direct)).toBe(false);
+    sheet.getCell('A1').value='Delivery';sheet.getCell('F1').value='Material';sheet.name='19th';expect(hasSapOrderWorksheets(direct)).toBe(false);
+  });
   it('manually mapped imports filter dates before quantities, material validation and duplicate detection',()=>{
     const excel=new ExcelJS.Workbook(),sheet=excel.addWorksheet('Mapped SAP');
     sheet.addRow(IMPORT_FIELDS.map(([,label])=>label));

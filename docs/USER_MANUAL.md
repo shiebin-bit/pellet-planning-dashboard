@@ -138,7 +138,7 @@ Open **Orders → Import Excel**. Choose the source before selecting the file. I
 
 | | Baseline import | SAP orders |
 | --- | --- | --- |
-| Source | Dated company worksheet, such as 26th or 27th | `bag order` and `bulk order` worksheets |
+| Source | Dated company worksheet, such as 26th or 27th | Direct SAP exports (including `Sheet1`), or `bag order` and `bulk order` worksheets |
 | Purpose | Import stock reports and reconcile balances | Add eligible new customer orders |
 | Included | Upper stock table and daily stock movements | Orders whose Goods Issue Date is later than Malaysia today |
 | Excluded | Lower order table, order Remark, Medication and FMR / OMED fields | Today, earlier dates and invalid/missing dates |
@@ -162,9 +162,9 @@ Baseline does not create orders or interpret DONE, OUT, HOLD or CANCEL in the lo
 
 ### 4.3 SAP orders: future orders only
 
-1. Select **SAP orders** and choose the SAP-export workbook.
+1. Select **SAP orders** and choose the SAP-export workbook. Direct SAP files named `export.xlsx` or similar can keep their original `Sheet1` name; the application recognises the SAP column headings. If bags and bulk are exported separately, import the two files one at a time.
 2. Check the read-only earliest Issue Date. For example, importing on **27 November** accepts **28 November and all later** Goods Issue Dates.
-3. Review the matching Bags/Bulk counts and the counts excluded for old, future or invalid dates.
+3. Review the matching Bags/Bulk counts and the counts excluded for today, earlier or invalid dates. Packaging is read from **Sales Unit**; all eligible later dates are included.
 4. If the standard sheets are not recognised, check the worksheet, header, date interpretation and column mapping. Manual mapping follows the same future-date restriction.
 5. Select **Review import**. Check new records, retained duplicates, skipped differences and invalid rows.
 6. Select the review acknowledgement and **Confirm import**.

@@ -1,7 +1,7 @@
 {
   "name": "pellet-planning-dashboard",
   "private": true,
-  "version": "0.5.17",
+  "version": "0.5.18",
   "description": "Four-line pellet planning dashboard with SAP Excel imports, stock ledger, order progress, reviewed automatic scheduling and PostgreSQL persistence.",
   "main": "desktop/bootstrap.cjs",
   "type": "module",

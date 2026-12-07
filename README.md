@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.17 fixes clipped end-time and next-day labels on the planning timeline when the current-time marker is visible. Version 0.5.16 added a configuration-preserving business-data clear, a saved stock-use choice for new SAP orders, and auditable corrections to actual production times. Portable V10 backups retain the new per-order choice alongside the full business history.
+Version 0.5.18 recognises direct SAP exports with their original worksheet names, including `Sheet1`, using the standard SAP column headings. It retains the future Issue Date filter and existing duplicate-order protection. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
 ## About
 
@@ -99,11 +99,13 @@ Export the selected planning day to Excel or browser Print / Save as PDF. Date-r
 
 | | Baseline import | SAP orders |
 | --- | --- | --- |
-| Workbook source | Upper stock table on dated sheets such as 26th or 27th | `bag order` and `bulk order` |
+| Workbook source | Upper stock table on dated sheets such as 26th or 27th | Direct SAP exports (including `Sheet1`), or `bag order` and `bulk order` |
 | Purpose | Establish stock, retain daily stock reports and reconcile Closing differences | Accept new customer orders for the next production demand queue |
 | Date rule | Detected stock-report date, reviewed before confirmation | **Goods Issue Date > server Malaysia today** |
 | Existing records | Existing ledger movements remain; approved differences become adjustments | DO + complete Material code identifies duplicates; existing values remain unchanged |
 | Excluded data | Lower order table, order Remark, Medication and FMR / OMED fields | Today, older and invalid/missing Issue Dates |
+
+SAP tables are recognised by their column headings, so direct exports do not need renamed worksheets or extra manual fields. Import separate bag and bulk export files one at a time through **SAP orders**; packaging comes from **Sales Unit**. Additional columns such as Storage Location do not require mapping.
 
 Re-imports do not automatically overwrite order quantities, dates, statuses or manual fields. Changed candidates enter the **Import review queue** for permitted, reasoned corrections. A row missing from a later workbook does not delete an order or mark it collected. If a preview crosses midnight, the server requires a new preview against the new eligible day.
 
