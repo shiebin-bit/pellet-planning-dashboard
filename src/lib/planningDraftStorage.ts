@@ -15,7 +15,7 @@ export interface PlanningDraftUiState {
   to: string;
   issueDates: string[];
   sourceOrderIds?: string[];
-  planningMode: "preference" | "balanced";
+  planningMode: "preference" | "balanced" | "orders-first";
   includeStockReplenishment: boolean;
   combineSameProduct: boolean;
 }
@@ -391,7 +391,7 @@ function previewValue(value: unknown, path: string, legacy = false): InventoryDr
 function jobExplanation(value: unknown, path: string): NonNullable<InventoryDraftPreview["jobExplanations"]>[number] {
   const source = record(value, path);
   exact(source, ["draftId", "reason", "summary", "detail", "generatedDate", "generatedLineId", "generatedQuantity", "generatedNotBefore"], path);
-  const allowed = ["preferred", "capacity-diversion", "balanced", "preferences-off"] as const;
+  const allowed = ["preferred", "capacity-diversion", "balanced", "preferences-off", "orders-first", "soft-preference"] as const;
   if (!allowed.includes(source.reason as typeof allowed[number])) throw new Error(`${path}.reason is invalid.`);
   return { draftId: boundedText(source.draftId, `${path}.draftId`, 200, true), reason: source.reason as typeof allowed[number], summary: boundedText(source.summary, `${path}.summary`, 200, true), detail: boundedText(source.detail, `${path}.detail`, 1_000, true), generatedDate: date(source.generatedDate, `${path}.generatedDate`), generatedLineId: lineId(source.generatedLineId, `${path}.generatedLineId`), generatedQuantity: positive(source.generatedQuantity, `${path}.generatedQuantity`), generatedNotBefore: isoTimestamp(source.generatedNotBefore, `${path}.generatedNotBefore`) };
 }
@@ -415,7 +415,7 @@ function requestValue(value: unknown, path: string, legacy: boolean): InventoryD
     planningMode: legacy ? "preference" as const : planningMode(source.planningMode, `${path}.planningMode`),
     includeStockReplenishment: legacy ? true : boolean(source.includeStockReplenishment, `${path}.includeStockReplenishment`),
     combineSameProduct: legacy ? (has(source, "combineSameProduct") ? boolean(source.combineSameProduct, `${path}.combineSameProduct`) : true) : boolean(source.combineSameProduct, `${path}.combineSameProduct`),
-  } as InventoryDraftPreview["request"] & { issueDates: string[]; planningMode: "preference" | "balanced"; includeStockReplenishment: boolean; combineSameProduct: boolean };
+  } as InventoryDraftPreview["request"] & { issueDates: string[]; planningMode: "preference" | "balanced" | "orders-first"; includeStockReplenishment: boolean; combineSameProduct: boolean };
   if (result.toDate < result.fromDate) throw new Error(`${path}.toDate cannot be before fromDate.`);
   if (has(source, "sourceOrderIds")) {
     result.sourceOrderIds = distinctIds(source.sourceOrderIds, `${path}.sourceOrderIds`, 10_000);
@@ -557,7 +557,7 @@ function positive(value: unknown, path: string): number { const result = finite(
 function positiveQuantity(value: unknown, unit: "Bags" | "MT", path: string): number { return quantityValue(value, unit, path, false); }
 function quantityValue(value: unknown, unit: "Bags" | "MT", path: string, allowZero: boolean): number { const result = allowZero ? nonnegative(value, path) : positive(value, path); const scaled = unit === "Bags" ? result : result * 1_000; if (!Number.isSafeInteger(Math.round(scaled)) || Math.abs(scaled - Math.round(scaled)) > 1e-8) throw new Error(`${path} must be whole Bags or MT with at most 3 decimals.`); return result; }
 function boolean(value: unknown, path: string): boolean { if (typeof value !== "boolean") throw new Error(`${path} must be true or false.`); return value; }
-function planningMode(value: unknown, path: string): "preference" | "balanced" { if (value !== "preference" && value !== "balanced") throw new Error(`${path} must be preference or balanced.`); return value; }
+function planningMode(value: unknown, path: string): "preference" | "balanced" | "orders-first" { if (value !== "preference" && value !== "balanced" && value !== "orders-first") throw new Error(`${path} must be preference, balanced, or orders-first.`); return value; }
 function distinctDates(value: unknown, path: string, max: number): string[] { const result = list(value, path, max).map((item, index) => date(item, `${path}[${index}]`)); if (new Set(result).size !== result.length) throw new Error(`${path} must contain distinct dates.`); return result; }
 function distinctIds(value: unknown, path: string, max: number): string[] { const result = list(value, path, max).map((item, index) => boundedText(item, `${path}[${index}]`, 200, true)); if (new Set(result).size !== result.length) throw new Error(`${path} must contain distinct IDs.`); return result; }
 function date(value: unknown, path: string): string { const result = boundedText(value, path, 10, true); if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) throw new Error(`${path} must be a valid YYYY-MM-DD date.`); const [year, month, day] = result.split("-").map(Number); if (new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) !== result) throw new Error(`${path} must be a valid YYYY-MM-DD date.`); return result; }

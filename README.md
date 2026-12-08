@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.20 adds **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
+Version 0.5.21 adds **Orders first** draft planning, visible review-blocked demand and live draft allocation totals. Version 0.5.20 added **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
 ## About
 
@@ -153,7 +153,7 @@ Default working hours are **07:00–19:00 MYT (Asia/Kuala_Lumpur)**. Available h
 
 Demand priority and the earliest available date come before line preference. Same-day capacity can divert work to another PM. Preferences are exact matches, so 5220M, 5220MER and 5220CCB are not interchangeable. Changing rules affects regenerated drafts; it does not automatically move confirmed cards.
 
-Draft generation separates production dates from **Goods Issue Date**. Select one or more Issue Dates, including nonconsecutive dates, then include all matching eligible orders or select individual DOs. In-progress work and carryovers remain visible separately. **Preference first** keeps the usual PM allocation; **Balance capacity** favours the earliest same-day finish across PMs while accounting for rates, changeovers and unavailable time. MTS replenishment has its own option; balancing does not invent order demand or move confirmed cards.
+Draft generation separates production dates from **Goods Issue Date**. Select one or more Issue Dates, including nonconsecutive dates, then include all matching eligible orders or select individual DOs. In-progress work and carryovers remain visible separately. **Orders first** is the default for new drafts: it favours earlier order completion, keeps batches whole unless splitting finishes on an earlier calendar date or saves at least 30 minutes, and favours a preferred PM when it finishes within 30 minutes of the fastest whole-card option. **Preference first** keeps the usual PM allocation; **Balance capacity** favours the earliest same-day finish across PMs while accounting for rates, changeovers and unavailable time. MTS replenishment has its own option and receives capacity after selected eligible orders; it may run concurrently on spare PM capacity. Dates containing only review-blocked orders remain visible with excluded DOs, quantities and reasons. Draft totals show allocated order MT, stock/extra MT, unplanned order MT and last new-order finish, recalculated after edits. These modes do not move confirmed cards.
 
 Admins can save independent **Order notes** on each DO. Viewers can read them, and the notes appear in order selection and production details. SAP imports preserve these notes and keep the original Excel Remark/status separately.
 

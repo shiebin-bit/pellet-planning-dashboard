@@ -254,6 +254,22 @@ integration('next-day SAP admission and stock-only baseline',()=>{
     draft=await json(await draftRequest(contextDate(),addDays(contextDate(),2)));response=await command(3,'multi-fresh',{type:'planning.commitDraft',previewRevision:draft.revision,jobs:draft.jobs,carryovers:draft.carryovers});workspace=await json(response);assert.ok(workspace.state.jobs.find((job:any)=>job.id===jobId).continuationPlan);assert.equal((await pool.query('SELECT 1 FROM job_continuation_reservations WHERE job_id=$1',[jobId])).rowCount,1);
   });
 
+  it('validates explicit issue dates for orders-first and commits its quantity-conserving preview',async()=>{
+    const zero={...stockReport(),digest:hash('orders-first-zero'),stockRows:stockReport().stockRows.map(item=>({...item,opening:0,closing:0}))};
+    await json(await command(0,'orders-first-stock',{type:'inventory.importStockReports',reports:[zero],reconcile:false,reason:''}));
+    const context=await json(await fetch(`${baseUrl}/api/data/import-context`));
+    const input=source('ORDERS-FIRST',context.targetIssueDate,context.asOfDate);input.rows[0].quantity=2000;
+    await json(await command(1,'orders-first-import',{type:'data.importBatch',inputs:[input]}));
+    const request=(patch:Record<string,unknown>)=>fetch(`${baseUrl}/api/inventory/draft`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify({fromDate:context.targetIssueDate,toDate:context.targetIssueDate,planningMode:'orders-first',includeStockReplenishment:false,...patch})});
+    let response=await request({});assert.equal(response.status,400);assert.match((await response.json()).error.message,/issueDates is required/);
+    const empty=await json(await request({issueDates:[]}));assert.equal(empty.jobs.length,0);
+    const draft=await json(await request({issueDates:[context.targetIssueDate]}));assert.ok(draft.jobs.length>1);
+    assert.equal(draft.jobs.reduce((sum:number,job:any)=>sum+job.quantity,0),2000);
+    assert.equal(draft.jobs.flatMap((job:any)=>job.sourceAllocations).reduce((sum:number,allocation:any)=>sum+allocation.plannedQuantity,0),2000);
+    const workspace=await json(await command(2,'orders-first-save',{type:'planning.commitDraft',previewRevision:draft.revision,jobs:draft.jobs,carryovers:draft.carryovers}));
+    assert.equal(workspace.state.jobs.length,draft.jobs.length);
+  });
+
   async function preview(input:SourceImportInput){return fetch(`${baseUrl}/api/data/preview`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify(input)})}
   async function draftRequest(fromDate:string,toDate:string){return fetch(`${baseUrl}/api/inventory/draft`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify({fromDate,toDate,demandThrough:toDate})})}
   async function command(expectedRevision:number,commandId:string,value:unknown){return fetch(`${baseUrl}/api/commands`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify({expectedRevision,commandId,command:value})})}

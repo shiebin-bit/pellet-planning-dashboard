@@ -81,6 +81,7 @@ jobs:
             output/playwright/batch-orders/
             output/playwright/draft-bulk/
             output/playwright/issue-selection/
+            output/playwright/orders-first/
             output/playwright/desktop-settings/
             output/playwright/handover-wallboard/
             output/playwright/operations-controls/

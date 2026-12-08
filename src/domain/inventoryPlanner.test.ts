@@ -49,6 +49,65 @@ describe('inventory draft scheduling', () => {
     }),state)).filter(job=>job.orderNo!=='FIXED').map(job=>job.plannedEnd!));
     expect(finish(balanced)).toBeLessThan(finish(preferred));
   });
+  it('keeps small orders whole and treats a preferred PM within 30 minutes as a soft preference', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:12,PM2:10,PM3:11.5,PM4:6};
+    const result=planInventoryDraft(state,[demand({description:'Unmatched feed',unit:'MT',bagWeightKg:null,quantity:1,sourceAllocationQuantity:1})],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]).toMatchObject({lineId:'PM3',quantity:1});
+    expect(result.jobExplanations?.[0]).toMatchObject({reason:'soft-preference',summary:'Soft preference · PM3'});
+  });
+  it('uses a faster whole PM when preference would delay an order by more than 30 minutes', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:12,PM2:10,PM3:1,PM4:6};
+    const result=planInventoryDraft(state,[demand({description:'Unmatched feed',unit:'MT',bagWeightKg:null,quantity:1,sourceAllocationQuantity:1})],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]).toMatchObject({lineId:'PM1',quantity:1});
+    expect(result.jobExplanations?.[0]).toMatchObject({reason:'orders-first',summary:'Orders first · PM1'});
+  });
+  it('splits a large order only for a meaningful finish gain and conserves every scaled unit', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:12,PM2:10,PM3:8,PM4:6};
+    const row=demand({description:'Unmatched feed',unit:'MT',bagWeightKg:null,quantity:60,sourceAllocationQuantity:60});
+    const result=planInventoryDraft(state,[row],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs.length).toBeGreaterThan(1);
+    expect(result.jobs.reduce((sum,job)=>sum+job.quantity,0)).toBe(60);
+    expect(result.jobs.flatMap(job=>job.sourceAllocations??[]).reduce((sum,allocation)=>sum+allocation.plannedQuantity,0)).toBe(60);
+    expect(result.jobExplanations?.every(explanation=>explanation.reason==='orders-first'&&explanation.summary==='Orders first · earlier split')).toBe(true);
+  });
+  it('uses all earliest split capacity when no PM can hold the order and leaves only the exact remainder', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};
+    const result=planInventoryDraft(state,[demand({description:'Unmatched feed',unit:'MT',bagWeightKg:null,quantity:1000,sourceAllocationQuantity:1000})],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs).toHaveLength(4);
+    expect(result.jobs.reduce((sum,job)=>sum+job.quantity,0)).toBe(480);
+    expect(result.backlog).toEqual([expect.objectContaining({quantity:520,sourceAllocationQuantity:520})]);
+    expect(result.jobExplanations?.every(explanation=>explanation.reason==='orders-first'&&explanation.summary==='Orders first · available capacity')).toBe(true);
+  });
+  it('respects confirmed work and downtime while splitting whole 25kg bags', () => {
+    const state=createJob(createEmptyState(),{date:FROM,lineId:'PM1',orderNo:'FIXED',productCode:'OTHER',description:'Fixed',bin:'',mode:'bulk',bagCount:null,quantityMt:20,remarks:''});
+    state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};
+    state.settings.downtime=[{id:'closed',date:FROM,lineId:'PM4',start:'07:00',end:'07:00',reason:'Closed'}];
+    const original=structuredClone(state);
+    const result=planInventoryDraft(state,[demand({quantity:4001,sourceAllocationQuantity:4001})],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs.every(job=>Number.isInteger(job.quantity)&&job.lineId!=='PM4')).toBe(true);
+    expect(result.jobs.reduce((sum,job)=>sum+job.quantity,0)).toBe(4001);
+    expect(result.jobs.flatMap(job=>job.sourceAllocations??[]).reduce((sum,row)=>sum+row.plannedQuantity,0)).toBe(4001);
+    const projection=getScheduledJobs(state).find(job=>job.orderNo==='FIXED')!;
+    const pm1=result.jobs.find(job=>job.lineId==='PM1');
+    if(pm1)expect(Date.parse(pm1.notBefore!)).toBeGreaterThanOrEqual(projection.plannedEnd!);
+    expect(state).toEqual(original);
+  });
+  it('keeps MTS on the legacy preference policy after the orders-first MTO queue', () => {
+    const state=createEmptyState();
+    state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};
+    const result=planInventoryDraft(state,[
+      demand({description:'Unmatched order',unit:'MT',bagWeightKg:null,quantity:1,sourceAllocationQuantity:1}),
+      demand({key:'stock',description:'Unmatched stock',unit:'MT',bagWeightKg:null,quantity:1,purpose:'mts',strategy:'mts',sourceOrderId:null,orderNo:null}),
+    ],{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first'},1,NOW);
+    expect(result.jobs.map(job=>[job.productionPurpose,job.lineId])).toEqual([['mto','PM3'],['mts','PM3']]);
+    expect(result.jobExplanations?.map(explanation=>explanation.reason)).toEqual(['orders-first','preferred']);
+  });
   it('explains preferred routing and a same-day capacity diversion without inventing a shortage', () => {
     const preferred = planInventoryDraft(createEmptyState(), [demand()], { fromDate: FROM, toDate: FROM, planningMode: 'preference' }, 1, NOW);
     expect(preferred.jobs[0].lineId).toBe('PM3');

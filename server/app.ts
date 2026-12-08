@@ -397,9 +397,10 @@ function inventoryDraftRequest(value: unknown): InventoryDraftRequest {
     result.issueDates = issueDates;
   }
   if (value.planningMode !== undefined) {
-    if (value.planningMode !== "preference" && value.planningMode !== "balanced") throw badRequest("planningMode must be preference or balanced.");
+    if (value.planningMode !== "preference" && value.planningMode !== "balanced" && value.planningMode !== "orders-first") throw badRequest("planningMode must be preference, balanced, or orders-first.");
     result.planningMode = value.planningMode;
   }
+  if (result.planningMode === "orders-first" && !Object.prototype.hasOwnProperty.call(value, "issueDates")) throw badRequest("issueDates is required for orders-first planning.");
   if (value.includeStockReplenishment !== undefined) {
     if (typeof value.includeStockReplenishment !== "boolean") throw badRequest("includeStockReplenishment must be true or false.");
     result.includeStockReplenishment = value.includeStockReplenishment;

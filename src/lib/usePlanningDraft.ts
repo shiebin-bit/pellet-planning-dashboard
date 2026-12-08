@@ -9,6 +9,7 @@ import {draftConfirmationDeadline,isDraftStartPassed} from '../domain/draftTimin
 import { clearLeaveGuard, confirmLeave, useLeaveGuard } from './leaveGuard';
 import { PLANNING_DRAFT_STORAGE_KEY, clearPlanningDraft, createPlanningDraft, isPlanningDraftStale, planningDraftFingerprint, preparePlanningDraftCommit, readPlanningDraft, savePlanningDraft } from './planningDraftStorage';
 import type { PlanningDraftUiState, SavedPlanningDraft } from './planningDraftStorage';
+import { isDraftReviewOrder } from '../domain/draftOrderReview';
 
 const storage = { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value), removeItem: (key: string) => window.localStorage.removeItem(key) };
 const content = (draft: SavedPlanningDraft) => JSON.stringify({ preview: draft.preview, jobs: draft.jobs, ui: draft.ui });
@@ -19,7 +20,7 @@ export function usePlanningDraft(onClose: () => void) {
   const [initial] = useState(() => readPlanningDraft(storage));
   const initialSaved = initial.ok ? initial.value.draft : null;
   const start = date < localDate() ? localDate() : date;
-  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], planningMode: 'preference', includeStockReplenishment: true, combineSameProduct: true });
+  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], planningMode: 'orders-first', includeStockReplenishment: true, combineSameProduct: true });
   const [criteriaMigrationRequired, setCriteriaMigrationRequired] = useState(initialSaved?.pendingCommit ? initialSaved.criteriaMigrationRequired : false);
   const [eligibleOrders, setEligibleOrders] = useState<InventoryOrderProgress[]>([]);
   const [eligibleOrderRevision, setEligibleOrderRevision] = useState<number | null>(null);
@@ -57,7 +58,7 @@ export function usePlanningDraft(onClose: () => void) {
       if (!initialDateSeeded.current) {
         initialDateSeeded.current = true;
         const tomorrow = new Date(Date.parse(localDate() + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
-        if (snapshot.orders.some(order => order.planningEligible === true && order.dueDate === tomorrow)) {
+        if (snapshot.orders.some(order => (order.planningEligible === true || isDraftReviewOrder(order)) && order.dueDate === tomorrow)) {
           setUi(previous => previous.issueDates.length ? previous : {...previous, issueDates: [tomorrow]});
         }
       }

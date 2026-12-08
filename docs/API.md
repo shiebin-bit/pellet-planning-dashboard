@@ -1,6 +1,6 @@
 # Command API
 
-Reviewed against Millplan v0.5.20 on 8 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
+Reviewed against Millplan v0.5.21 on 8 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
 
 Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses use JSON. All business endpoints require a valid session. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
 
@@ -228,7 +228,7 @@ Draft demand rows may include `sourceAllocationQuantity`: the actual order porti
 `POST /api/inventory/draft` accepts optional boolean `combineSameProduct` (default `true`). Adjacent compatible MTO orders in accepted priority order are grouped within the same due date before line allocation; each card retains its source allocations, with at most 500 orders per card. Grouping never pulls a later order ahead of intervening demand. Different due dates remain separate batches. `false` keeps separate order cards. Queue priority is in-progress continuation, unfinished earlier accepted batches, newly accepted batches, then MTS; batch order is stable. The response includes `carryovers` and `carryoverBacklog` in addition to new `jobs`, demand/backlog, utilisation and late warnings. Generation is read-only; it only proposes changes to eligible existing cards.
 
 
-Draft preview accepts `fromDate`, `toDate` (at most 31 planning days), optional `issueDates` (up to 366 distinct Goods Issue Dates), optional `sourceOrderIds`, `planningMode: "preference" | "balanced"`, `includeStockReplenishment` and `combineSameProduct`. An explicit empty `issueDates` array excludes new MTO demand, while unfinished work is considered separately. The legacy `demandThrough` field remains accepted for compatibility; the current UI selects Issue Dates rather than a due-by cutoff. Selection and remaining quantities are revalidated at preview and commit.
+Draft preview accepts `fromDate`, `toDate` (at most 31 planning days), optional `issueDates` (up to 366 distinct Goods Issue Dates), optional `sourceOrderIds`, `planningMode: "preference" | "balanced" | "orders-first"`, `includeStockReplenishment` and `combineSameProduct`. An explicit empty `issueDates` array excludes new MTO demand, while unfinished work is considered separately. The legacy `demandThrough` field remains accepted for compatibility; the current UI selects Issue Dates rather than a due-by cutoff. Selection and remaining quantities are revalidated at preview and commit.
 
 Current-day preview capacity begins at a five-minute boundary at least five minutes after generation. `generatedAt` remains the actual generation timestamp. Confirm before the earliest proposed `notBefore` (including carryover segment starts); `planning.commitDraft` returns `409 DRAFT_EXPIRED` after that time instead of silently shifting release times. Revision, inventory and capacity validation still apply. A previously recorded command receipt is resolved before expiry checks, so retries of an uncertain committed request remain safe.
 
@@ -298,3 +298,9 @@ Admin commands use the existing `/api/commands` envelope:
 - `handover.resolve {handoverId}` retains the original record and records the handling actor/time. A second distinct resolution returns `HANDOVER_ALREADY_RESOLVED`; the original command retry stays idempotent.
 
 V9 exports `{handoverNotes:{notes:[...]}}` with open and handled records and saved labels. V1–V8 restores clear missing handover records after a preview warning; the previous recovery copy includes them. Usernames are portable snapshots; account IDs are not imported. Handover notes do not create production or stock movements. Reset-demo clears them with recovery retained.
+
+### Orders-first draft policy
+
+`planningMode: "orders-first"` requires an explicit `issueDates` array. Omission returns 400; an empty array excludes new MTO demand. Omitting the mode retains the compatible preference policy. New MTO placements favour completion date, soft PM preferences within 30 minutes and a whole card unless splitting advances the completion date or saves at least 30 minutes. Split quantities preserve integer bags and 0.001 MT precision. MTS uses the existing preference policy after MTO allocation and may use spare capacity concurrently. Carryover, revision and commit validation are unchanged.
+
+Draft explanation reasons include `orders-first` and `soft-preference`; strict browser draft V2 parsing accepts them. Display totals are derived from the edited projection and are not persisted in preview contracts. There is no schema or portable-backup version change.

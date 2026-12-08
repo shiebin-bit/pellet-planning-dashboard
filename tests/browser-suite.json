@@ -30,5 +30,6 @@
   "tests/browser-uiux-remaining.cjs",
   "tests/browser-handover-wallboard.cjs",
   "tests/browser-operations-controls.cjs",
-  "tests/browser-clear-day.cjs"
+  "tests/browser-clear-day.cjs",
+  "tests/browser-orders-first.cjs"
 ]

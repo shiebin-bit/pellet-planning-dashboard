@@ -117,6 +117,7 @@ async function command(value) {
     await productCell.locator('summary').click();
     assert.match(await productCell.innerText(), /SAP 7\.9999999522050/);
     await page.screenshot({ path: output + '/choose-orders-desktop.png', fullPage: true });
+    await dialog.getByRole('radio', { name: /^Preference first/ }).check();
     const previewResponse = page.waitForResponse(response => response.url().endsWith('/api/inventory/draft') && response.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Generate draft', exact: true }).click();
     const response = await previewResponse; assert.equal(response.status(), 200);

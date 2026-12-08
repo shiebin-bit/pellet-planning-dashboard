@@ -154,6 +154,19 @@ describe("browser planning draft storage", () => {
     expect(() => parsePlanningDraft(JSON.stringify(pending))).toThrow(/exactly match/i);
   });
 
+  it("round-trips orders-first and its routing reasons without changing legacy defaults", () => {
+    for (const reason of ["orders-first", "soft-preference"] as const) {
+      const draft = saved();
+      draft.ui.planningMode = "orders-first";
+      draft.preview.request.planningMode = "orders-first";
+      draft.preview.jobExplanations![0].reason = reason;
+      const parsed = parsePlanningDraft(JSON.stringify(draft));
+      expect(parsed.ui.planningMode).toBe("orders-first");
+      expect(parsed.preview.jobExplanations![0].reason).toBe(reason);
+    }
+    expect(parsePlanningDraft(JSON.stringify(saved())).ui.planningMode).toBe("preference");
+  });
+
   it("bounds dates, quantities, enums, arrays, and serialized size", () => {
     const invalidDate = structuredClone(saved()); invalidDate.ui.from = "2026-02-30";
     expect(() => parsePlanningDraft(JSON.stringify(invalidDate))).toThrow(/valid YYYY-MM-DD/i);
@@ -166,7 +179,7 @@ describe("browser planning draft storage", () => {
     const duplicateId = structuredClone(saved()); duplicateId.ui.sourceOrderIds = ["source-1", "source-1"];
     expect(() => parsePlanningDraft(JSON.stringify(duplicateId))).toThrow(/distinct IDs/i);
     const invalidMode = structuredClone(saved()) as any; invalidMode.ui.planningMode = "fastest";
-    expect(() => parsePlanningDraft(JSON.stringify(invalidMode))).toThrow(/preference or balanced/i);
+    expect(() => parsePlanningDraft(JSON.stringify(invalidMode))).toThrow(/preference, balanced, or orders-first/i);
     expect(() => parsePlanningDraft(`{"padding":"${"x".repeat(8 * 1024 * 1024)}"}`)).toThrow(/8 MB/i);
   });
 

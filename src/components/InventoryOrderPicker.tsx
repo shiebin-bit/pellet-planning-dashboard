@@ -4,6 +4,7 @@ import type { InventoryOrderProgress } from '../domain/inventoryTypes';
 import { dateLabel, numberLabel } from '../lib/format';
 import { ProductIdentity } from './ProductIdentity';
 import './InventoryOrderPicker.css';
+import { isDraftReviewOrder } from '../domain/draftOrderReview';
 
 export function InventoryOrderPicker({
   orders,
@@ -33,10 +34,15 @@ export function InventoryOrderPicker({
   const [open, setOpen] = useState(true);
   const eligible = useMemo(() => orders.filter(order => order.planningEligible === true), [orders]);
   const dates = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const order of eligible) counts.set(order.dueDate, (counts.get(order.dueDate) ?? 0) + 1);
+    const counts = new Map<string, { eligible: number; review: number }>();
+    for (const order of orders) {
+      if (order.planningEligible !== true && !isDraftReviewOrder(order)) continue;
+      const count = counts.get(order.dueDate) ?? { eligible: 0, review: 0 };
+      if (order.planningEligible === true) count.eligible++; else count.review++;
+      counts.set(order.dueDate, count);
+    }
     return [...counts].sort(([a], [b]) => a.localeCompare(b));
-  }, [eligible]);
+  }, [orders]);
   const issueDateSet = useMemo(() => new Set(issueDates), [issueDates]);
   const matching = useMemo(() => eligible.filter(order => issueDateSet.has(order.dueDate)), [eligible, issueDateSet]);
   const query = search.trim().toLocaleLowerCase();
@@ -73,7 +79,7 @@ export function InventoryOrderPicker({
       <span>{issueDates.length} of {dates.length} dates selected</span>
     </div>
     <div className="inventory-order-dates" aria-label="Eligible Goods Issue Dates">
-      {dates.map(([date, count]) => <label key={date}><input type="checkbox" aria-label={`Issue date ${date}`} disabled={disabled} checked={issueDateSet.has(date)} onChange={event => changeDates(event.target.checked ? [...issueDates, date] : issueDates.filter(value => value !== date))}/><span><strong>{dateLabel(date, true)}</strong><small>{count} eligible {count === 1 ? 'order' : 'orders'}</small></span></label>)}
+      {dates.map(([date, count]) => <label key={date}><input type="checkbox" aria-label={`Issue date ${date}`} disabled={disabled} checked={issueDateSet.has(date)} onChange={event => changeDates(event.target.checked ? [...issueDates, date] : issueDates.filter(value => value !== date))}/><span><strong>{dateLabel(date, true)}</strong><small>{count.eligible} eligible {count.eligible === 1 ? 'order' : 'orders'}{count.review > 0 ? ` · ${count.review} need review` : ''}</small></span></label>)}
       {!loading && !dates.length && <p>No planning-eligible orders are available.</p>}
     </div>
     <div className="inventory-order-toolbar">

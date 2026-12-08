@@ -22,7 +22,25 @@ type PlanningCandidate = {
   rate: number;
   maxScaled: number;
   preference: number;
+  ordersFirst?: {
+    reason: "orders-first" | "soft-preference";
+    kind: "whole" | "split" | "capacity-split";
+    lines: LineId[];
+    finish: number;
+  };
 };
+
+type OrdersFirstPlan = {
+  shares: PlanningCandidate[];
+  finish: number;
+  completionDate: string;
+  quantityScaled: number;
+  lines: LineId[];
+  maxPreference: number;
+  sumPreference: number;
+};
+
+const SOFT_PREFERENCE_MS = 30 * MINUTE;
 
 /** Bounded, deterministic append-only draft. It never moves an existing task. */
 export function planInventoryDraft(state: AppState, demands: InventoryPlanningDemandRow[], request: InventoryDraftRequest, revision: number, nowIso: string, context?: CarryoverPlanningContext): InventoryDraftPreview {
@@ -90,14 +108,14 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
       continue;
     }
     const notBefore = Math.max(Date.parse(nowIso), ...batch.map(row => Date.parse(row.demand.notBefore)));
-    let balancedShares: PlanningCandidate[] = [];
+    let plannedShares: PlanningCandidate[] = [];
     while (batchRemaining(batch) > 0 && jobs.length < 2000) {
       const pendingAllocations = batch.filter(row => row.allocationRemaining > 0);
       const allocationWindow = pendingAllocations.slice(0, 500);
       const iterationLimit = pendingAllocations.length > allocationWindow.length
         ? allocationWindow.reduce((sum, row) => sum + row.allocationRemaining, 0)
         : batchRemaining(batch);
-      if (!balancedShares.length) {
+      if (!plannedShares.length) {
         const candidates: PlanningCandidate[] = [];
         for (const date of days) for (const lineId of LINE_IDS) {
           const settings = getWorkingHoursForDate(state.settings, date, lineId);
@@ -115,11 +133,14 @@ export function planInventoryDraft(state: AppState, demands: InventoryPlanningDe
           if (quantity <= 0) continue;
           candidates.push({ date, lineId, quantity, start, end: finishForQuantity(slots, change, rate, mtPerBase, scale, Math.round(quantity*scale)), slots, change, rate, maxScaled, preference: getLinePreferenceTier(state.settings, demand, lineId) });
         }
-        if (request.planningMode === 'balanced') balancedShares = balancedDayShares(candidates, iterationLimit, scale, mtPerBase);
-        else candidates.sort((a, b) => a.date.localeCompare(b.date) || a.preference - b.preference || a.end - b.end || a.start - b.start || a.lineId.localeCompare(b.lineId));
-        if (request.planningMode !== 'balanced') balancedShares = candidates.slice(0,1);
+        if (request.planningMode === 'balanced') plannedShares = balancedDayShares(candidates, iterationLimit, scale, mtPerBase);
+        else if (request.planningMode === 'orders-first' && demand.purpose === 'mto') plannedShares = ordersFirstShares(candidates, iterationLimit, scale, mtPerBase);
+        else {
+          candidates.sort((a, b) => a.date.localeCompare(b.date) || a.preference - b.preference || a.end - b.end || a.start - b.start || a.lineId.localeCompare(b.lineId));
+          plannedShares = candidates.slice(0,1);
+        }
       }
-      const best = balancedShares.shift();
+      const best = plannedShares.shift();
       if (!best) {
         const reason = releasedAfterPlanningRange(state, days, notBefore) ? 'released-after-range' : 'no-capacity';
         for (const row of batch) if (row.allocationRemaining + row.extraRemaining > 0) backlogReasons.set(row.demand.key, reason);
@@ -204,7 +225,21 @@ function explainAssignment(state: AppState, request: InventoryDraftRequest, dema
   let reason: InventoryDraftJobExplanation['reason'];
   let summary: string;
   let detail: string;
-  if (request.planningMode === 'balanced') {
+  if (candidate.ordersFirst) {
+    reason = candidate.ordersFirst.reason;
+    if (candidate.ordersFirst.kind === 'whole') {
+      summary = reason === 'soft-preference' ? `Soft preference · ${candidate.lineId}` : `Orders first · ${candidate.lineId}`;
+      detail = reason === 'soft-preference'
+        ? `${candidate.lineId} is preferred and finishes within 30 minutes of the fastest whole-card option, so the order stays whole without materially delaying completion.${changeover}`
+        : `${candidate.lineId} is the earliest finishing whole-card option after confirmed work and unavailable periods.${changeover}`;
+    } else {
+      const lines = candidate.ordersFirst.lines.join(' / ');
+      summary = candidate.ordersFirst.kind === 'capacity-split' ? `Orders first · available capacity` : `Orders first · earlier split`;
+      detail = candidate.ordersFirst.kind === 'capacity-split'
+        ? `The order uses the earliest available capacity across ${lines}; any quantity that cannot fit the planning range remains unscheduled.${changeover}`
+        : `Splitting the order across ${lines} completes it on an earlier calendar date or at least 30 minutes sooner than the best whole-card option.${changeover}`;
+    }
+  } else if (request.planningMode === 'balanced') {
     reason = 'balanced';
     summary = 'Balanced across available PMs';
     detail = `${candidate.lineId} shares the earliest day's work to use available line capacity. At selection time it could accept up to ${capacityLabel} after confirmed work and unavailable periods.${changeover}`;
@@ -288,6 +323,78 @@ function demandBatches(rows: DemandWork[], combine: boolean): DemandWork[][] {
 
 function batchRemaining(batch: DemandWork[]): number {
   return batch.reduce((sum, row) => sum + row.allocationRemaining + row.extraRemaining, 0);
+}
+
+function ordersFirstShares(candidates: PlanningCandidate[], requestedScaled: number, scale: number, mtPerBase: number): PlanningCandidate[] {
+  if (!candidates.length || requestedScaled <= 0) return [];
+  const whole = chooseWholeCandidate(candidates, requestedScaled, scale, mtPerBase);
+  const splitPlans = buildOrdersFirstSplitPlans(candidates, requestedScaled, scale, mtPerBase);
+  const fullSplit = chooseSplitPlan(splitPlans.filter(plan => plan.quantityScaled === requestedScaled), false);
+  if (whole && fullSplit) {
+    const splitIsMeaningfullyEarlier = fullSplit.completionDate < malaysiaDate(whole.end)
+      || (fullSplit.completionDate === malaysiaDate(whole.end) && fullSplit.finish <= whole.end - SOFT_PREFERENCE_MS);
+    return splitIsMeaningfullyEarlier ? decorateSplit(fullSplit, 'split') : [whole];
+  }
+  if (whole) return [whole];
+  if (fullSplit) return decorateSplit(fullSplit, 'split');
+  const partialSplit = chooseSplitPlan(splitPlans, true);
+  if (partialSplit) return decorateSplit(partialSplit, 'capacity-split');
+  const fallback = [...candidates].sort((a,b) => a.date.localeCompare(b.date) || a.end-b.end || a.preference-b.preference || a.start-b.start || a.lineId.localeCompare(b.lineId))[0];
+  return fallback ? [{ ...fallback, ordersFirst: { reason: 'orders-first', kind: 'capacity-split', lines: [fallback.lineId], finish: fallback.end } }] : [];
+}
+
+function chooseWholeCandidate(candidates: PlanningCandidate[], requestedScaled: number, scale: number, mtPerBase: number): PlanningCandidate | null {
+  const alternatives = candidates.filter(candidate => candidate.maxScaled >= requestedScaled).map(candidate => ({
+    ...candidate,
+    quantity: requestedScaled / scale,
+    end: finishForQuantity(candidate.slots, candidate.change, candidate.rate, mtPerBase, scale, requestedScaled),
+  }));
+  if (!alternatives.length) return null;
+  const earliestCompletion = alternatives.reduce((value,candidate) => Math.min(value, Number(malaysiaDate(candidate.end).replaceAll('-',''))), Number.POSITIVE_INFINITY);
+  const onEarliestDate = alternatives.filter(candidate => Number(malaysiaDate(candidate.end).replaceAll('-','')) === earliestCompletion);
+  const fastestFinish = Math.min(...onEarliestDate.map(candidate => candidate.end));
+  const fastestPreference = Math.min(...onEarliestDate.filter(candidate => candidate.end === fastestFinish).map(candidate => candidate.preference));
+  const chosen = onEarliestDate.filter(candidate => candidate.end <= fastestFinish + SOFT_PREFERENCE_MS)
+    .sort((a,b) => a.preference-b.preference || a.end-b.end || a.start-b.start || a.lineId.localeCompare(b.lineId))[0];
+  const reason = chosen.end > fastestFinish && chosen.preference < fastestPreference ? 'soft-preference' as const : 'orders-first' as const;
+  return { ...chosen, ordersFirst: { reason, kind: 'whole', lines: [chosen.lineId], finish: chosen.end } };
+}
+
+function buildOrdersFirstSplitPlans(candidates: PlanningCandidate[], requestedScaled: number, scale: number, mtPerBase: number): OrdersFirstPlan[] {
+  const byDate = new Map<string,PlanningCandidate[]>();
+  for (const candidate of candidates) {
+    const rows = byDate.get(candidate.date) ?? [];
+    rows.push(candidate);
+    byDate.set(candidate.date, rows);
+  }
+  const plans:OrdersFirstPlan[]=[];
+  for (const rows of byDate.values()) {
+    const count = rows.length;
+    for (let mask=1;mask<(1<<count);mask++) {
+      const subset=rows.filter((_,index)=>(mask&(1<<index))!==0);
+      if(subset.length<2)continue;
+      const shares=balancedDayShares(subset,requestedScaled,scale,mtPerBase);
+      if(shares.length<2)continue;
+      const quantityScaled=shares.reduce((sum,share)=>sum+Math.round(share.quantity*scale),0);
+      const finish=Math.max(...shares.map(share=>share.end));
+      const lines=shares.map(share=>share.lineId).sort();
+      plans.push({shares,finish,completionDate:malaysiaDate(finish),quantityScaled,lines,maxPreference:Math.max(...shares.map(share=>share.preference)),sumPreference:shares.reduce((sum,share)=>sum+share.preference,0)});
+    }
+  }
+  return plans;
+}
+
+function chooseSplitPlan(plans: OrdersFirstPlan[], partial: boolean): OrdersFirstPlan | null {
+  if(!plans.length)return null;
+  const earliestDate=[...plans].sort((a,b)=>a.completionDate.localeCompare(b.completionDate))[0].completionDate;
+  let eligible=plans.filter(plan=>plan.completionDate===earliestDate);
+  if(partial){const most=Math.max(...eligible.map(plan=>plan.quantityScaled));eligible=eligible.filter(plan=>plan.quantityScaled===most);}
+  const fastest=Math.min(...eligible.map(plan=>plan.finish));
+  return eligible.filter(plan=>plan.finish<=fastest+SOFT_PREFERENCE_MS).sort((a,b)=>a.lines.length-b.lines.length||a.maxPreference-b.maxPreference||a.sumPreference-b.sumPreference||a.finish-b.finish||a.lines.join(',').localeCompare(b.lines.join(',')))[0]??null;
+}
+
+function decorateSplit(plan: OrdersFirstPlan, kind: 'split'|'capacity-split'): PlanningCandidate[] {
+  return plan.shares.map(share=>({...share,ordersFirst:{reason:'orders-first',kind,lines:plan.lines,finish:plan.finish}}));
 }
 
 function balancedDayShares(candidates: PlanningCandidate[], requestedScaled: number, scale: number, mtPerBase: number): PlanningCandidate[] {

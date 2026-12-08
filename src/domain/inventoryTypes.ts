@@ -88,7 +88,7 @@ export interface InventoryDraftRequest {
   /** Exact customer-order issue dates selected for this draft. Present and empty means no new demand. */
   issueDates?: string[];
   sourceOrderIds?: string[];
-  planningMode?: "preference" | "balanced";
+  planningMode?: "preference" | "balanced" | "orders-first";
   includeStockReplenishment?: boolean;
   /** Combine compatible orders with the same due date into one physical production batch. */
   combineSameProduct?: boolean;
@@ -136,7 +136,7 @@ export interface InventoryDraftJob extends InventoryBucketKey {
   remarks: string;
 }
 
-export type DraftAssignmentReason = "preferred" | "capacity-diversion" | "balanced" | "preferences-off";
+export type DraftAssignmentReason = "preferred" | "capacity-diversion" | "balanced" | "preferences-off" | "orders-first" | "soft-preference";
 
 /** Explanation captured when the server generates a card. It is display-only and never enters the commit command. */
 export interface InventoryDraftJobExplanation {
