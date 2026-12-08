@@ -84,6 +84,13 @@ describe('inventory draft scheduling', () => {
     expect(result.backlog).toEqual([expect.objectContaining({quantity:520,sourceAllocationQuantity:520})]);
     expect(result.jobExplanations?.every(explanation=>explanation.reason==='orders-first'&&explanation.summary==='Orders first · available capacity')).toBe(true);
   });
+  it('does not fragment successive small orders because of the soft preference allowance', () => {
+    const state=createEmptyState();state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};state.settings.changeoverMinutes=0;
+    const rows=Array.from({length:52},(_,index)=>demand({key:`small-${index}`,sourceOrderId:`small-${index}`,orderNo:`DO-${index}`,description:'Unmatched feed',unit:'MT',bagWeightKg:null,quantity:1,sourceAllocationQuantity:1}));
+    const result=planInventoryDraft(state,rows,{fromDate:FROM,toDate:FROM,issueDates:[FROM],planningMode:'orders-first',combineSameProduct:false},1,NOW);
+    expect(result.jobs).toHaveLength(52);
+    expect(result.jobs.every(job=>job.quantity===1&&job.sourceAllocations?.length===1)).toBe(true);
+  });
   it('respects confirmed work and downtime while splitting whole 25kg bags', () => {
     const state=createJob(createEmptyState(),{date:FROM,lineId:'PM1',orderNo:'FIXED',productCode:'OTHER',description:'Fixed',bin:'',mode:'bulk',bagCount:null,quantityMt:20,remarks:''});
     state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};

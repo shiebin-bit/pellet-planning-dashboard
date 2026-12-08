@@ -1,6 +1,6 @@
 # Command API
 
-Reviewed against Millplan v0.5.22 on 8 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
+Reviewed against Millplan v0.5.23 on 8 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
 
 Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses use JSON. All business endpoints require a valid session. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
 

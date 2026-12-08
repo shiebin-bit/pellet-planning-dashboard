@@ -331,8 +331,13 @@ function ordersFirstShares(candidates: PlanningCandidate[], requestedScaled: num
   const splitPlans = buildOrdersFirstSplitPlans(candidates, requestedScaled, scale, mtPerBase);
   const fullSplit = chooseSplitPlan(splitPlans.filter(plan => plan.quantityScaled === requestedScaled), false);
   if (whole && fullSplit) {
-    const splitIsMeaningfullyEarlier = fullSplit.completionDate < malaysiaDate(whole.end)
-      || (fullSplit.completionDate === malaysiaDate(whole.end) && fullSplit.finish <= whole.end - SOFT_PREFERENCE_MS);
+    // Compare splitting with the fastest whole-card option, before the soft
+    // preference allowance. Otherwise a tiny order can be split merely because
+    // its preferred PM was allowed to finish up to 30 minutes later.
+    const fastestWholeFinish = Math.min(...candidates.filter(candidate => candidate.maxScaled >= requestedScaled)
+      .map(candidate => finishForQuantity(candidate.slots, candidate.change, candidate.rate, mtPerBase, scale, requestedScaled)));
+    const splitIsMeaningfullyEarlier = fullSplit.completionDate < malaysiaDate(fastestWholeFinish)
+      || (fullSplit.completionDate === malaysiaDate(fastestWholeFinish) && fullSplit.finish <= fastestWholeFinish - SOFT_PREFERENCE_MS);
     return splitIsMeaningfullyEarlier ? decorateSplit(fullSplit, 'split') : [whole];
   }
   if (whole) return [whole];

@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.22 adds **Orders first** draft planning, visible review-blocked demand and live draft allocation totals. Version 0.5.20 added **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
+Version 0.5.23 adds **Orders first** draft planning, visible review-blocked demand and live draft allocation totals. Version 0.5.20 added **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
 ## About
 
