@@ -546,10 +546,10 @@ export function recordActualOutput(
   );
 }
 
-export function cancelJob(state: AppState, id: string): AppState {
+export function cancelJob(state: AppState, id: string, nowIso = new Date().toISOString()): AppState {
   const current = requireJob(state, id);
   requirePending(current, "cancel");
-  const now = new Date().toISOString();
+  const now = new Date(nowIso).toISOString();
   const jobs = state.jobs.map((job) => {
     if (job.id !== id) return job;
     const { issue: _issue, continuationPlan: _continuationPlan, ...withoutIssue } = job;
@@ -566,6 +566,47 @@ export function cancelJob(state: AppState, id: string): AppState {
       getJobHistoryChanges(current, jobFrom(jobs, id)),
     ),
   );
+}
+
+/** Cancel a server-selected set of pending cards as one planning mutation. */
+export function clearPendingJobsForDay(
+  state: AppState,
+  date: string,
+  jobIds: readonly string[],
+  nowIso: string,
+  protectedJobIds: ReadonlySet<string> = new Set(),
+): AppState {
+  if (!jobIds.length) throw new Error("Choose at least one pending job to clear.");
+  const selectedIds = new Set(jobIds);
+  if (selectedIds.size !== jobIds.length) throw new Error("Pending jobs to clear cannot contain duplicates.");
+  const selected = jobIds.map(id => requireJob(state, id));
+  for (const current of selected) {
+    requirePending(current, "cancel");
+    if (current.date !== date) throw new Error("Pending jobs to clear must belong to the selected date.");
+  }
+  const now = new Date(nowIso).toISOString();
+  const affectedLines = new Set(selected.map(job => job.lineId));
+  let jobs = state.jobs.map(job => {
+    if (!selectedIds.has(job.id)) return job;
+    const { issue: _issue, continuationPlan: _continuationPlan, ...withoutTransientPlanning } = job;
+    return { ...withoutTransientPlanning, status: "cancelled" as const, updatedAt: now };
+  });
+  jobs = compactCalendarManagedReleaseFloors(jobs, state.settings, date, affectedLines, now, protectedJobIds);
+  const byId = new Map(jobs.map(job => [job.id, job]));
+  return {
+    ...state,
+    jobs,
+    events: [
+      ...state.events,
+      ...selected.map(current => event(
+        "job.cancelled",
+        `Cancelled order ${current.orderNo}.`,
+        current.id,
+        now,
+        getJobHistoryChanges(current, byId.get(current.id)!),
+      )),
+    ],
+  };
 }
 
 export function reportJobIssue(
@@ -1331,12 +1372,13 @@ function compactCalendarManagedReleaseFloors(
   date: string,
   lineIds: ReadonlySet<LineId>,
   nowIso: string,
+  protectedJobIds: ReadonlySet<string> = new Set(),
 ): Job[] {
   const now = new Date(nowIso).toISOString();
   const today = malaysiaDateAt(now);
   if (date < today) return jobs;
   return jobs.map(job => {
-    if (job.date !== date || !lineIds.has(job.lineId) || job.calendarManagedRelease !== true || !job.notBefore
+    if (protectedJobIds.has(job.id) || job.date !== date || !lineIds.has(job.lineId) || job.calendarManagedRelease !== true || !job.notBefore
       || job.continuationPlan || !isTransferableOrderBatch(job)) return job;
     const hours = getWorkingHoursForDate(settings, date, job.lineId);
     if (hours.availableHours <= 0) return job;

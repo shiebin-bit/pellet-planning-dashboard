@@ -1,6 +1,6 @@
 # Command API
 
-Reviewed against Millplan v0.5.15 on 4 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
+Reviewed against Millplan v0.5.20 on 8 December 2026. See the [maintainer handoff](HANDOFF.md) for deployment and recovery boundaries.
 
 Default base URL: `http://127.0.0.1:8080` (configurable through PORT). Responses use JSON. All business endpoints require a valid session. The default boundary accepts only loopback Host names on configured ports and rejects foreign/cross-site browser mutations.
 
@@ -99,6 +99,7 @@ Read the current revision first. Use a new command ID for a new action; retain t
 | `job.recordActual` | `jobId`, `actualQuantityMt`, optional `completionNote`; preserves existing start/end |
 | `job.correctActualTimes` | `jobId`, `actualStart`, optional `actualEnd` (required for completed cards), nonblank `reason`; corrects running/completed timestamps without replaying output |
 | `job.cancel` | `jobId` |
+| `job.clearPendingDay` | `date: YYYY-MM-DD`; atomically cancels eligible pending cards assigned to that date, preserving production-recorded cards, orders and stock |
 | `job.reportIssue` | `jobId`, nonblank `reason` |
 | `job.resolveIssue` | `jobId` |
 | `job.confirmBin` | `jobId` |

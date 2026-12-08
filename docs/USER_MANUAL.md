@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 4 December 2026
+**Last reviewed:** 8 December 2026
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -397,6 +397,14 @@ Copy planning defaults to the previous day as source and the selected day as tar
 New order references are mandatory because copied references start blank. The copy retains product, packaging, bin, notes and relative line order, appending after existing target work. New cards are unstarted; actual results, pauses, problems, completion details and locked times are cleared. Review target utilisation and carry-over before saving. The original cards remain.
 
 **Undo** is available for the most recent supported move; it is not a general undo for imports, production receipts or collections.
+
+### Clear unstarted planning for one day
+
+Administrators can select a planning date and choose **More → Delete day's planning**. Review the date and card count, tick the confirmation and select **Delete not-started planning**. Only eligible unstarted cards assigned to that date are removed from the board. A shift crossing midnight still belongs to the card's assigned planning date.
+
+Started, completed and production-recorded cards remain. Orders, physical stock and other planning dates remain unchanged. Cleared cards stay as cancelled records in History, and their linked order demand becomes available to plan again. This action is not covered by Undo. If another planner changes the workspace, reload and review before confirming again.
+
+In **Balance capacity** mode, PMs may finish at almost the same time because work is divided according to each line's production rate. This is not a fixed finish-time limit. **Preference first** instead favours the saved product/PM rules. Check the working-day duration and any next-day times before confirming a draft.
 
 ## 9. Record actual production
 

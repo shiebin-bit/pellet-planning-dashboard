@@ -1,0 +1,10 @@
+.production-editor.clear-day-dialog { width: 640px; }
+.clear-day-count { display: flex; align-items: baseline; gap: 8px; }
+.clear-day-count strong { font-size: 28px; color: var(--text); }
+.clear-day-kept { margin: 16px 0; padding-left: 22px; line-height: 1.8; }
+.clear-day-confirm { display: flex; align-items: flex-start; gap: 10px; margin-top: 22px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); font-weight: 600; line-height: 1.6; }
+.clear-day-confirm input { flex: 0 0 auto; margin-top: 5px; }
+@media (max-width: 600px) {
+  .clear-day-dialog .editor-footer { flex-wrap: wrap; }
+  .clear-day-dialog .editor-footer .button { flex: 1 1 100%; justify-content: center; }
+}

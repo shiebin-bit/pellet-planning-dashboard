@@ -29,5 +29,6 @@
   "tests/browser-desktop-settings.cjs",
   "tests/browser-uiux-remaining.cjs",
   "tests/browser-handover-wallboard.cjs",
-  "tests/browser-operations-controls.cjs"
+  "tests/browser-operations-controls.cjs",
+  "tests/browser-clear-day.cjs"
 ]

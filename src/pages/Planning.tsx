@@ -6,7 +6,7 @@ import {
   rectIntersection, useDndContext, useDraggable, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core';
 import type { Active, CollisionDetection, DragEndEvent, Over } from '@dnd-kit/core';
-import { AlertTriangle, ArrowUpRight, ChevronDown, Combine, Copy, GripVertical, LockKeyhole, MoreHorizontal, Plus, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, ChevronDown, Combine, Copy, GripVertical, LockKeyhole, MoreHorizontal, Plus, Trash2, Undo2 } from 'lucide-react';
 import { StatusLegend } from '../components/Shared';
 import { getWorkingHoursForDate } from '../domain/engine';
 import { nonWorkingWindows } from '../domain/planningWindows';
@@ -30,6 +30,7 @@ import type { MoveImpactInput } from '../domain/moveImpact';
 import { PlanningNow } from '../components/PlanningNow';
 import { useLiveProduction } from '../lib/liveProduction';
 import { receiptProgressLabel } from '../components/LiveProduction';
+import { ClearDayPlanningDialog } from '../components/ClearDayPlanningDialog';
 
 type PlanRange = 'day' | 'full';
 const TimelineOrders=createContext<{
@@ -55,6 +56,7 @@ export function Planning() {
   const [orderListId,setOrderListId]=useState<string|null>(null);
   const [movePreview, setMovePreview] = useState<MoveImpactInput | null>(null);
   const [combineOpen, setCombineOpen] = useState(false);
+  const [clearDate, setClearDate] = useState<string | null>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
   const moreTrigger = useRef<HTMLElement>(null);
   const [range, setRange] = useState<PlanRange>('day');
@@ -150,6 +152,7 @@ export function Planning() {
     <span className="sr-only">Current time {fullDateTime(now)} MYT.{now < board.start || now >= windowEnd ? ' Outside the displayed planning range.' : ''}</span>
     {canEdit && movePreview && <MoveImpactDialog input={movePreview} onClose={() => setMovePreview(null)} onSaved={() => setMovePreview(null)}/>}
     {canEdit && combineOpen && <CombinePlanningDialog onClose={() => setCombineOpen(false)}/>}
+    {canEdit && clearDate && <ClearDayPlanningDialog date={clearDate} onClose={() => setClearDate(null)}/>}
     {orderTransfer.moveDialog}
     {orderListJob&&<DetailDialog title={`Orders in ${productLabel(orderListJob)}`} subtitle={`${orderListJob.lineId} · ${numberLabel(orderListJob.quantityMt)} MT${canEdit ? ' · Use the arrow beside an order to move it.' : ' · View only'}`} closeLabel="Close order cards" onClose={()=>setOrderListId(null)}><div className="timeline-order-dialog">{getJobSourceAllocations(orderListJob).map(allocation=>{const source=allocation.sourceSnapshot,current=metadata[allocation.sourceOrderId];return <OrderTile key={allocation.sourceOrderId} job={orderListJob} allocation={allocation} customer={source.shipToParty||source.soldToParty||current?.shipToParty||current?.soldToParty||'Customer not recorded'} dueDate={source.deliveryDate||current?.deliveryDate} disabled={!canEdit||mutationLocked||hasConflict||!isTransferableOrderBatch(orderListJob)} dragDisabled active={null} onOpen={()=>{setOrderListId(null);openJob(orderListJob.id);}} onMove={()=>{setOrderListId(null);orderTransfer.openMove(orderListJob.id,allocation.sourceOrderId);}}/>;})}</div></DetailDialog>}
     <div className="page-heading hplan-heading">
@@ -164,6 +167,7 @@ export function Planning() {
             <button type="button" disabled={mutationLocked || hasConflict} onClick={() => moreAction(openCopy)}><Copy size={16}/>Copy planning</button>
             <button type="button" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => moreAction(() => setCombineOpen(true))}><Combine size={16}/>Combine cards</button>
             <button type="button" className="planning-more-undo" disabled={!canUndo} onClick={() => moreAction(undo)}><Undo2 size={16}/>Undo</button>
+            <button type="button" className="planning-more-delete" disabled={storageMode !== 'database' || mutationLocked || hasConflict || !state.jobs.some(job => job.date === board.date && job.status === 'pending')} title={storageMode !== 'database' ? 'Connect to the database workspace to clear planning.' : undefined} onClick={() => moreAction(() => setClearDate(board.date))}><Trash2 size={16}/>Delete day's planning</button>
           </div>
         </details>}
         {!smallScreen&&planningRange}

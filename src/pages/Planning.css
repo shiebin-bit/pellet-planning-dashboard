@@ -34,6 +34,7 @@
 .planning-more-panel > button:hover:not(:disabled) { background: var(--action-soft); }
 .planning-more-panel > button:focus-visible { outline-offset: -2px; }
 .planning-more-panel > .planning-more-undo { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0; }
+.planning-more-panel > .planning-more-delete { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0; color: var(--danger, #b42318); }
 .hplan-range {
   display: inline-flex;
   padding: 3px;

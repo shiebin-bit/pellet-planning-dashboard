@@ -74,6 +74,7 @@ export type Command =
   | { type: "job.complete"; jobId: string; actualQuantityMt: number; completionNote?: string }
   | { type: "job.recordActual"; jobId: string; actualQuantityMt: number; completionNote?: string }
   | { type: "job.cancel"; jobId: string }
+  | { type: "job.clearPendingDay"; date: string }
   | { type: "job.reportIssue"; jobId: string; reason: string }
   | { type: "job.resolveIssue"; jobId: string }
   | { type: "job.confirmBin"; jobId: string }
@@ -139,7 +140,7 @@ export function executeCommand(
       );
     case "job.recordActual":
       return recordActualOutput(state, command.jobId, command.actualQuantityMt, command.completionNote);
-    case "job.cancel": return cancelJob(state, command.jobId);
+    case "job.cancel": return cancelJob(state, command.jobId, context.nowIso);
     case "job.reportIssue": return reportJobIssue(state, command.jobId, command.reason);
     case "job.resolveIssue": return resolveJobIssue(state, command.jobId);
     case "job.confirmBin": return confirmBin(state, command.jobId);
@@ -171,6 +172,7 @@ export function executeCommand(
     case "settings.replaceWorkingHoursOverrides": return replaceWorkingHoursOverrides(state, command.date, command.lines, command.reason, context.nowIso ?? new Date().toISOString());
     case "job.createFromSource":
     case "job.createFromSources":
+    case "job.clearPendingDay":
     case "settings.activateCalendar":
     case "data.import":
     case "data.setDeliveryStatus":
@@ -302,6 +304,9 @@ export function parseCommand(value: unknown): Command {
     case "job.resume":
       exact(source, ["type", "jobId"], "command");
       return { type, jobId: id(source.jobId, "command.jobId") };
+    case "job.clearPendingDay":
+      exact(source, ["type", "date"], "command");
+      return { type, date: date(source.date, "command.date") };
     case "job.reportIssue":
       exact(source, ["type", "jobId", "reason"], "command");
       return { type, jobId: id(source.jobId, "command.jobId"), reason: text(source.reason, "command.reason", 1_000) };

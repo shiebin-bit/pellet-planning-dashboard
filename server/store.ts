@@ -9,7 +9,7 @@ import { createSampleState } from "../src/domain/sample";
 import type { AppState, HistoryEvent, Settings } from "../src/domain/types";
 import { getJobSourceAllocations } from "../src/domain/jobSources";
 import { ApiError } from "./errors";
-import { getScheduledJobs } from "../src/domain/engine";
+import { clearPendingJobsForDay, getScheduledJobs } from "../src/domain/engine";
 import { planInventoryDraft } from "../src/domain/inventoryPlanner";
 import { buildCarryoverPlanningContext, clearDailyPlanning, exportDailyPlanning, reconcileContinuationReservation, restoreDailyPlanning } from './dailyPlanning';
 import type { InventoryCommand, InventoryDraftRequest } from "../src/domain/inventoryTypes";
@@ -318,6 +318,7 @@ export class WorkspaceStore {
       let handoverToRestore:PortableHandoverData|null=null;
       let undoState: AppState | null = null;
       let undoRevision: number | null = null;
+      let commandAuditDetails: Record<string, unknown> = {};
 
       try {
         switch (command.type) {
@@ -461,6 +462,30 @@ export class WorkspaceStore {
             nextState=executeCommand(current.state,command,{nowIso});
             break;
           }
+          case "job.clearPendingDay": {
+            const pending = current.state.jobs.filter(job => job.date === command.date && job.status === "pending");
+            const pendingIds = pending.map(job => job.id);
+            const protectedIds = new Set<string>();
+            if (pendingIds.length) {
+              const evidence = await client.query<{ job_id: string }>(
+                `SELECT job_id FROM inventory_ledger WHERE workspace_id=1 AND job_id=ANY($1::text[])
+                 UNION SELECT job_id FROM production_progress_samples WHERE workspace_id=1 AND job_id=ANY($1::text[])
+                 UNION SELECT job_id FROM production_progress_resets WHERE workspace_id=1 AND job_id=ANY($1::text[])`,
+                [pendingIds],
+              );
+              for (const row of evidence.rows) protectedIds.add(row.job_id);
+            }
+            const clearableIds = pendingIds.filter(jobId => !protectedIds.has(jobId));
+            if (!clearableIds.length) {
+              throw new ApiError(409, "NO_CLEARABLE_PENDING_JOBS", "There are no pending cards without production evidence to clear on this date.");
+            }
+            nextState = clearPendingJobsForDay(current.state, command.date, clearableIds, nowIso, protectedIds);
+            for (const jobId of clearableIds) {
+              nextState = await reconcileContinuationReservation(client, nextState, jobId, nowIso);
+            }
+            commandAuditDetails = { date: command.date, cancelledCount: clearableIds.length, protectedCount: protectedIds.size };
+            break;
+          }
           case "data.setDeliveryStatus": {
             const result = await setDeliveryStatus(client, current.state, command.sourceOrderId, command.delivered, command.reason, nowIso);
             nextState = result.state;
@@ -574,6 +599,7 @@ export class WorkspaceStore {
             actorUsername: actor.username,
             actorRole: actor.role,
             appliedRevision: nextRevision,
+            ...commandAuditDetails,
             ...(('reason' in command&&typeof command.reason==='string')?{reason:command.reason}:{}),
           }), nowIso],
         );

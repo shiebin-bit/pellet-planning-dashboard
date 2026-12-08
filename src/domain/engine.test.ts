@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cancelJob,
+  clearPendingJobsForDay,
   completeJob,
   confirmBin,
   createJob,
@@ -320,6 +321,28 @@ describe("mutations and frozen plans", () => {
     expect(cancelled.events.at(-1)?.type).toBe("job.cancelled");
     expect(getBoard(cancelled, DATE).lines[0].jobs).toEqual([]);
     expect(() => cancelJob(cancelled, "a")).toThrow(/pending/i);
+  });
+
+  it("bulk-cancels selected-day pending jobs with one timestamp and compacts only managed release floors", () => {
+    const now = "2026-10-14T01:00:00.000Z";
+    const original = state([
+      job("managed", 1, { calendarManagedRelease: true, notBefore: "2026-10-15T05:00:00.000Z", issue: { reason: "Hold", reportedAt: now }, continuationPlan: { remainingQuantityMt: 1, plannedAt: now, segments: [] }, sourceAllocations: [{ sourceOrderId: "source-1", sourceOrderVersion: 2, sourceSnapshot: { doNo: "DO-1", materialCode: "6220", description: "Test product", quantity: 8.5, unit: "MT" }, plannedQuantity: 8.5 }] }),
+      job("remaining", 2, { calendarManagedRelease: true, notBefore: "2026-10-15T06:00:00.000Z" }),
+      job("compactable", 3, { calendarManagedRelease: true, notBefore: "2026-10-15T06:30:00.000Z" }),
+      job("manual", 4, { notBefore: "2026-10-15T07:00:00.000Z" }),
+      job("adjacent", 1, { date: "2026-10-16", calendarManagedRelease: true, notBefore: "2026-10-16T06:00:00.000Z" }),
+    ]);
+    const changed = clearPendingJobsForDay(original, DATE, ["managed"], now, new Set(["remaining"]));
+    expect(changed.jobs.find(item => item.id === "managed")).toMatchObject({ status: "cancelled", updatedAt: now });
+    expect(changed.jobs.find(item => item.id === "managed")).not.toHaveProperty("issue");
+    expect(changed.jobs.find(item => item.id === "managed")).not.toHaveProperty("continuationPlan");
+    expect(changed.jobs.find(item => item.id === "managed")?.sourceAllocations).toEqual(original.jobs.find(item => item.id === "managed")?.sourceAllocations);
+    expect(changed.jobs.find(item => item.id === "remaining")).toEqual(original.jobs.find(item => item.id === "remaining"));
+    expect(changed.jobs.find(item => item.id === "compactable")?.notBefore).toBe("2026-10-15T00:30:00.000Z");
+    expect(changed.jobs.find(item => item.id === "manual")?.notBefore).toBe("2026-10-15T07:00:00.000Z");
+    expect(changed.jobs.find(item => item.id === "adjacent")?.notBefore).toBe("2026-10-16T06:00:00.000Z");
+    expect(changed.events.at(-1)).toMatchObject({ type: "job.cancelled", jobId: "managed", at: now });
+    expect(original.jobs.find(item => item.id === "managed")?.status).toBe("pending");
   });
 });
 

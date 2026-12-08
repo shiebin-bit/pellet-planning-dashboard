@@ -19,6 +19,11 @@ describe("shared workspace commands", () => {
     });
     expect(() => parseCommand({ type: "job.update", jobId: "job-1", patch: { status: "completed" } })).toThrow(/not supported/i);
     expect(() => parseCommand({ type: "job.update", jobId: "job-1", patch: { calendarManagedRelease: true } })).toThrow(/not supported/i);
+    expect(parseCommand({ type: "job.clearPendingDay", date: "2026-10-15" })).toEqual({
+      type: "job.clearPendingDay", date: "2026-10-15",
+    });
+    expect(() => parseCommand({ type: "job.clearPendingDay", date: "2026-02-30" })).toThrow(/valid calendar/i);
+    expect(() => parseCommand({ type: "job.clearPendingDay", date: "2026-10-15", jobIds: [] })).toThrow(/not supported/i);
   });
 
   it("dispatches ordinary commands and uses the trusted completion timestamp", () => {

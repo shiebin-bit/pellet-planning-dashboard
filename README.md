@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.19 supports combined-day stock worksheets such as `05.06th` as a single Baseline report, using the saved report date in R14. Direct SAP exports with `Sheet1` remain supported, alongside future Issue Date filtering and duplicate-order protection. Portable V10 backups include each order's stock-use choice alongside the full business history.
+Version 0.5.20 adds **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
 ## About
 
@@ -34,7 +34,7 @@ Millplan connects the daily work that otherwise lives across SAP exports, stock 
 
 The Windows desktop application bundles the dashboard, its API and PostgreSQL 16. Install it once and open Millplan from the desktop or Start menu; no separate Node.js or database installation is needed. The same API remains independently runnable for future server deployment. A new installation starts empty; demonstration data is loaded only through an explicit action.
 
-**Reviewed against the implementation: 7 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
+**Reviewed against the implementation: 8 December 2026.** For step-by-step operating instructions, see the **[English User Manual](docs/USER_MANUAL.md)**.
 
 ## Preview
 
