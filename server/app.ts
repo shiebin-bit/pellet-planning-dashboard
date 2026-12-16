@@ -179,8 +179,9 @@ export function createApp(options: AppOptions): express.Express {
   }));
 
   app.get("/api/backup", requireAdmin, asyncRoute(async (_request, response) => {
-    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v10.json"`);
-    response.json(await options.store.getPortableBackup());
+    const backup=await options.store.getPortableBackup();
+    response.setHeader("Content-Disposition", `attachment; filename="millplan-backup-v${backup.schemaVersion}.json"`);
+    response.json(backup);
   }));
 
   app.get("/api/backup/status", requireAdmin, asyncRoute(async (request, response) => {

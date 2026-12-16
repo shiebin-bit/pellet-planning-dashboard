@@ -13,6 +13,47 @@ import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
 import type { PortableHandoverData } from '../src/domain/handover';
 import { validatePortableHandoverData } from '../src/domain/handover';
 
+import type { OrderContext } from '../src/domain/sourceTypes';
+import type { PortableCurrentBackup } from '../src/domain/baselineBackup';
+
+export function currentBackup(...args: Parameters<typeof portableBackupV10>):PortableCurrentBackup {
+  const result=portableBackupV10(...args);
+  return result.sourceData.orders.some(row=>row.orderContext) ? {...result,schemaVersion:11} : result;
+}
+
+export function validateCurrentBackup(value:unknown):PortableCurrentBackup {
+  const root=record(value,'backup');
+  if(root.schemaVersion!==11) return validatePortableBackupV10(value);
+  const source=record(root.sourceData,'sourceData');
+  const contexts=new Map<string,OrderContext>();
+  const orders=array(source.orders,'orders',100000).map(raw=>{
+    const {orderContext,...order}=record(raw,'order');
+    if(orderContext===undefined) return order;
+    const ctx=record(orderContext,'order context');
+    const origin=ctx.origin;
+    if(origin!=='SAP' && origin!=='Manual' && origin!=='WhatsApp') throw new Error('Invalid order origin.');
+    const context:OrderContext={origin};
+    if(origin!=='SAP'){
+      context.enteredBy=text(ctx.enteredBy,'entered by',200);
+      context.originalDo=text(ctx.originalDo,'original DO',120);
+      if(ctx.sapDo!==undefined) context.sapDo=text(ctx.sapDo,'SAP DO',120);
+      if((context.sapDo??context.originalDo).toLowerCase()!==text(order.doNo,'DO',120).toLowerCase()) throw new Error('Order reference mismatch.');
+    }
+    if(ctx.verified!==undefined){
+      const check=record(ctx.verified,'verification');
+      exact(check,['by','at','action','reason'],'verification');
+      context.verified={by:text(check.by,'verified by',200),at:timestamp(check.at,'verified at'),
+        action:text(check.action,'action',120),reason:text(check.reason,'reason',1000)};
+    }
+    exact(ctx,Object.keys(context),'order context');
+    contexts.set(text(order.id,'order ID',200),context);
+    return order;
+  });
+  const legacy=validatePortableBackupV10({...root,schemaVersion:10,sourceData:{...source,orders}});
+  for(const row of legacy.sourceData.orders) if(contexts.has(row.id)) row.orderContext=contexts.get(row.id);
+  return {...legacy,schemaVersion:11};
+}
+
 export function validatePortableBackupV10(value:unknown):PortableWorkspaceBackupV10{
   const root=record(value,'backup');
   exact(root,['schemaVersion','exportedAt','planning','sourceData','inventory','productionProgress','baselineHistory','dailyPlanning','handoverNotes'],'backup');
@@ -286,12 +327,12 @@ export function validatePortableBackupV3(value: unknown): PortableWorkspaceBacku
 export async function exportSourceData(client: pg.Pool | pg.PoolClient): Promise<PortableSourceDataWithReviews> {
   // A PoolClient must not execute concurrent queries; pg 9 will reject that pattern.
   const imports = await client.query<any>("SELECT id, file_name, sheet_name, digest, semantic_digest, as_of_date::text AS as_of_date, row_count, imported_at FROM source_imports WHERE workspace_id = 1 ORDER BY imported_at, id");
-  const orders = await client.query<any>("SELECT id, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at, delivery_reason, needs_review, manual_notes, updated_at FROM source_orders WHERE workspace_id = 1 ORDER BY id");
+  const orders = await client.query<any>("SELECT id, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at, delivery_reason, needs_review, manual_notes, order_context, updated_at FROM source_orders WHERE workspace_id = 1 ORDER BY id");
   const versions = await client.query<any>("SELECT source_order_id, version, import_id, fields, content_hash, created_at FROM source_order_versions WHERE source_order_id IN (SELECT id FROM source_orders WHERE workspace_id = 1) ORDER BY source_order_id, version");
   const discrepancies = await client.query<any>("SELECT * FROM source_order_discrepancies WHERE workspace_id=1 ORDER BY created_at,id");
   return {
     imports: imports.rows.map((row: any) => ({ id: row.id, fileName: row.file_name, sheetName: row.sheet_name, digest: row.digest, semanticDigest: row.semantic_digest, asOfDate: dbDate(row.as_of_date), rowCount: row.row_count, importedAt: new Date(row.imported_at).toISOString() })),
-    orders: orders.rows.map((row: any) => ({ id: row.id, doNo: row.do_no, materialCode: row.material_code, latestVersion: row.latest_version, latestImportId: row.latest_import_id, deliveryStatus: row.delivery_status, deliverySource: row.delivery_source, deliveryRecordedAt: row.delivery_recorded_at ? new Date(row.delivery_recorded_at).toISOString() : null, deliveryReason: row.delivery_reason, needsReview: row.needs_review, manualNotes: row.manual_notes, updatedAt: new Date(row.updated_at).toISOString() })),
+    orders: orders.rows.map((row: any) => ({ id: row.id, doNo: row.do_no, materialCode: row.material_code, latestVersion: row.latest_version, latestImportId: row.latest_import_id, deliveryStatus: row.delivery_status, deliverySource: row.delivery_source, deliveryRecordedAt: row.delivery_recorded_at ? new Date(row.delivery_recorded_at).toISOString() : null, deliveryReason: row.delivery_reason, needsReview: row.needs_review, manualNotes: row.manual_notes, ...(row.order_context ? {orderContext:row.order_context} : {}), updatedAt: new Date(row.updated_at).toISOString() })),
     versions: versions.rows.map((row: any) => ({ sourceOrderId: row.source_order_id, version: row.version, importId: row.import_id, fields: row.fields, contentHash: row.content_hash, createdAt: new Date(row.created_at).toISOString() })),
     discrepancies: discrepancies.rows.map((row:any)=>({id:row.id,sourceOrderId:row.source_order_id,importId:row.import_id,observedSourceVersion:row.observed_source_version,candidateFields:row.candidate_fields,candidateHash:row.candidate_hash,changedFields:row.changed_fields,status:row.status,createdAt:new Date(row.created_at).toISOString(),resolvedAt:row.resolved_at?new Date(row.resolved_at).toISOString():null,resolutionReason:row.resolution_reason,selectedFields:row.selected_fields,appliedSourceVersion:row.applied_source_version})),
   };
@@ -305,10 +346,10 @@ export async function restoreSourceData(client: pg.PoolClient, data: PortableSou
     [JSON.stringify(rows.map(row => ({ id: row.id, file_name: row.fileName, sheet_name: row.sheetName, digest: row.digest, semantic_digest: row.semanticDigest, as_of_date: row.asOfDate, row_count: row.rowCount, imported_at: row.importedAt })))],
   );
   for (const rows of chunks(data.orders, 1_000)) await client.query(
-    `INSERT INTO source_orders(id, workspace_id, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at, delivery_reason, needs_review, manual_notes, updated_at)
-     SELECT id, 1, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at::timestamptz, delivery_reason, needs_review, COALESCE(manual_notes,''), updated_at::timestamptz
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text, do_no text, material_code text, latest_version integer, latest_import_id text, delivery_status text, delivery_source text, delivery_recorded_at text, delivery_reason text, needs_review boolean, manual_notes text, updated_at text)`,
-    [JSON.stringify(rows.map(row => ({ id: row.id, do_no: row.doNo, material_code: row.materialCode, latest_version: row.latestVersion, latest_import_id: row.latestImportId, delivery_status: row.deliveryStatus, delivery_source: row.deliverySource, delivery_recorded_at: row.deliveryRecordedAt, delivery_reason: row.deliveryReason, needs_review: row.needsReview, manual_notes: row.manualNotes ?? '', updated_at: row.updatedAt })))],
+    `INSERT INTO source_orders(id, workspace_id, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at, delivery_reason, needs_review, manual_notes, order_context, updated_at)
+     SELECT id, 1, do_no, material_code, latest_version, latest_import_id, delivery_status, delivery_source, delivery_recorded_at::timestamptz, delivery_reason, needs_review, COALESCE(manual_notes,''), order_context, updated_at::timestamptz
+       FROM jsonb_to_recordset($1::jsonb) AS x(id text, do_no text, material_code text, latest_version integer, latest_import_id text, delivery_status text, delivery_source text, delivery_recorded_at text, delivery_reason text, needs_review boolean, manual_notes text, order_context jsonb, updated_at text)`,
+    [JSON.stringify(rows.map(row => ({ id: row.id, do_no: row.doNo, material_code: row.materialCode, latest_version: row.latestVersion, latest_import_id: row.latestImportId, delivery_status: row.deliveryStatus, delivery_source: row.deliverySource, delivery_recorded_at: row.deliveryRecordedAt, delivery_reason: row.deliveryReason, needs_review: row.needsReview, order_context: row.orderContext, manual_notes: row.manualNotes ?? '', updated_at: row.updatedAt })))],
   );
   for (const rows of chunks(data.versions, 1_000)) await client.query(
     `INSERT INTO source_order_versions(source_order_id, version, import_id, fields, content_hash, created_at)

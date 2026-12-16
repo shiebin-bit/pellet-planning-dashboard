@@ -30,7 +30,19 @@ export function JobDrawer() {
   const [detailOrderId,setDetailOrderId]=useState<string|null>(null);
   const orderReturn=useRef<{id:string;scroll:number}|null>(null);
   const [orderOutput,setOrderOutput]=useState<Record<string,number>|null>(null);
-  useEffect(()=>{let active=true;setOrderOutput(null);if(job?.inventoryItemId)readJobProduction(job.id).then(data=>{if(active&&data.orderTotals)setOrderOutput(Object.fromEntries(data.orderTotals.filter(row=>row.sourceOrderId).map(row=>[row.sourceOrderId!,row.total])));}).catch(()=>{});return()=>{active=false;};},[job?.id,savedAt]);
+  const [received,setReceived]=useState<number|null|'error'>(null);
+  const [receiptRetry,setReceiptRetry]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setOrderOutput(null);
+    setReceived(null);
+    if(job?.inventoryItemId) readJobProduction(job.id).then(data=>{
+      if(!active)return;
+      setReceived(data.total);
+      if(data.orderTotals)setOrderOutput(Object.fromEntries(data.orderTotals.filter(row=>row.sourceOrderId).map(row=>[row.sourceOrderId!,row.total])));
+    }).catch(()=>{if(active)setReceived('error');});
+    return()=>{active=false;};
+  },[job?.id,savedAt,receiptRetry]);
   const [toLine,setToLine]=useState<LineId>('PM1');
   const [beforeId,setBeforeId]=useState('');
   const [showMove,setShowMove]=useState(false);
@@ -145,7 +157,7 @@ export function JobDrawer() {
         <><div className="actual-time-row"><span>Actual start</span><strong>{fullDateTime(job.actualStart)}</strong></div><div className="actual-time-row"><span>Actual end</span><strong>{fullDateTime(job.actualEnd)}</strong></div>{elapsed!==null&&<div className="actual-time-row"><span>Elapsed time</span><strong>{durationLabel(elapsed)}</strong></div>}
         {job.status==='completed'&&<><ActualOutputResult job={job}/><p className="field-help">Elapsed time includes any stops. It is separate from planned production time.</p></>}
         {canEdit&&(job.status==='running'||job.status==='completed')&&<button ref={timesToggle} type="button" className="text-link actual-times-action" disabled={mutationLocked||hasConflict||showOutput} onClick={()=>setShowTimes(true)}><Pencil size={15}/>Correct actual times</button>}
-        {canEdit&&(job.status==='running'||job.status==='completed')&&showOutput&&<ActualOutputForm key={job.id} job={job} completing={job.status==='running'} onCancel={closeOutput} onSaved={closeOutput} formId={outputFormId} onValidityChange={setOutputValid}/>}
+        {canEdit&&(job.status==='running'||job.status==='completed')&&showOutput&&<ActualOutputForm received={received} retry={()=>setReceiptRetry(n=>n+1)} key={job.id} job={job} completing={job.status==='running'} onCancel={closeOutput} onSaved={closeOutput} formId={outputFormId} onValidityChange={setOutputValid}/>}
         </>}
       </section>
       <ProductionStops key={job.id} job={job}/>

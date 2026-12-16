@@ -1,5 +1,5 @@
 import { useAuth } from './auth';
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9, PortableWorkspaceBackupV10 } from '../domain/baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9, PortableCurrentBackup } from '../domain/baselineBackup';
 import type { PortableWorkspaceBackupV4 } from '../domain/inventoryTypes';
 import type { PortableWorkspaceBackupV5 } from '../domain/productionProgress';
 import { createContext, useContext, useState, useRef, useMemo, useEffect, useCallback } from 'react';
@@ -59,7 +59,7 @@ interface Workspace {
   undo: () => Promise<void>; canUndo: boolean; toast: { message: string; error: boolean } | null;
   notify: (message: string, error?: boolean) => void;
   resetDemo: () => Promise<boolean>; isDemo: boolean; savedAt: string | null; storageWarning: string;
-  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableWorkspaceBackupV10) => Promise<boolean>; previousBackup: AppState | null;
+  restoreBackup: (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableCurrentBackup) => Promise<boolean>; previousBackup: AppState | null;
   storageMode: 'database' | 'offline'; busy: boolean; refresh: () => Promise<void>;
   hasConflict: boolean; resolveConflict: () => void; mutationLocked: boolean;
   confirmedRetry: { nonce: number; type: Command['type'] } | null;
@@ -330,7 +330,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (saved) { setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false); }
     return saved;
   };
-  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableWorkspaceBackupV10) => {
+  const restoreBackup = async (backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9 | PortableCurrentBackup) => {
     const saved = await commit({ type: 'workspace.restore', backup }, 'Backup restored. Your previous workspace is available to download in Settings.');
     if (saved) {
       setSelectedId(null); setEditor(null); setCopyDialog(null); setSourceDialog(null); setImportOpen(false);

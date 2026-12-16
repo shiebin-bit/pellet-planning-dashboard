@@ -71,8 +71,11 @@ export async function getOperationsSummary(pool: pg.Pool): Promise<OperationsSum
 
     const latestImport = (await client.query<ImportFreshnessRow>(
       `SELECT as_of_date::text, imported_at, max(as_of_date) OVER ()::text AS newest_excel_as_of_date
-         FROM source_imports
-        WHERE workspace_id=1
+         FROM source_imports i
+        WHERE i.workspace_id=1 AND NOT EXISTS (
+          SELECT 1 FROM source_order_versions v JOIN source_orders o ON o.id=v.source_order_id
+          WHERE v.import_id=i.id AND v.version=1 AND o.order_context->>'origin' IN ('Manual','WhatsApp')
+        )
         ORDER BY imported_at DESC, as_of_date DESC, id DESC
         LIMIT 1`,
     )).rows[0];

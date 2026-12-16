@@ -33,6 +33,14 @@ export function ImportDialog() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<SourceImportPreview | null>(null);
+  const [choices,setChoices]=useState<Record<string,string>>({});
+  const candidates=preview?.rows.filter(row=>row.manualMatches?.length)??[];
+  const matchKey=(row:{doNo:string;materialCode:string})=>JSON.stringify([row.doNo,row.materialCode]);
+  const decisions=candidates.map(({fields})=>({doNo:fields.doNo,materialCode:fields.materialCode,
+    sourceOrderId:choices[matchKey(fields)]==='separate'?null:choices[matchKey(fields)]}));
+  const linked=decisions.flatMap(row=>row.sourceOrderId?[row.sourceOrderId]:[]);
+  const repeated=new Set(linked).size!==linked.length;
+  const unresolved=decisions.some(row=>row.sourceOrderId===undefined)||repeated;
   const [inputs, setInputs] = useState<SourceImportInput[]>([]);
   const input = inputs[0];
   const [confirmed, setConfirmed] = useState(false);
@@ -63,7 +71,7 @@ export function ImportDialog() {
     let text = ''; try { text = cellText(sheet.getRow(header).getCell(index + 1)); } catch { text = 'Invalid header'; }
     return { column: index + 1, label: columnName(index + 1) + (text ? ' · ' + text : '') };
   }) : [];
-  function resetPreview() { setPreview(null); setInputs([]); setConfirmed(false); setError(''); setFailed(false); setPage(1); }
+  function resetPreview() { setChoices({}); setPreview(null); setInputs([]); setConfirmed(false); setError(''); setFailed(false); setPage(1); }
   async function read(file: File) {
     const version = ++request.current; resetPreview(); setBook(null); setBusy(true); setFileName(file.name);
     try {
@@ -85,19 +93,19 @@ export function ImportDialog() {
       if (latest.targetIssueDate !== context!.targetIssueDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); return; }
       const previews = await Promise.all(values.map(value => previewSourceImport(value)));
       setPreview(previews.reduce((total, value) => ({added: total.added + value.added, skipped: total.skipped + value.skipped, unchanged: total.unchanged + value.unchanged, changed: total.changed + value.changed, rows: [...total.rows, ...value.rows]}), {added: 0, skipped: 0, unchanged: 0, changed: 0, rows: []}));
-      setInputs(values); setConfirmed(false); setPage(1);
+      setChoices({}); setInputs(values); setConfirmed(false); setPage(1);
     }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'The import preview could not be generated.'); }
     finally { setBusy(false); }
   }
   async function save() {
-    if (!inputs.length || !preview || !confirmed) return;
+    if (!inputs.length || !preview || !confirmed || unresolved) return;
     setBusy(true);
     try {
       const latest = await updateContext();
       if (!latest) return;
       if (latest.asOfDate !== inputs[0].asOfDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); return; }
-      if (await commit({ type: 'data.importBatch', inputs }, `Imported ${preview.added} new orders. Existing orders were retained.`)) { closeImport(); navigate('data'); }
+      if (await commit({ type: 'data.importBatch', inputs, ...(decisions.length?{decisions}:{}) }, `Imported ${preview.added-linked.length} new orders. ${linked.length} linked. Existing orders were retained.`)) { closeImport(); navigate('data'); }
       else { setFailed(true); const refreshed = await updateContext(); if (refreshed && refreshed.asOfDate !== inputs[0].asOfDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); } }
     } finally { setBusy(false); }
   }
@@ -115,13 +123,28 @@ export function ImportDialog() {
     {busy && <p role="status">{book ? 'Comparing the import with PostgreSQL…' : 'Reading the workbook…'}</p>}
     {(error || parsed.error) && <p className="data-error" role="alert">{error || parsed.error}</p>}
     {invalid.length > 0 && !preview && <div className="data-error" role="alert"><strong>{invalid.length} rows need correction.</strong> Nothing will be imported until every row is valid.</div>}
-    {preview && <><div className="import-summary" aria-label="Import preview summary"><div><strong>{preview.added}</strong><span>New orders</span></div><div><strong>{preview.unchanged}</strong><span>Existing · unchanged</span></div><div><strong>{preview.changed}</strong><span>Existing · Excel differs</span></div></div><p className="data-note"><strong>{input?.fileName}</strong> · {input?.sheetName} · Excel as-of {input?.asOfDate}. Existing dates, quantities, statuses, manual fields and production cards stay unchanged. Goods Issue Dates from tomorrow onward are included.</p></>}
+    {candidates.length>0&&<section className="manual-matches" aria-label="Possible manual orders">
+      <strong>Possible manual orders ({candidates.length})</strong>
+      <p>Link the same request to keep its original production and reservations. Review any differences in the import queue. Choose separate for a different request.</p>
+      {candidates.map(({fields:f,manualMatches})=>{
+        const key=matchKey(f);
+        return <label className="field" key={key}>SAP {f.doNo} / {f.shipToParty||f.soldToParty} / {f.description} / {f.quantity} {f.unit} / {f.deliveryDate}
+          <select value={choices[key]??''} disabled={busy||mutationLocked} onChange={event=>{setConfirmed(false);setChoices({...choices,[key]:event.target.value});}}>
+            <option value="">Choose how to import</option>
+            {manualMatches?.map(row=><option key={row.sourceOrderId} value={row.sourceOrderId}>Link {row.origin} {row.doNo} / {row.customer} / {row.quantity} {f.unit} / {row.issueDate}</option>)}
+            <option value="separate">Separate request - add a new order</option>
+          </select>
+        </label>;
+      })}
+      {repeated&&<p role="alert">Link each manual order only once.</p>}
+    </section>}
+    {preview && <><div className="import-summary"  aria-label="Import preview summary"><div><strong>{preview.added-linked.length}</strong><span>New orders</span>{linked.length>0&&<small>{linked.length} to link</small>}</div><div><strong>{preview.unchanged}</strong><span>Existing · unchanged</span></div><div><strong>{preview.changed}</strong><span>Existing · Excel differs</span></div></div><p className="data-note"><strong>{input?.fileName}</strong> · {input?.sheetName} · Excel as-of {input?.asOfDate}. Existing dates, quantities, statuses, manual fields and production cards stay unchanged. Goods Issue Dates from tomorrow onward are included.</p></>}
     {count > 0 && <><div className="table-scroll import-preview" role="region" aria-label="Excel import comparison" tabIndex={0}><table><colgroup>{[9,12,21,12,10,36].map((width,index)=><col key={index} style={{width:`${width}%`}}/>)}</colgroup><thead><tr><th>ROW / RESULT</th><th>DO NO</th><th>MATERIAL</th><th>GOODS ISSUE DATE</th><th>QUANTITY</th><th>{preview ? 'CHANGES' : 'CHECKS'}</th></tr></thead><tbody>{rows.map((item, index) => {
       const data = 'data' in item ? item.data : item.fields;
       const errors = 'errors' in item ? item.errors : [];
-      return <tr key={index} className={errors.length ? 'import-invalid' : ''}><td>{'rowNumber' in item ? item.rowNumber : <span className={'source-tag ' + item.disposition}>{item.disposition === 'added' ? 'New' : 'Skipped'}</span>}</td><td>{data.doNo || '—'}</td><td><strong>{data.materialCode || '—'}</strong><small>{data.description}</small></td><td>{data.deliveryDate || '—'}</td><td>{data.quantity ?? '—'} {data.unit}</td><td>{'changedFields' in item ? <><ImportChanges row={item} asOfDate={input?.asOfDate ?? asOfDate}/>{item.disposition === 'added' && data.deliveryDate < asOfDate && <span className="source-tag review">Status check before planning</span>}</> : errors.length ? errors.join(' · ') : 'Valid'}</td></tr>;
+      return <tr key={index} className={errors.length ? 'import-invalid' : ''}><td>{'rowNumber' in item ? item.rowNumber : <span className={'source-tag ' + item.disposition}>{linked.includes(choices[matchKey(data)])?'Link':item.disposition === 'added' ? 'New' : 'Skipped'}</span>}</td><td>{data.doNo || '—'}</td><td><strong>{data.materialCode || '—'}</strong><small>{data.description}</small></td><td>{data.deliveryDate || '—'}</td><td>{data.quantity ?? '—'} {data.unit}</td><td>{'changedFields' in item ? <><ImportChanges row={item} asOfDate={input?.asOfDate ?? asOfDate}/>{item.disposition === 'added' && data.deliveryDate < asOfDate && <span className="source-tag review">Status check before planning</span>}</> : errors.length ? errors.join(' · ') : 'Valid'}</td></tr>;
     })}</tbody></table></div><div className="data-pagination"><span>{(page - 1) * 50 + 1}–{Math.min(page * 50, count)} of {count} rows</span><div><button className="button secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button><button className="button secondary" disabled={page * 50 >= count} onClick={() => setPage(value => value + 1)}>Next</button></div></div></>}
-    {preview && <label className="checkbox-label import-confirm"><input type="checkbox" checked={confirmed} disabled={mutationLocked || hasConflict} onChange={event => setConfirmed(event.target.checked)}/>I reviewed the new orders. Add them without updating existing orders or creating production cards.</label>}
+    {preview && <label className="checkbox-label import-confirm"><input type="checkbox" checked={confirmed} disabled={unresolved || mutationLocked || hasConflict} onChange={event => setConfirmed(event.target.checked)}/>I reviewed the new orders. {candidates.length?'Apply the selected links and retain existing quantities and production cards.':'Add them without updating existing orders or creating production cards.'}</label>}
     {failed && toast?.error && <p className="data-error" role="alert">{toast.message}</p>}
-  </div><footer className="editor-footer">{preview && <button className="button secondary" disabled={mutationLocked || busy} onClick={resetPreview}><ArrowLeft size={15}/>Back to worksheet</button>}<div className="toolbar-spacer"/><button className="button secondary" disabled={mutationLocked || busy} onClick={closeImport}>Cancel</button>{preview ? <button className="button primary" disabled={!confirmed || mutationLocked || hasConflict || busy} onClick={() => void save()}><Check size={16}/>{mutationLocked ? 'Saving…' : 'Confirm import'}</button> : <button className="button primary" disabled={!book || !parsed.rows.length || !!invalid.length || !!parsed.error || !context || !!contextError || busy || mutationLocked || hasConflict} onClick={() => void review()}>Review import</button>}</footer></div></section></div>;
+  </div><footer className="editor-footer">{preview && <button className="button secondary" disabled={mutationLocked || busy} onClick={resetPreview}><ArrowLeft size={15}/>Back to worksheet</button>}<div className="toolbar-spacer"/><button className="button secondary" disabled={mutationLocked || busy} onClick={closeImport}>Cancel</button>{preview ? <button className="button primary" disabled={unresolved || !confirmed || mutationLocked || hasConflict || busy} onClick={() => void save()}><Check size={16}/>{mutationLocked ? 'Saving…' : 'Confirm import'}</button> : <button className="button primary" disabled={!book || !parsed.rows.length || !!invalid.length || !!parsed.error || !context || !!contextError || busy || mutationLocked || hasConflict} onClick={() => void review()}>Review import</button>}</footer></div></section></div>;
 }

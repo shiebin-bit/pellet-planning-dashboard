@@ -1,4 +1,4 @@
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9,PortableWorkspaceBackupV10 } from './baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9,PortableCurrentBackup } from './baselineBackup';
 import type { HandoverCategory } from './handover';
 import {
   cancelJob,
@@ -95,7 +95,7 @@ export type Command =
   | { type: "data.setOrderNotes"; sourceOrderId: string; notes: string }
   | { type: "handover.create"; shiftDate: string; category: HandoverCategory; note: string; lineId?: LineId; jobId?: string; sourceOrderId?: string }
   | { type: "handover.resolve"; handoverId: string }
-  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableWorkspaceBackupV10 }
+  | { type: "workspace.restore"; backup: AppState | PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableCurrentBackup }
   | { type: "workspace.resetDemo"; date: string }
   | { type: "workspace.clearBusinessData"; reason: string; confirmation: "DELETE" }
   | { type: "workspace.undoLastMove" };
@@ -176,6 +176,8 @@ export function executeCommand(
     case "settings.activateCalendar":
     case "data.import":
     case "data.setDeliveryStatus":
+    case "data.createManualOrder":
+    case "data.verifyOrder":
     case "data.setOrderNotes":
     case "data.applySourceCorrection":
     case "data.dismissSourceCorrection":
@@ -205,6 +207,8 @@ export function parseCommand(value: unknown): Command {
     }
     case 'inventory.importStockReports':
     case 'inventory.importDailyReports':
+    case 'data.createManualOrder':
+    case 'data.verifyOrder':
     case 'data.importBatch':
     case 'data.setPlanningControl':
       return parseDailyImportCommand(value);
@@ -415,7 +419,7 @@ export function parseCommand(value: unknown): Command {
       return parseImportReviewCommand(value);
     case "workspace.restore":
       exact(source, ["type", "backup"], "command");
-      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableWorkspaceBackupV10 };
+      if (plainPortableV3(source.backup)) return { type, backup: source.backup as unknown as PortableWorkspaceBackupV3 | PortableWorkspaceBackupV4 | PortableWorkspaceBackupV5 | PortableWorkspaceBackupV6 | PortableWorkspaceBackupV7 | PortableWorkspaceBackupV8 | PortableWorkspaceBackupV9|PortableCurrentBackup };
       return { type, backup: validateWorkspaceBackup(source.backup) };
     case "workspace.resetDemo":
       exact(source, ["type", "date"], "command");
@@ -638,8 +642,8 @@ function sha256(value: unknown, path: string): string {
 function plainPortableV3(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const source = value as Record<string, unknown>;
-  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8&&source.schemaVersion!==9&&source.schemaVersion!==10) return false;
-  exact(source, source.schemaVersion === 9||source.schemaVersion===10
+  if (source.schemaVersion !== 3 && source.schemaVersion !== 4 && source.schemaVersion !== 5 && source.schemaVersion !== 6&&source.schemaVersion!==7&&source.schemaVersion!==8&&source.schemaVersion!==9&&source.schemaVersion!==10&&source.schemaVersion!==11) return false;
+  exact(source, source.schemaVersion === 9||source.schemaVersion===10||source.schemaVersion===11
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning","handoverNotes"]
     : source.schemaVersion === 8 || source.schemaVersion === 7
     ? ["schemaVersion", "exportedAt", "planning", "sourceData", "inventory", "productionProgress", "baselineHistory","dailyPlanning"]

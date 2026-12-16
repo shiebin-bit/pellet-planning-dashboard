@@ -28,6 +28,10 @@
 
 Version 0.5.23 adds **Orders first** draft planning, visible review-blocked demand and live draft allocation totals. Version 0.5.20 added **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
 
+## Orders received outside SAP
+
+Admins can enter WhatsApp or manual requests in **Orders > Add order** and verify customer changes in the order details. When the SAP export arrives, review suggested links before adding new demand. A linked order keeps its production and stock history. Bagged production uses whole Bags at completion and shows the MT equivalent and remaining stock credit. See the [operator instructions](docs/USER_MANUAL.md#add-a-whatsapp-or-manual-request).
+
 ## About
 
 Millplan connects the daily work that otherwise lives across SAP exports, stock spreadsheets and a manually maintained production schedule. Planners can see what is already available, what still needs production and how that work fits across four pelleting lines. Supervisors can record actual output and stops, while order progress continues through partial customer collection.
@@ -225,7 +229,7 @@ flowchart LR
     UI --> API[Node.js / Express API]
     API --> Rules[Planning and inventory rules]
     API --> DB[(PostgreSQL 16)]
-    DB --> Snapshots[V10 workspace backups]
+    DB --> Snapshots[V10 / V11 workspace backups]
     DB --> Dumps[Full PostgreSQL dumps]
     UI --> Reports[Excel and print / PDF reports]
 ```
@@ -275,8 +279,8 @@ A configured Cloudflare Tunnel can route an HTTPS hostname to the local app. The
 
 | Backup | Contents and use |
 | --- | --- |
-| **V10 workspace JSON** | Planning, catalog, settings, orders with stock-use choices, inventory/collection history, reviews, progress, accepted batches, continuation plans and handover history; download/restore through Settings |
-| **Automatic snapshots** | The desktop API writes V10 JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
+| **V10 / V11 workspace JSON** | Planning, catalog, settings, orders with stock-use choices and, in V11, entry sources, SAP links and the latest verification, inventory/collection history, reviews, progress, accepted batches, continuation plans and handover history; download/restore through Settings |
+| **Automatic snapshots** | The desktop API writes versioned JSON under the private data directory every 24 hours by default, retaining 14 managed successful copies; Settings displays status and failures |
 | **PostgreSQL dump** | Full database recovery, including metadata and command receipts; use the tray's **Back up database…** action; maintainers can also run `.\scripts\backup.ps1` |
 | **Browser-local draft** | Proposal stored in one browser/origin; outside database and workspace backups |
 

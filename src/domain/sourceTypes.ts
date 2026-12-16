@@ -46,7 +46,19 @@ export interface SourceImportPreviewContext {
 export type ImportRowDisposition = "added" | "unchanged" | "changed";
 export type SourceImportAction = "insert" | "queue-review" | "skip-unchanged";
 
+export interface OrderContext {
+  origin: 'WhatsApp' | 'Manual' | 'SAP';
+  enteredBy?: string;
+  originalDo?: string;
+  sapDo?: string;
+  verified?: { by: string; at: string; action: string; reason: string };
+}
+export interface ManualMatch {
+  sourceOrderId: string; doNo: string; customer: string; issueDate: string;
+  quantity: number; origin: OrderContext['origin'];
+}
 export interface SourceImportPreviewRow {
+  manualMatches?: ManualMatch[];
   key: string;
   disposition: ImportRowDisposition;
   /** Persistence outcome: existing order identities are never changed by an import. */
@@ -119,7 +131,7 @@ export type SourceProductionStatus = JobStatus | "unplanned" | "stock-ready" | "
 
 export interface SourceOrderSummary extends SourceOrderFields {
   /** Planner-owned notes. Independent from the imported SAP remark/status field. */
-  manualNotes: string;
+  manualNotes: string; orderContext?: OrderContext;
   netToPlan?: number;
   /** True when stock reservations and ledger movements govern this order. */
   inventoryTracked: boolean;
@@ -200,7 +212,7 @@ export interface PortableSourceData {
   orders: Array<{
     id: string; doNo: string; materialCode: string; latestVersion: number; latestImportId: string;
     deliveryStatus: DeliveryStatus; deliverySource: DeliverySource; deliveryRecordedAt: string | null;
-    deliveryReason: string | null; needsReview: boolean; manualNotes?: string; updatedAt: string;
+    deliveryReason: string | null; needsReview: boolean; manualNotes?: string; orderContext?: OrderContext; updatedAt: string;
   }>;
   versions: Array<{
     sourceOrderId: string; version: number; importId: string; fields: SourceOrderFields;

@@ -514,7 +514,7 @@ function sourceListFilters(query: URLSearchParams): {
   const dynamicWhere: string[] = [];
   if (search) {
     values.push(`%${search}%`);
-    dynamicWhere.push(`(do_no ILIKE $${values.length} OR material_code ILIKE $${values.length} OR fields->>'description' ILIKE $${values.length} OR fields->>'soldToParty' ILIKE $${values.length} OR fields->>'shipToParty' ILIKE $${values.length} OR fields->>'medication' ILIKE $${values.length} OR fields->>'fmrOmed' ILIKE $${values.length})`);
+    dynamicWhere.push(`(do_no ILIKE $${values.length} OR order_context->>'originalDo' ILIKE $${values.length} OR order_context->>'origin' ILIKE $${values.length} OR material_code ILIKE $${values.length} OR fields->>'description' ILIKE $${values.length} OR fields->>'soldToParty' ILIKE $${values.length} OR fields->>'shipToParty' ILIKE $${values.length} OR fields->>'medication' ILIKE $${values.length} OR fields->>'fmrOmed' ILIKE $${values.length})`);
   }
   for (const [name, operator] of [["deliveryFrom", ">="], ["deliveryTo", "<="]] as const) {
     const value = query.get(name);
@@ -564,7 +564,7 @@ function sourceListRowsCte(where: string[], today: string): string {
          o.delivery_source, o.delivery_recorded_at, o.delivery_reason,
          (o.needs_review OR EXISTS(SELECT 1 FROM source_order_discrepancies d WHERE d.source_order_id=o.id AND d.status='pending') OR ${sourcePlanningMismatchSql()} OR
            (COALESCE(ip.is_inventory_tracked, false) AND COALESCE(ip.inventory_needs_review, false))) AS needs_review,
-         o.updated_at, o.manual_notes,
+         o.updated_at, o.manual_notes, o.order_context,
          ${effectiveFieldsSql()} AS fields, j.id AS job_id, j.status AS job_status, j.source_order_version AS job_source_version,
          j.source_snapshot AS job_source_snapshot,
          ${effectiveDeliveryDateSql()} AS delivery_date, o.do_no, o.material_code,
@@ -644,6 +644,7 @@ interface SourceDbView {
   planning_control?: 'active'|'hold'|'cancel'|'review'|null;
   planning_control_reason?: string|null;
   manual_notes: string;
+  order_context: SourceOrderSummary["orderContext"];
 }
 
 interface SourceListResult {
@@ -658,7 +659,7 @@ function sourceViewSql(where: string): string {
     o.delivery_source, o.delivery_recorded_at, o.delivery_reason,
     (o.needs_review OR EXISTS(SELECT 1 FROM source_order_discrepancies d WHERE d.source_order_id=o.id AND d.status='pending') OR ${sourcePlanningMismatchSql()} OR
       (COALESCE(ip.is_inventory_tracked, false) AND COALESCE(ip.inventory_needs_review, false))) AS needs_review,
-    o.updated_at, o.manual_notes,
+    o.updated_at, o.manual_notes, o.order_context,
     ${effectiveFieldsSql()} AS fields, ${productionStatusSql()} AS production_status, j.id AS job_id, j.status AS job_status, j.source_order_version AS job_source_version,
     j.source_snapshot AS job_source_snapshot,
     COALESCE(ip.is_inventory_tracked, false) AS is_inventory_tracked,
@@ -700,7 +701,8 @@ function sourceNetToPlanSql(): string {
 
 function sourcePlanningMismatchSql(): string {
   return `(j.source_snapshot IS NOT NULL AND (
-    j.source_snapshot->>'doNo' IS DISTINCT FROM v.fields->>'doNo' OR
+    (j.source_snapshot->>'doNo' IS DISTINCT FROM v.fields->>'doNo' AND
+      j.source_snapshot->>'doNo' IS DISTINCT FROM o.order_context->>'originalDo') OR
     j.source_snapshot->>'materialCode' IS DISTINCT FROM v.fields->>'materialCode' OR
     j.source_snapshot->>'description' IS DISTINCT FROM v.fields->>'description' OR
     j.source_snapshot->'quantity' IS DISTINCT FROM v.fields->'quantity' OR
@@ -825,6 +827,7 @@ function toSummary(row: SourceDbView, today: string): SourceOrderSummary {
     importFileName: row.file_name,
     importAsOfDate: asOfDate,
     manualNotes: row.manual_notes,
+    ...(row.order_context ? {orderContext:row.order_context} : {}),
     ...row.fields,
     deliveryStatus: row.delivery_status,
     deliverySource: row.delivery_source,
@@ -904,7 +907,7 @@ function previewProtectedFields(current: ExistingSourceRow): SourceOrderFieldNam
   return [...protectedFields];
 }
 
-async function insertVersion(client: pg.PoolClient, orderId: string, version: number, importId: string, fields: SourceOrderFields, hash: string, nowIso: string) {
+export async function insertVersion(client: pg.PoolClient, orderId: string, version: number, importId: string, fields: SourceOrderFields, hash: string, nowIso: string) {
   await client.query(
     `INSERT INTO source_order_versions(source_order_id, version, import_id, fields, content_hash, created_at)
      VALUES ($1, $2, $3, $4::jsonb, $5, $6::timestamptz)`,
@@ -930,7 +933,7 @@ function sourcePlanningMismatch(fields: SourceOrderFields, snapshot: Job["source
   ));
 }
 
-function fieldsHash(fields: SourceOrderFields): string {
+export function fieldsHash(fields: SourceOrderFields): string {
   return createHash("sha256").update(canonicalJson(fields)).digest("hex");
 }
 
@@ -995,7 +998,7 @@ function validDate(value: string): boolean {
   return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
 }
 
-function appendEvent(state: AppState, nowIso: string, type: string, message: string): AppState {
+export function appendEvent(state: AppState, nowIso: string, type: string, message: string): AppState {
   const event: HistoryEvent = { id: `event-${randomUUID()}`, at: nowIso, type, message };
   return { ...state, events: [...state.events, event] };
 }

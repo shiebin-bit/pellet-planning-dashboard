@@ -270,6 +270,81 @@ integration('next-day SAP admission and stock-only baseline',()=>{
     assert.equal(workspace.state.jobs.length,draft.jobs.length);
   });
 
+  it('links WhatsApp to SAP once, retains verified dates, reservations and V11 history',async()=>{
+    const {asOfDate:today,targetIssueDate:tomorrow}=await readSapImportContext(pool);
+    const accept=async(revision:number,id:string,value:unknown)=>{
+      const response=await command(revision,id,value);
+      assert.equal(response.status,200,await response.text());
+    };
+    await accept(0,'baseline',{type:'inventory.importStockReports',reports:[stockReport()],reconcile:false,reason:''});
+    const itemId=(await pool.query('SELECT id FROM inventory_items')).rows[0].id;
+    const manual={type:'data.createManualOrder',origin:'WhatsApp',doNo:'',customer:'Customer',issueDate:tomorrow,
+      quantity:100,itemId,notes:'Keep this',medication:'',fmrOmed:'',useExistingStock:true};
+    assert.equal((await command(1,'fraction',{...manual,quantity:1.5})).status,400);
+    await accept(1,'manual',manual);
+    await accept(1,'manual',manual);
+    const [first]=(await store.getPortableBackup()).sourceData.orders;
+    assert.match(first.doNo,/^WA-/);
+    assert.equal((await command(2,'duplicate',{...manual,doNo:first.doNo})).status,409);
+    await accept(2,'verify',{type:'data.verifyOrder',sourceOrderId:first.id,issueDate:addDays(tomorrow,1),reason:'Customer requested later pickup'});
+    const sap=source('SAP-LATE',tomorrow,today);
+    const result=await preview(sap);
+    assert.equal(result.status,200);
+    assert.equal((await result.json()).rows[0].manualMatches[0].sourceOrderId,first.id);
+    const batch={type:'data.importBatch',inputs:[sap]};
+    assert.equal((await command(3,'missing-choice',batch)).status,409);
+    const link={doNo:'SAP-LATE',materialCode:sap.rows[0].materialCode,sourceOrderId:first.id};
+    await accept(3,'link',{...batch,decisions:[link]});
+    await accept(4,'repeat-sap',batch);
+    const backup=await store.getPortableBackup();
+    assert.equal(backup.schemaVersion,11);
+    assert.equal(backup.sourceData.orders.length,1);
+    const order=backup.sourceData.orders[0];
+    assert.equal(order.id,first.id);
+    assert.equal(order.orderContext?.sapDo,'SAP-LATE');
+    assert.equal(order.orderContext?.originalDo,first.doNo);
+    assert.equal(order.orderContext?.verified?.reason,'Customer requested later pickup');
+    assert.ok(order.orderContext?.verified?.by);
+    assert.equal(order.manualNotes,'Keep this');
+    assert.equal(backup.sourceData.discrepancies.length,1);
+    assert.equal(backup.inventory.orders.length,1);
+    assert.equal(backup.inventory.orders[0].dueDate,addDays(tomorrow,1));
+    assert.equal(backup.dailyPlanning.orderAdmissions.length,1);
+    await accept(5,'restore',{type:'workspace.restore',backup});
+    assert.deepEqual((await store.getPortableBackup()).sourceData.orders,backup.sourceData.orders);
+    await accept(6,'hold',{type:'data.setPlanningControl',sourceOrderId:first.id,action:'hold',reason:'Customer on hold'});
+    assert.equal((await store.getPortableBackup()).sourceData.orders[0].orderContext?.verified?.action,'hold');
+  });
+
+  it('allows separate manual requests and explicit SAP references without merging unrelated demand',async()=>{
+    const {asOfDate:today,targetIssueDate:tomorrow}=await readSapImportContext(pool);
+    await command(0,'baseline',{type:'inventory.importStockReports',reports:[stockReport()],reconcile:false,reason:''});
+    const itemId=(await pool.query('SELECT id FROM inventory_items')).rows[0].id;
+    const manual={type:'data.createManualOrder',origin:'Manual',doNo:'REF-1',customer:'Customer',issueDate:tomorrow,
+      quantity:100,itemId,notes:'',medication:'',fmrOmed:'',useExistingStock:false};
+    const response=await command(1,'manual',manual);
+    assert.equal(response.status,200,await response.text());
+    const before=(await store.getPortableBackup()).sourceData.orders[0];
+    const planned=await command(2,'plan-early',{type:'job.createFromSources',input:{orders:[
+      {sourceOrderId:before.id,sourceOrderVersion:1,plannedQuantity:100}],date:today,lineId:'PM1',bin:'',remarks:''}});
+    assert.equal(planned.status,200,await planned.text());
+    const originalJob=(await store.getPortableBackup()).planning.jobs[0];
+    const other=source('REF-2',tomorrow,today);
+    const separate=await command(3,'separate',{type:'data.importBatch',inputs:[other],
+      decisions:[{doNo:'REF-2',materialCode:other.rows[0].materialCode,sourceOrderId:null}]});
+    assert.equal(separate.status,200,await separate.text());
+    const exact=await command(4,'exact',{type:'data.importBatch',inputs:[source('REF-1',tomorrow,today)]});
+    assert.equal(exact.status,200,await exact.text());
+    const backup=await store.getPortableBackup();
+    assert.equal(backup.sourceData.orders.length,2);
+    const first=backup.sourceData.orders.find(row=>row.doNo==='REF-1')!;
+    assert.equal(first.orderContext?.sapDo,'REF-1');
+    assert.deepEqual(backup.planning.jobs,[originalJob]);
+    const restored=await command(5,'restore-linked',{type:'workspace.restore',backup});
+    assert.equal(restored.status,200,await restored.text());
+    assert.equal(backup.inventory.orders.find(row=>row.sourceOrderId===first.id)?.useExistingStock,false);
+  });
+
   async function preview(input:SourceImportInput){return fetch(`${baseUrl}/api/data/preview`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify(input)})}
   async function draftRequest(fromDate:string,toDate:string){return fetch(`${baseUrl}/api/inventory/draft`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify({fromDate,toDate,demandThrough:toDate})})}
   async function command(expectedRevision:number,commandId:string,value:unknown){return fetch(`${baseUrl}/api/commands`,{method:'POST',headers:{'content-type':'application/json',origin:baseUrl},body:JSON.stringify({expectedRevision,commandId,command:value})})}

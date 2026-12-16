@@ -26,3 +26,5 @@ export interface PortableWorkspaceBackupV10 extends Omit<PortableWorkspaceBackup
   schemaVersion:10;
   inventory:Omit<PortableWorkspaceBackupV9['inventory'],'orders'>&{orders:Array<PortableWorkspaceBackupV9['inventory']['orders'][number]&{useExistingStock:boolean}>};
 }
+
+export type PortableCurrentBackup = PortableWorkspaceBackupV10 | (Omit<PortableWorkspaceBackupV10,'schemaVersion'> & {schemaVersion:11});

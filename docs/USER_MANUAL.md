@@ -192,6 +192,20 @@ Protected fields cannot be overwritten. Existing reservations, planning, output 
 
 Use the views **All orders**, **Needs production**, **Ready for pickup** and **Needs review**, together with search and the available date, packaging, status and import filters. Applied search and advanced filters appear as removable chips even when Advanced filters is collapsed. Select a chip to remove only that condition; this returns to page 1. Use **Clear filters** to reset the search, advanced conditions and order view if an expected order is not visible.
 
+### Add a WhatsApp or manual request
+
+1. As an Admin, open **Orders > Add order**. Select **WhatsApp** or **Manual**. This records a request by hand. No messages are read from WhatsApp.
+2. Enter the customer and select a stock product. Check the full material code, packaging and bag weight. Import a stock baseline first if there are no products.
+3. Enter whole Bags or MT (up to three decimals) and choose today or a later Goods Issue Date. Add any medication, FMR / OMED and order notes.
+4. Enter the DO if known. A blank DO gets a temporary reference. Leave **Reserve compatible existing stock** on only if available stock can fulfil this request.
+5. Select **Save order**. Review the order before generating a plan. Saving does not create a production card.
+
+When SAP catches up, an identical DO and material reuse the existing order. For a different DO, the preview suggests unlinked requests with the same material and unit if the customer matches or the quantity and Issue Date both match. Check the buyer and quantities carefully. Choose **Link** to retain the original order, allocations and notes, or **Separate request** for different demand. If names, dates and quantities all differ, check Orders manually before importing. Resolve conflicting values in **Import review queue**. A reviewed order may also need **Release for planning**.
+
+### Verify an order
+
+Open an order and select **Verify order**. Record the confirmation reason. If the customer requested a different Issue Date, enter it here. Check already scheduled cards separately. Use **Change planning status** for holds, cancellations and releases. The latest action, account, time and reason appear in the details. Verification alone does not release a hold or mark production complete.
+
 ### Saved order filters
 
 Use **Saved filters → Save / manage filters** to save up to 20 named combinations of the current search, order view and advanced filters. Enter a name, choose the date behaviour and select **Save as new & apply**. Select a saved name to apply it and return to page 1. **Update selected & apply** replaces the selected combination and can rename it; **Delete selected** removes it without clearing the current order filters. Duplicate names are rejected without replacing another filter.
@@ -451,11 +465,11 @@ Use **Report a problem** to flag a card red and describe the issue. Select **Res
 ### Complete production
 
 1. Select **Mark as done**.
-2. Enter the **final cumulative actual quantity**, including output already received for the card. The completion form uses **MT**: convert Bags using the saved bag weight.
+2. Enter the **final cumulative actual quantity**, including output already received for the card. Enter whole **Bags** for bagged feed or **MT** for bulk. Check the converted MT and the quantity that will be added to stock.
 3. Check the planned-versus-actual difference and add a completion note if needed.
 4. Select **Confirm done**. The current time becomes the actual end time; an open pause is closed at the same time.
 
-For an inventory-linked card, only the unposted difference is added to stock. For example, after recording 40 Bags at 50 kg each, a final total of 100 Bags is **5 MT**, not 3 MT. The 40 Bags already received must not be entered again as a separate receipt.
+For an inventory-linked card, only the unposted difference is added to stock. For example, after recording 40 Bags at 50 kg each, enter **100 Bags** for a final total of 5 MT. Only 60 Bags will be credited. The 40 Bags already received must not be entered again as a separate receipt.
 
 For an incorrect recorded quantity, use **Correct output** in the applicable stock movement with a reason. For supported completed-card changes, use **Edit actual output** and review the effect before saving. Original records are retained; avoid compensating with unrelated movements. An unlinked manual card's actual-output record alone should not be treated as a stock receipt.
 
@@ -569,7 +583,7 @@ Configure extra output as a fixed quantity or percentage where needed; no settin
 
 ### Download a backup
 
-Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Current database workspace backups are **V10** and include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
+Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Workspaces with manual order sources or verification use **V11**. Other database backups remain **V10**. Both formats include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
 
 Automatic backup status shows recent success, the next attempt and failures. The desktop application creates a copy every **24 hours** and retains **14** managed successful snapshots; the maintainer can change these settings. The host must be running. Keep a protected copy outside the host disk as well.
 

@@ -6,16 +6,25 @@ import { useWorkspace } from '../lib/workspace';
 import { durationLabel,numberLabel,outputVarianceLabel as varianceText } from '../lib/format';
 import './ActualOutput.css';
 
-export function ActualOutputForm({job,completing,onCancel,onSaved,formId,onValidityChange}:{job:ScheduledJob;completing:boolean;onCancel:()=>void;onSaved:()=>void;formId?:string;onValidityChange?:(valid:boolean)=>void}) {
-  const {commit,toast,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked}=useWorkspace();
+export function ActualOutputForm({job,received,retry,completing,onCancel,onSaved,formId,onValidityChange}:{job:ScheduledJob;received:number|null|'error';retry:()=>void;completing:boolean;onCancel:()=>void;onSaved:()=>void;formId?:string;onValidityChange?:(valid:boolean)=>void}) {
+  const {state,commit,toast,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked}=useWorkspace();
   const result=getProductionResult(job);
-  const [quantity,setQuantity]=useState(completing?String(job.quantityMt):result.actualQuantityMt===null?'':String(result.actualQuantityMt));
+  const bags=job.mode==='bags';
+  const unit=bags?'Bags':'MT';
+  const weight=job.bagWeightKgSnapshot??state.settings.bagWeightKg;
+  const native=(mt:number)=>bags?Number((mt*1000/weight).toFixed(6)):mt;
+  const planned=bags?job.bagCount??native(job.quantityMt):job.quantityMt;
+  const initial=()=>completing?String(planned):result.actualQuantityMt===null?'':String(native(result.actualQuantityMt));
+  const [quantity,setQuantity]=useState(initial);
   const [note,setNote]=useState(job.completionNote??'');
   const [failed,setFailed]=useState(false);
   const input=useRef<HTMLInputElement>(null);
   useEffect(()=>{input.current?.focus();input.current?.select();},[]);
-  const value=quantity.trim()===''?null:Number(quantity);
-  const valid=value!==null&&Number.isFinite(value)&&value>=0;
+  const total=quantity.trim()===''?null:Number(quantity);
+  const posted=job.inventoryItemId?received:0;
+  const value=total===null?null:bags?total*weight/1000:total;
+  const delta=typeof posted==='number'&&total!==null?Number((total-posted).toFixed(3)):null;
+  const valid=value!==null&&Number.isFinite(value)&&value>=0&&delta!==null&&delta>=0&&(!bags||Number.isSafeInteger(total));
   useEffect(()=>{onValidityChange?.(valid);},[valid,onValidityChange]);
   const variance=valid?value-job.quantityMt:null;
   return <form id={formId} className="actual-output-form" aria-label={completing?'Complete production':'Record actual output'} onSubmit={async event=>{
@@ -24,12 +33,18 @@ export function ActualOutputForm({job,completing,onCancel,onSaved,formId,onValid
     const saved=await commit({type:completing?'job.complete':'job.recordActual',jobId:job.id,actualQuantityMt:value!,completionNote:note},completing?'Production completed. Actual output and end time recorded.':'Actual output saved.');
     if(saved)onSaved();else setFailed(true);
   }}>
-    <label className="field">Actual quantity (MT)<div className="input-with-unit"><input ref={input} aria-label="Actual quantity (MT)" required disabled={mutationLocked||hasConflict} type="number" min="0" step="0.01" value={quantity} onChange={event=>setQuantity(event.target.value)}/><span>MT</span></div><small>Planned target: {numberLabel(job.quantityMt,2)} MT</small></label>
+    <label className="field">Final total ({unit})<div className="input-with-unit"><input ref={input} aria-label={'Actual quantity ('+unit+')'} required disabled={mutationLocked||hasConflict} type="number" min="0" step={bags?'1':'0.001'} value={quantity} onChange={event=>setQuantity(event.target.value)}/><span>{unit}</span></div><small>Planned target: {planned} {unit}{bags&&' / '+weight+' kg per bag'}</small></label>
+    {bags&&total!==null&&(!Number.isSafeInteger(total)?<small role="alert">Enter whole bags.</small>:<strong>{value?.toFixed(3)} MT total</strong>)}
+    {job.inventoryItemId&&<div aria-live="polite">
+      {posted==='error'?<p role="alert">Cannot read stock receipts. <button type="button" className="text-link" onClick={retry}>Retry</button></p>
+        :posted===null?'Checking receipts...':<><span>Already recorded: {posted} {unit}. Include these in the final total.</span>
+          {delta!==null&&delta<0?<p role="alert">Total is below recorded receipts. Correct the receipt in Stock first.</p>:valid&&<p><strong>To add to stock: {delta} {unit}</strong></p>}</>}
+    </div>}
     {valid&&<p className={'output-preview '+(variance!==null&&variance<0?'shortfall':'')} aria-live="polite">{varianceText(variance)}</p>}
     <label className="field">Completion note (optional)<textarea rows={2} maxLength={1000} disabled={mutationLocked||hasConflict} value={note} onChange={event=>setNote(event.target.value)} placeholder="Reason for any difference or handover note…"/></label>
     <p className="field-help">{completing?'Confirm done records the current time as the actual end.'+(result.isPaused?' It also closes the ongoing pause at the same time.':''):'This updates actual output while keeping the recorded times and planned schedule.'}</p>
     {failed&&toast?.error&&<p role="alert" className="output-error">{toast.message}</p>}
-    {hasConflict&&<p role="alert" className="output-error">Another planner changed this workspace. Your values are preserved. <button type="button" className="text-link" onClick={()=>{const latest=getProductionResult(job);setQuantity(completing?String(job.quantityMt):latest.actualQuantityMt===null?'':String(latest.actualQuantityMt));setNote(job.completionNote??'');setFailed(false);resolveConflict();}}>Reload latest output</button></p>}
+    {hasConflict&&<p role="alert" className="output-error">Another planner changed this workspace. Your values are preserved. <button type="button" className="text-link" onClick={()=>{setQuantity(initial());setNote(job.completionNote??'');setFailed(false);resolveConflict();}}>Reload latest output</button></p>}
     {storageMode==='database'&&storageWarning&&<button type="button" className="text-link" disabled={busy} onClick={()=>void refresh()}>Retry connection</button>}
     {!formId&&<div className="output-form-actions"><button type="button" className="button secondary" disabled={mutationLocked} onClick={onCancel}>Cancel {completing?'completion':'changes'}</button><button type="submit" className="button primary" disabled={!valid||mutationLocked||hasConflict}>{completing?<CheckCheck size={16}/>:<Save size={16}/>} {busy?'Saving…':completing?'Confirm done':'Save actual output'}</button></div>}
   </form>;

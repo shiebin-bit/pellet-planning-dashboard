@@ -5,6 +5,9 @@ import type { AppState } from '../src/domain/types';
 import { ApiError } from './errors';
 import { recalculateReservations } from './inventory';
 import { applySourceImport, previewSourceImport } from './sourceData';
+import { matchManualOrders, resolveMatches, orderKey, manualInput, recordManualOrigin } from './manualOrders';
+import type { DailyImportCommand, MatchDecision } from '../src/domain/dailyImport';
+import { appendEvent } from './sourceData';
 import { syncSapOrders } from './dailyImport';
 
 export const MALAYSIA_TIME_ZONE='Asia/Kuala_Lumpur' as const;
@@ -21,24 +24,40 @@ export async function readSapImportContext(db:pg.Pool|pg.PoolClient,now=new Date
 export async function previewNextDaySourceImport(db:pg.Pool|pg.PoolClient,input:SourceImportInput,now=new Date()):Promise<SourceImportPreview&{asOfDate:string;targetIssueDate:string}>{
   const context=await readSapImportContext(db,now);
   validateNextDayInputs([input],context);
-  return{...(await previewSourceImport(db,input)),asOfDate:context.asOfDate,targetIssueDate:context.targetIssueDate};
+  const preview=await previewSourceImport(db,input);
+  const {matches}=await matchManualOrders(db,[input]);
+  for(const row of preview.rows) row.manualMatches=matches.get(orderKey(row.fields));
+  return{...preview,asOfDate:context.asOfDate,targetIssueDate:context.targetIssueDate};
 }
 
 /** Strict public SAP admission wrapper. applySourceImport remains an internal historical-fixture primitive. */
-export async function importNextDaySourceBatch(client:pg.PoolClient,state:AppState,inputs:SourceImportInput[],nowIso:string):Promise<AppState>{
+export async function importNextDaySourceBatch(client:pg.PoolClient,state:AppState,inputs:SourceImportInput[],nowIso:string,decisions:MatchDecision[]=[]):Promise<AppState>{
   const context=await readSapImportContext(client,new Date(nowIso));
   validateNextDayInputs(inputs,context);
+  const linked=await resolveMatches(client,inputs,decisions,nowIso);
+  const next=await admitOrders(client,state,inputs,nowIso,context.targetIssueDate);
+  return linked ? appendEvent(next,nowIso,'data.linked',linked+' manual order(s) linked to SAP.') : next;
+}
+
+export async function createManualOrder(client:pg.PoolClient,state:AppState,command:Extract<DailyImportCommand,{type:'data.createManualOrder'}>,username:string,nowIso:string){
+  const input=await manualInput(client,command,malaysiaDate(new Date(nowIso)));
+  const next=await admitOrders(client,state,[input],nowIso,command.issueDate,true);
+  await recordManualOrigin(client,command,input.rows[0],username);
+  return next;
+}
+
+async function admitOrders(client:pg.PoolClient,state:AppState,inputs:SourceImportInput[],nowIso:string,target:string,manual=false){
   const digest=canonicalHash(inputs.flatMap(input=>input.rows).map(row=>({doNo:row.doNo.trim().toUpperCase(),materialCode:row.materialCode.trim().toUpperCase(),fields:row})).sort((a,b)=>`${a.doNo}\0${a.materialCode}`.localeCompare(`${b.doNo}\0${b.materialCode}`)));
   let next=state;
   for(const input of inputs){
     const applied=await applySourceImport(client,next,input,nowIso);
     next=applied.state;
-    await client.query(`UPDATE source_imports SET import_mode='sap-append' WHERE workspace_id=1 AND digest=$1 AND as_of_date=$2::date`,[input.digest,input.asOfDate]);
+    if(!manual) await client.query(`UPDATE source_imports SET import_mode='sap-append' WHERE workspace_id=1 AND digest=$1 AND as_of_date=$2::date`,[input.digest,input.asOfDate]);
     await syncSapOrders(client,input,nowIso);
   }
-  const existing=await client.query<{id:string}>('SELECT id FROM order_admission_batches WHERE workspace_id=1 AND target_date=$1::date AND semantic_digest=$2 FOR UPDATE',[context.targetIssueDate,digest]);
+  const existing=await client.query<{id:string}>('SELECT id FROM order_admission_batches WHERE workspace_id=1 AND target_date=$1::date AND semantic_digest=$2 FOR UPDATE',[target,digest]);
   const batchId=existing.rows[0]?.id??`admission-${randomUUID()}`;
-  if(!existing.rowCount)await client.query(`INSERT INTO order_admission_batches(id,workspace_id,target_date,semantic_digest,accepted_at,row_count) VALUES($1,1,$2::date,$3,$4::timestamptz,$5)`,[batchId,context.targetIssueDate,digest,nowIso,inputs.reduce((sum,input)=>sum+input.rows.length,0)]);
+  if(!existing.rowCount)await client.query(`INSERT INTO order_admission_batches(id,workspace_id,target_date,semantic_digest,accepted_at,row_count) VALUES($1,1,$2::date,$3,$4::timestamptz,$5)`,[batchId,target,digest,nowIso,inputs.reduce((sum,input)=>sum+input.rows.length,0)]);
   let ordinal=0;
   for(const input of inputs){
     for(const row of input.rows){

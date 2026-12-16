@@ -1,0 +1,35 @@
+.manual-order-form {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px;
+}
+.manual-order-form .full { grid-column: 1 / -1; }
+.manual-order-form .field, .manual-order-form input, .order-verification .field { min-width: 0; }
+.manual-order-form summary { cursor: pointer; font-weight: 600; }
+.manual-actions, .order-verification > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.manual-actions { justify-content: flex-end; }
+.order-verification, .order-verification form, .manual-matches {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.order-verification, .manual-matches {
+  border-left: 3px solid #38759a;
+  background: #f0f6fa;
+  padding: 14px;
+  margin-block: 14px;
+}
+.order-verification p, .manual-matches p { margin: 0; }
+.order-verification button.text-link { margin-left: auto; }
+.order-verification form button { justify-self: start; }
+.manual-matches select { width: 100%; min-width: 0; }
+.manual-matches .field { min-width: 0; }
+@media (max-width: 560px) {
+  .manual-order-form { grid-template-columns: minmax(0,1fr); }
+}

@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { open, mkdir, readdir, readFile, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutomaticBackupAttempt, AutomaticBackupStatus, AutomaticBackupSuccess } from '../src/domain/automaticBackup';
-import { validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8, validatePortableBackupV9, validatePortableBackupV10 } from './sourceBackup';
+import { validatePortableBackupV5, validatePortableBackupV6, validatePortableBackupV7, validatePortableBackupV8, validatePortableBackupV9, validateCurrentBackup } from './sourceBackup';
 
 const MAX_PORTABLE_BACKUP_BYTES = 64 * 1024 * 1024;
 const RETRY_DELAY_MS = 15 * 60 * 1_000;
-const MANAGED_FILE = /^millplan-auto-v(?:5|6|7|8|9|10)-(\d{8}T\d{9}Z)\.json$/;
+const MANAGED_FILE = /^millplan-auto-v(?:5|6|7|8|9|10|11)-(\d{8}T\d{9}Z)\.json$/;
 
 export interface AutomaticBackupConfig {
   enabled: boolean;
@@ -39,7 +39,7 @@ export class AutomaticBackupService {
     this.now = dependencies.now ?? (() => new Date());
     this.validateBackup = dependencies.validateBackup ?? (value => {
       const version=(value as {schemaVersion?:unknown})?.schemaVersion;
-      if(version===10)validatePortableBackupV10(value);else if(version===9)validatePortableBackupV9(value);else if(version===8)validatePortableBackupV8(value);else if(version===7)validatePortableBackupV7(value);else if(version===6)validatePortableBackupV6(value);else validatePortableBackupV5(value);
+      if(version===10||version===11)validateCurrentBackup(value);else if(version===9)validatePortableBackupV9(value);else if(version===8)validatePortableBackupV8(value);else if(version===7)validatePortableBackupV7(value);else if(version===6)validatePortableBackupV6(value);else validatePortableBackupV5(value);
     });
     this.retryDelayMs = dependencies.retryDelayMs ?? RETRY_DELAY_MS;
     this.state = config.enabled ? 'idle' : 'disabled';
@@ -65,7 +65,7 @@ export class AutomaticBackupService {
   getStatus(): AutomaticBackupStatus {
     return {
       enabled: this.config.enabled,
-      format: 'portable-v10',
+      format: this.lastSuccess?.fileName.startsWith('millplan-auto-v11-')?'portable-v11':'portable-v10',
       intervalHours: this.config.intervalHours,
       retentionCount: this.config.retentionCount,
       state: this.state,
@@ -125,7 +125,7 @@ export class AutomaticBackupService {
       this.recordFailure('EXPORT_TOO_LARGE', 'The portable workspace export exceeds the 64 MB limit.', attemptedAt);
       return;
     }
-    const fileName = managedFileName(attemptedAt);
+    const fileName = managedFileName(attemptedAt,(backup as {schemaVersion?:number})?.schemaVersion===11?11:10);
     try {
       await this.writeAtomically(fileName, contents);
     } catch {
@@ -239,8 +239,8 @@ function attempt(at: Date, result: AutomaticBackupAttempt['result'], code?: stri
   return { at: at.toISOString(), result, ...(code ? { code } : {}), ...(sanitizedMessage ? { sanitizedMessage } : {}) };
 }
 
-export function managedFileName(at: Date): string {
-  return `millplan-auto-v10-${at.toISOString().replace(/[-:.]/g, '')}.json`;
+export function managedFileName(at: Date,version:10|11=10): string {
+  return `millplan-auto-v${version}-${at.toISOString().replace(/[-:.]/g, '')}.json`;
 }
 
 function timestampFromManagedFile(fileName: string): string | null {

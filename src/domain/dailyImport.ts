@@ -1,6 +1,7 @@
 import type { InventoryWorkbookItemInput, InventoryUnit } from './inventoryTypes';
 import type { SourceImportInput, SourceOrderFields } from './sourceTypes';
 
+export interface MatchDecision { doNo: string; materialCode: string; sourceOrderId: string | null }
 export type PlanningControl = 'active' | 'hold' | 'cancel' | 'review';
 export type PlanningControlAction = 'release' | 'hold' | 'cancel' | 'historicalDone' | 'historicalOut';
 
@@ -35,7 +36,9 @@ export interface DailyImportPreview {
 export type DailyImportCommand =
   | { type: 'inventory.importStockReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
   | { type: 'inventory.importDailyReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
-  | { type: 'data.importBatch'; inputs: SourceImportInput[] }
+  | { type: 'data.importBatch'; inputs: SourceImportInput[]; decisions?: MatchDecision[] }
+  | { type: 'data.createManualOrder'; origin: 'WhatsApp'|'Manual'; doNo: string; customer: string; itemId: string; quantity: number; issueDate: string; notes: string; useExistingStock: boolean; medication: string; fmrOmed: string }
+  | { type: 'data.verifyOrder'; sourceOrderId: string; issueDate: string | null; reason: string }
   | { type: 'data.setPlanningControl'; sourceOrderId: string; action: PlanningControlAction; reason: string; stockAccounted?: boolean };
 
 export interface SourceOrderObservation {
@@ -71,9 +74,31 @@ export function parseDailyImportCommand(value: unknown): DailyImportCommand {
     return { type, reports, reconcile: bool(root.reconcile, 'command.reconcile'), reason: string(root.reason, 'command.reason', 1_000).trim() };
   }
   if (type === 'data.importBatch') {
-    exact(root, ['type', 'inputs'], 'command');
+    rejectUnknown(root, ['type', 'inputs', 'decisions'], 'command');
+    let decisions: MatchDecision[] | undefined;
+    if (root.decisions !== undefined) {
+      if (!Array.isArray(root.decisions) || root.decisions.length > 20000) throw new Error('Invalid SAP match decisions.');
+      decisions = root.decisions.map(entry => {
+        const row = object(entry,'decision');
+        exact(row,['doNo','materialCode','sourceOrderId'],'decision');
+        return {doNo:trimmed(row.doNo,'DO',120),materialCode:trimmed(row.materialCode,'material',80),
+          sourceOrderId:row.sourceOrderId===null?null:trimmed(row.sourceOrderId,'order',200)};
+      });
+    }
     if (!Array.isArray(root.inputs) || !root.inputs.length || root.inputs.length > 10) throw new Error('command.inputs must contain between 1 and 10 imports.');
-    return { type, inputs: root.inputs.map((entry, index) => sourceImport(entry, `command.inputs[${index}]`)) };
+    return { type, ...(decisions ? {decisions} : {}), inputs: root.inputs.map((entry, index) => sourceImport(entry, `command.inputs[${index}]`)) };
+  }
+  if (type === 'data.createManualOrder') {
+    exact(root,['type','origin','doNo','customer','itemId','quantity','issueDate','notes','useExistingStock','medication','fmrOmed'],'command');
+    if(root.origin!=='WhatsApp' && root.origin!=='Manual') throw new Error('Invalid order source.');
+    return { type, origin:root.origin, doNo:string(root.doNo,'DO',120).trim(), customer:trimmed(root.customer,'customer',500),
+      itemId:trimmed(root.itemId,'item',200), quantity:nonnegative(root.quantity,'quantity'), issueDate:date(root.issueDate,'Issue Date'),
+      notes:string(root.notes,'notes',2000).trim(),useExistingStock:bool(root.useExistingStock,'stock'),
+      medication:string(root.medication,'medication',200).trim(), fmrOmed:string(root.fmrOmed,'FMR / OMED',200).trim() };
+  }
+  if (type === 'data.verifyOrder') {
+    exact(root,['type','sourceOrderId','issueDate','reason'],'command');
+    return {type,sourceOrderId:trimmed(root.sourceOrderId,'order',200),issueDate:root.issueDate===null?null:date(root.issueDate,'Issue Date'),reason:trimmed(root.reason,'reason',1000)};
   }
   if (type === 'data.setPlanningControl') {
     const allowed = ['type', 'sourceOrderId', 'action', 'reason', 'stockAccounted'];

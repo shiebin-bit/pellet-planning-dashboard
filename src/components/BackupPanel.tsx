@@ -1,4 +1,4 @@
-import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9, PortableWorkspaceBackupV10 } from '../domain/baselineBackup';
+import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9, PortableCurrentBackup } from '../domain/baselineBackup';
 import type { PortableWorkspaceBackupV4 } from '../domain/inventoryTypes';
 import { useEffect,useRef,useState } from 'react';
 import { HardDrive,Upload,Download } from 'lucide-react';
@@ -14,7 +14,7 @@ import { AutomaticBackupStatus } from './AutomaticBackupStatus';
 
 export function BackupPanel(){
   const {state,restoreBackup,previousBackup,toast,storageMode,mutationLocked,hasConflict,confirmedRetry,notify}=useWorkspace();
-  const [candidate,setCandidate]=useState<AppState|PortableWorkspaceBackupV3|PortableWorkspaceBackupV4|PortableWorkspaceBackupV5|PortableWorkspaceBackupV6|PortableWorkspaceBackupV7|PortableWorkspaceBackupV8|PortableWorkspaceBackupV9|PortableWorkspaceBackupV10|null>(null);
+  const [candidate,setCandidate]=useState<AppState|PortableWorkspaceBackupV3|PortableWorkspaceBackupV4|PortableWorkspaceBackupV5|PortableWorkspaceBackupV6|PortableWorkspaceBackupV7|PortableWorkspaceBackupV8|PortableWorkspaceBackupV9|PortableCurrentBackup|null>(null);
   const [legacy,setLegacy]=useState(false);
   const [missingOperations,setMissingOperations]=useState(false);
   const [missingDailyHistory,setMissingDailyHistory]=useState(false);
@@ -42,8 +42,8 @@ export function BackupPanel(){
       if(file.size>64*1024*1024)throw new Error('Choose a JSON backup smaller than 64 MB.');
       const text=await file.text();
       const raw=JSON.parse(text.replace(/^\uFEFF/,''));
-      let parsed:AppState|PortableWorkspaceBackupV3|PortableWorkspaceBackupV4|PortableWorkspaceBackupV5|PortableWorkspaceBackupV6|PortableWorkspaceBackupV7|PortableWorkspaceBackupV8|PortableWorkspaceBackupV9|PortableWorkspaceBackupV10;
-      if(raw.schemaVersion===3||raw.schemaVersion===4||raw.schemaVersion===5||raw.schemaVersion===6||raw.schemaVersion===7||raw.schemaVersion===8||raw.schemaVersion===9||raw.schemaVersion===10){
+      let parsed:AppState|PortableWorkspaceBackupV3|PortableWorkspaceBackupV4|PortableWorkspaceBackupV5|PortableWorkspaceBackupV6|PortableWorkspaceBackupV7|PortableWorkspaceBackupV8|PortableWorkspaceBackupV9|PortableCurrentBackup;
+      if(raw.schemaVersion===3||raw.schemaVersion===4||raw.schemaVersion===5||raw.schemaVersion===6||raw.schemaVersion===7||raw.schemaVersion===8||raw.schemaVersion===9||raw.schemaVersion===10||raw.schemaVersion===11){
         if(!raw.sourceData||!Array.isArray(raw.sourceData.orders)||!Array.isArray(raw.sourceData.imports)||!Array.isArray(raw.sourceData.versions))throw new Error('This backup has invalid order data.');
         if(storageMode==='offline'&&raw.schemaVersion>=4)throw new Error('Restore inventory backups in the PostgreSQL workspace.');
         if(storageMode==='offline'&&(raw.sourceData.orders.length||raw.sourceData.imports.length||raw.sourceData.versions.length))throw new Error('Restore this backup in the PostgreSQL workspace to retain imported order data.');
@@ -53,7 +53,7 @@ export function BackupPanel(){
     }catch(reason){if(version===request.current)setError(reason instanceof Error?reason.message:'This backup could not be read.');}
     finally{if(version===request.current)setReading(false);}
   }
-  return <div className="panel settings-info backup-panel"><HardDrive size={21}/><h3>Workspace backup</h3>{storageMode==='database'&&<p>Importing replaces this PostgreSQL workspace. To migrate browser records, export JSON from the offline file first, then select it here.</p>}<p>Save all production records, imported orders, manual order notes, import versions, stock, production receipts, collections, products, settings, import reviews, production-progress samples, dated order observations, planning-control history, accepted order batches, continuation plans and shift handover notes and per-order stock choices as V10 JSON. Choose a backup to preview it before replacing this workspace.</p>
+  return <div className="panel settings-info backup-panel"><HardDrive size={21}/><h3>Workspace backup</h3>{storageMode==='database'&&<p>Importing replaces this PostgreSQL workspace. To migrate browser records, export JSON from the offline file first, then select it here.</p>}<p>Save all production records, imported orders, manual order notes, import versions, stock, production receipts, collections, products, settings, import reviews, production-progress samples, dated order observations, planning-control history, accepted order batches, continuation plans and shift handover notes and per-order stock choices as JSON (V11 with order sources and verification, otherwise V10). Choose a backup to preview it before replacing this workspace.</p>
     {storageMode==='database'&&<AutomaticBackupStatus/>}
     <div className="backup-controls"><button type="button" className="button secondary full-width" onClick={()=>void download()}><Download size={15}/>Download backup</button><button type="button" className="button secondary full-width" disabled={reading||mutationLocked||hasConflict} onClick={()=>input.current?.click()}><Upload size={15}/>{reading?'Reading backup…':'Restore JSON backup'}</button><input ref={input} type="file" accept=".json,application/json" hidden aria-label="Backup JSON file" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void read(file);}}/></div>
     {error&&<p role="alert" className="backup-error">{error}</p>}
