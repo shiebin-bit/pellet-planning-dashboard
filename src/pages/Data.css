@@ -22,8 +22,8 @@
   .order-views button { padding-inline: 6px; }
   .data-page:not(.stock-page) .page-heading { flex-direction: column; gap: 12px; }
   .data-page:not(.stock-page) .page-heading p { display: none; }
-  .data-page:not(.stock-page) .page-heading .inventory-toolbar { width: 100%; flex-wrap: nowrap; }
-  .data-page:not(.stock-page) .page-heading .button { flex: 1; padding-inline: 9px; font-size: 12px; }
+  .data-page:not(.stock-page) .page-heading .inventory-toolbar { width: 100%; flex-wrap: wrap; }
+  .data-page:not(.stock-page) .page-heading .button { flex: 1 1 auto; padding-inline: 9px; font-size: 12px; }
   .data-page .data-filters { padding: 12px; gap: 8px; }
   .data-page .data-search { flex-basis: 100%; min-width: 0; }
   .data-page:not(.stock-page) .data-stats>div { padding-block: 10px; }
