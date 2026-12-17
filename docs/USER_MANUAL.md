@@ -469,6 +469,10 @@ Use **Report a problem** to flag a card red and describe the issue. Select **Res
 3. Check the planned-versus-actual difference and add a completion note if needed.
 4. Select **Confirm done**. The current time becomes the actual end time; an open pause is closed at the same time.
 
+**Who receives the output?** Each partial or final receipt first covers the associated order. A combined card follows its saved allocations. If an order needs 260 bags and its card produces 270, 260 are reserved for that order. The other 10 can immediately serve another compatible order, so available stock may stay at zero. After a pickup of 100 bags, 160 remain reserved. The same rule applies to bulk MT.
+
+**Use existing stock** controls access to shared stock. Both settings protect the order's own receipts. On startup and backup restore, Millplan recalculates reservations from recorded movements. This does not create receipts or cancel previously saved cards. Review any duplicate cards saved before the update and regenerate old drafts.
+
 For an inventory-linked card, only the unposted difference is added to stock. For example, after recording 40 Bags at 50 kg each, enter **100 Bags** for a final total of 5 MT. Only 60 Bags will be credited. The 40 Bags already received must not be entered again as a separate receipt.
 
 For an incorrect recorded quantity, use **Correct output** in the applicable stock movement with a reason. For supported completed-card changes, use **Edit actual output** and review the effect before saving. Original records are retained; avoid compensating with unrelated movements. An unlinked manual card's actual-output record alone should not be treated as a stock receipt.

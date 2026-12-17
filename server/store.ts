@@ -95,6 +95,12 @@ interface LoadedWorkspace {
   updatedAt: string;
 }
 
+async function refreshLinkedReservations(client:pg.PoolClient,nowIso:string) {
+  const linked = await client.query(`SELECT 1 FROM inventory_ledger
+    WHERE source_order_id IS NOT NULL AND movement_type='production' LIMIT 1`);
+  return Boolean(linked.rowCount) && await recalculateReservations(client,nowIso);
+}
+
 export class WorkspaceStore {
   constructor(private readonly pool: pg.Pool) {}
 
@@ -106,6 +112,22 @@ export class WorkspaceStore {
        ON CONFLICT (id) DO NOTHING`,
       [JSON.stringify(settings)],
     );
+
+    // Repair derived reservations on upgrade without replaying any production.
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM workspace WHERE id=1 FOR UPDATE');
+      const updatedAt = new Date().toISOString();
+      if (await refreshLinkedReservations(client,updatedAt)) {
+        await client.query(`UPDATE workspace SET revision=revision+1, updated_at=$1,
+          undo_state=NULL, undo_revision=NULL WHERE id=1`,[updatedAt]);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
   }
 
   async health(): Promise<void> {
@@ -595,7 +617,11 @@ export class WorkspaceStore {
       });
       if (productionProgressToRestore) await restoreProductionProgress(client, productionProgressToRestore);
       if (baselineHistoryToRestore) await restoreBaselineHistory(client, baselineHistoryToRestore);
-      if(dailyPlanningToRestore){await restoreDailyPlanning(client,dailyPlanningToRestore);nextState=(await loadWorkspace(client,false)).state;}
+      if (dailyPlanningToRestore) {
+        await restoreDailyPlanning(client,dailyPlanningToRestore);
+        await refreshLinkedReservations(client,nowIso);
+        nextState=(await loadWorkspace(client,false)).state;
+      }
       if(handoverToRestore)await restoreHandoverData(client,handoverToRestore);
       await client.query(
         `INSERT INTO command_receipts(command_id, payload_hash, applied_revision, created_at)

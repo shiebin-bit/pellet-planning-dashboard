@@ -30,6 +30,62 @@ const url=process.env.TEST_DATABASE_URL;
  async function baseline(){const context=await get('/api/data/import-context');await ok({type:'inventory.importStockReports',reports:[{fileName:'fictional-controls.xlsm',sheetName:'daily',digest:hash('controls'),asOfDate:context.asOfDate,stockRows:[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});return context;}
  function input(context:any,doNo:string,quantity:number,useExistingStock:boolean){return{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash(doNo),asOfDate:context.asOfDate,useExistingStock,rows:[{doNo,materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional farm',quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]};}
 
+ it('prioritizes the linked order over earlier imports, shares only surplus and repairs old reservations',async()=>{
+  const context=await baseline();
+  await ok({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'LINKED',20,true)]});
+  const orders=async()=> (await get('/api/inventory/orders')).orders as Array<{doNo:string;sourceOrderId:string;reserved:number;netToPlan:number;produced:number}>;
+  const linked=(await orders()).find(row=>row.doNo==='LINKED')!;
+  const sourceOrderId=linked.sourceOrderId;
+  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:1,plannedQuantity:20}],date:context.asOfDate,lineId:'PM1',bin:'',remarks:''}});
+  const jobId=plan.state.jobs[0].id;
+  await ok({type:'job.start',jobId});
+  const check=async(own:number,shared:number)=>{
+   const rows=await orders();
+   assert.equal(rows.find(row=>row.doNo==='LINKED')!.reserved,own);
+   assert.equal(rows.find(row=>row.doNo==='FIRST')!.reserved,shared);
+  };
+  await ok({type:'production.recordReceipt',jobId,totalActualQuantity:7.125});
+  await check(7.125,30);
+  await ok({type:'job.complete',jobId,actualQuantityMt:23});
+  await check(20,33);
+  const backup=await get('/api/backup');
+  const stale=backup.inventory.reservations.map((row:any)=>({...row,quantityScaled:row.sourceOrderId===sourceOrderId?0:53000}));
+  await ok({type:'workspace.restore',backup:{...backup,inventory:{...backup.inventory,reservations:stale}}});
+  await check(20,33);
+  await pool.query('UPDATE inventory_reservations SET quantity_scaled=CASE WHEN source_order_id=$1 THEN 0 ELSE 53000 END',[sourceOrderId]);
+  const revision=(await get('/api/workspace')).revision;
+  const store=new WorkspaceStore(pool);
+  await store.initialize(createDefaultSettings());
+  await check(20,33);
+  await store.initialize(createDefaultSettings());
+  assert.equal((await get('/api/workspace')).revision,revision+1);
+  assert.deepEqual((await get('/api/backup')).inventory.ledger,backup.inventory.ledger);
+  await ok({type:'delivery.record',sourceOrderId,quantity:8,postingKey:randomUUID()});
+  await check(12,33);
+  await ok({type:'production.correctJobTotal',jobId,correctedTotalQuantity:19,reason:'Scale correction',postingKey:randomUUID()});
+  await check(11,30);
+  assert.equal((await orders()).find(row=>row.doNo==='LINKED')!.netToPlan,1);
+  await ok({type:'delivery.record',sourceOrderId,quantity:11,postingKey:randomUUID()});
+  await check(0,30);
+ });
+
+ it('keeps new production after an opening stock pickup even when another order is released',async()=>{
+  const context=await baseline();
+  await ok({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'SECOND',50,true)]});
+  const orders=async()=> (await get('/api/inventory/orders')).orders;
+  const first=(await orders()).find((row:any)=>row.doNo==='FIRST').sourceOrderId;
+  const sourceOrderId=(await orders()).find((row:any)=>row.doNo==='SECOND').sourceOrderId;
+  await ok({type:'data.setPlanningControl',sourceOrderId:first,action:'cancel',reason:'Withdrawn'});
+  await ok({type:'delivery.record',sourceOrderId,quantity:30,postingKey:randomUUID()});
+  await ok({type:'data.setPlanningControl',sourceOrderId:first,action:'release',reason:'Reinstated'});
+  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:1,plannedQuantity:20}],date:context.asOfDate,lineId:'PM2',bin:'',remarks:''}});
+  const jobId=plan.state.jobs[0].id;
+  await ok({type:'job.start',jobId});
+  await ok({type:'job.complete',jobId,actualQuantityMt:20});
+  const second=(await orders()).find((row:any)=>row.sourceOrderId===sourceOrderId);
+  assert.deepEqual([second.produced,second.delivered,second.reserved,second.netToPlan],[20,30,20,0]);
+ });
+
  it('retains import stock choices, protects attributed output, corrects receipts and round-trips V10/legacy',async()=>{
   const context=await baseline(),own=input(context,'FICTION-OWN',100,false);await ok({type:'data.importBatch',inputs:[own,input(context,'FICTION-NORMAL',25,true)]});
   let orders=(await get('/api/inventory/orders')).orders,order=orders.find((row:any)=>row.doNo==='FICTION-OWN'),normal=orders.find((row:any)=>row.doNo==='FICTION-NORMAL');assert.equal(order.reserved,0);assert.equal(order.netToPlan,100);assert.equal(normal.reserved,25);

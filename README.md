@@ -127,6 +127,7 @@ Combined-day stock sheets such as `05.06th` are imported once, using the date sa
 | Available stock | On hand minus reserved stock |
 | MTO | Produce the remaining shortage after eligible stock and existing unreceived plans; imports can require own production instead of consuming general stock |
 | MTS | Meet demand and replenish a numeric safety-stock target; PER ADVICE means MTO, and blank policies require confirmation |
+| Production reservations | Each linked order gets first claim on its uncollected output up to the outstanding order quantity. Surplus becomes compatible shared stock. The import stock option controls whether an order can also use shared stock. |
 | Extra output | Fixed or percentage extra is configured per stock product and applied once before splitting |
 | Stock ready | Existing compatible stock covers the outstanding requirement; no new production is implied |
 | Production complete | Production completion is recorded separately from customer collection |

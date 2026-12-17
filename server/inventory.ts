@@ -781,37 +781,70 @@ export async function listOrderJournal(pool: pg.Pool, sourceOrderId?:string): Pr
     .sort((a,b)=>b.occurredOn.localeCompare(a.occurredOn)||b.referenceId.localeCompare(a.referenceId));
 }
 
-export async function recalculateReservations(client: pg.PoolClient, nowIso: string): Promise<void> {
+// Apply corrections at the original posting, then consume linked output in posting order.
+// A pickup from opening stock cannot consume a receipt that has not happened yet.
+async function reservationClaims(client: pg.PoolClient) {
+  const rows = await client.query<{source_order_id:string;movement_type:string;delta:string}>(`
+    SELECT m.source_order_id, m.movement_type,
+           (m.quantity_delta_scaled + COALESCE(sum(r.quantity_delta_scaled),0))::text AS delta
+      FROM inventory_ledger m
+      LEFT JOIN inventory_ledger r ON r.reverses_movement_id=m.id AND r.movement_type='reversal'
+     WHERE m.source_order_id IS NOT NULL AND m.movement_type IN ('production','dispatch')
+     GROUP BY m.id
+     ORDER BY m.recorded_at, m.movement_type='dispatch', m.id`);
+  const claims = new Map<string,{delivered:number;uncollected:number}>();
+  for (const row of rows.rows) {
+    const claim = claims.get(row.source_order_id) ?? {delivered:0,uncollected:0};
+    const delta = numeric(row.delta);
+    if (row.movement_type === 'dispatch') claim.delivered -= delta;
+    claim.uncollected = Math.max(0,claim.uncollected + delta);
+    claims.set(row.source_order_id,claim);
+  }
+  return claims;
+}
+
+export async function recalculateReservations(client: pg.PoolClient, nowIso: string): Promise<boolean> {
   const balances = await physicalBalances(client);
   const orders = await allOrders(client);
-  const movementTotals = await movementTotalsByOrder(client);
+  const claims = await reservationClaims(client);
   const available = new Map(balances.map(row => [bucketKey(row.item_id, row.medication, row.fmr_omed), Math.max(0, numeric(row.quantity_scaled))]));
   const allocations = new Map<string, number>();
   const sorted = [...orders].sort((a, b) => statusPriority(a.historical_status) - statusPriority(b.historical_status)
     || dbDate(a.admission_target_date??a.due_date).localeCompare(dbDate(b.admission_target_date??b.due_date))
     || (a.admission_priority_ordinal??Number.MAX_SAFE_INTEGER)-(b.admission_priority_ordinal??Number.MAX_SAFE_INTEGER)
     || dbDate(a.due_date).localeCompare(dbDate(b.due_date)) || a.source_order_id.localeCompare(b.source_order_id));
-  const reserve=(order:OrderRow,restricted:boolean)=>{
-    const ordered = numeric(order.ordered_quantity_scaled);
-    const delivered = order.historical_status === "out" ? ordered : movementTotals.get(order.source_order_id)?.delivered ?? 0;
-    const remaining = Math.max(0, ordered - delivered);
+  const reserve = (order:OrderRow, ownOnly:boolean) => {
+    if (!order.admission_batch_id || !['active','hold'].includes(order.planning_control) || order.historical_status === 'out') return;
+    const id = order.source_order_id;
+    const claim = claims.get(id);
+    const held = allocations.get(id) ?? 0;
+    const outstanding = Math.max(0, numeric(order.ordered_quantity_scaled) - (claim?.delivered ?? 0) - held);
     const key = bucketKey(order.item_id, order.medication, order.fmr_omed);
-    const reservable = Boolean(order.admission_batch_id) && (order.planning_control === "active" || order.planning_control === "hold");
-    const entitlement=restricted?Math.max(0,(movementTotals.get(order.source_order_id)?.produced??0)-delivered):Number.POSITIVE_INFINITY;
-    const reserved = reservable ? Math.min(remaining,entitlement, available.get(key) ?? 0) : 0;
-    allocations.set(order.source_order_id, reserved);
-    available.set(key, (available.get(key) ?? 0) - reserved);
+    const balance = available.get(key) ?? 0;
+    const amount = Math.min(outstanding, balance, ownOnly ? claim?.uncollected ?? 0 : outstanding);
+    if (amount === 0) return;
+    allocations.set(id, held + amount);
+    available.set(key, balance - amount);
   };
-  for(const order of sorted.filter(row=>!row.use_existing_stock))reserve(order,true);
-  for(const order of sorted.filter(row=>row.use_existing_stock))reserve(order,false);
-  await client.query("DELETE FROM inventory_reservations WHERE source_order_id NOT IN (SELECT source_order_id FROM inventory_orders)");
+  // Protect each order's attributed receipts before sharing any stock. Preserve
+  // the dedicated-only priority if a physical count leaves a shortage.
+  for (const order of sorted) if (!order.use_existing_stock) reserve(order,true);
+  for (const order of sorted) if (order.use_existing_stock) reserve(order,true);
+  for (const order of sorted) if (order.use_existing_stock) reserve(order,false);
+
+  const removed = await client.query("DELETE FROM inventory_reservations WHERE source_order_id NOT IN (SELECT source_order_id FROM inventory_orders)");
+  let changed = (removed.rowCount ?? 0) > 0;
   for (let offset=0;offset<orders.length;offset+=1000) {
     const rows=orders.slice(offset,offset+1000).map(order=>({source_order_id:order.source_order_id,item_id:order.item_id,medication:order.medication,fmr_omed:order.fmr_omed,quantity_scaled:allocations.get(order.source_order_id)??0,updated_at:nowIso}));
-    await client.query(`INSERT INTO inventory_reservations(source_order_id,item_id,medication,fmr_omed,quantity_scaled,updated_at)
+    const result = await client.query(`INSERT INTO inventory_reservations(source_order_id,item_id,medication,fmr_omed,quantity_scaled,updated_at)
       SELECT source_order_id,item_id,medication,fmr_omed,quantity_scaled,updated_at::timestamptz FROM jsonb_to_recordset($1::jsonb)
         x(source_order_id text,item_id text,medication text,fmr_omed text,quantity_scaled bigint,updated_at text)
-      ON CONFLICT(source_order_id) DO UPDATE SET item_id=EXCLUDED.item_id,medication=EXCLUDED.medication,fmr_omed=EXCLUDED.fmr_omed,quantity_scaled=EXCLUDED.quantity_scaled,updated_at=EXCLUDED.updated_at`,[JSON.stringify(rows)]);
+      ON CONFLICT(source_order_id) DO UPDATE SET item_id=EXCLUDED.item_id,medication=EXCLUDED.medication,fmr_omed=EXCLUDED.fmr_omed,quantity_scaled=EXCLUDED.quantity_scaled,updated_at=EXCLUDED.updated_at
+      WHERE (inventory_reservations.item_id, inventory_reservations.medication, inventory_reservations.fmr_omed, inventory_reservations.quantity_scaled)
+        IS DISTINCT FROM (EXCLUDED.item_id, EXCLUDED.medication, EXCLUDED.fmr_omed, EXCLUDED.quantity_scaled)`,[JSON.stringify(rows)]);
+    if (result.rowCount) changed = true;
   }
+  return changed;
 }
 
 export async function upsertWorkbookItem(client: pg.PoolClient, state: AppState, row: InventoryWorkbookInput["items"][number], nowIso: string, configure: boolean, preserveExistingPolicy = false): Promise<ItemRow> {
