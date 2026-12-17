@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { combinePendingJobs } from "./engine";
 import {
+  batchPurpose,
   getCompatiblePendingJobs,
   getJobSourceAllocations,
   getProductionBatchIdentity,
@@ -47,6 +48,19 @@ const job = (id: string, sequence: number, patch: Partial<Job> = {}): Job => ({
   bagWeightKgSnapshot: 50,
   sourceAllocations: [allocation(id)],
   ...patch,
+});
+
+it('labels replenishment separately and picks the earliest issue across a combined batch', () => {
+  const first = allocation('one'), second = allocation('two');
+  first.sourceSnapshot.deliveryDate = '2027-01-01';
+  second.sourceSnapshot.deliveryDate = '2026-12-29';
+  const combined = job('test', 1, {sourceAllocations:[first,second]});
+  expect(batchPurpose(combined)).toMatchObject({kind:'orders',count:2,issueDate:'2026-12-29'});
+  delete second.sourceSnapshot.deliveryDate;
+  expect(batchPurpose(combined,{two:{deliveryDate:'2026-12-30'}}).issueDate).toBe('2026-12-30');
+  const unlinked = {...combined,sourceAllocations:undefined,sourceOrderId:undefined};
+  expect(batchPurpose({...unlinked,productionPurpose:'mts'}).kind).toBe('stock');
+  expect(batchPurpose({...unlinked,productionPurpose:undefined}).kind).toBe('manual');
 });
 
 describe("production batch compatibility", () => {

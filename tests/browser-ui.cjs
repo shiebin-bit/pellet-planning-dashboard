@@ -50,6 +50,8 @@ async function bounds(locator,width,height){const b=await locator.boundingBox();
   }
   await page.setViewportSize({width:1366,height:768});
   await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await bounds(page.locator('.quick-lines'),1366,768);
+  await page.screenshot({path:path.join(output,'quick-overview.png'),animations:'disabled'});
   assert.deepEqual(await page.locator('.metric-label').allTextContents(),['Daily planned quantity','Within-shift plan','Received into stock','Planned utilisation']);
   for(const help of await page.locator('.metric-help').all()){
    const trigger=help.locator('summary');await trigger.focus();await page.keyboard.press('Enter');await help.locator('.metric-help-content').waitFor();await bounds(help.locator('.metric-help-content'),1366,768);

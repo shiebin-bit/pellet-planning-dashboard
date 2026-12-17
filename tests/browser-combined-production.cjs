@@ -146,7 +146,11 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   await batchDialog.getByRole('button',{name:'Review planning',exact:true}).click();await batchDialog.getByRole('button',{name:'Confirm 3 proposals',exact:true}).click();await batchDialog.waitFor({state:'hidden'});
   const batchJobs=(await json('/api/workspace')).state.jobs.filter(j=>j.status==='pending').sort((a,b)=>a.sequence-b.sequence);
   assert.deepEqual(batchJobs.map(j=>j.productCode),[material,dueRows[2].materialCode,material]);assert.deepEqual(batchJobs.map(j=>j.quantityMt),[29,20,20]);assert.equal(sources(batchJobs[0]).length,2);assert.equal(sources(batchJobs[2]).length,1);
-  const batchCard=page.locator(`[data-job-id="${batchJobs[0].id}"]`);await batchCard.waitFor();assert.equal(await batchCard.locator('.hplan-order-count').innerText(),'2 orders');assert.equal(await batchCard.locator('.hplan-order-count').isVisible(),true);await batchCard.locator('.hplan-card-open').click();
+  const batchCard=page.locator(`[data-job-id="${batchJobs[0].id}"]`);await batchCard.waitFor();
+  assert.ok(await batchCard.locator('.hplan-card-content').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'Combined batch status and product fit the available height');
+  assert.equal(await batchCard.locator('.batch-purpose time').getAttribute('datetime'),dueRows[0].deliveryDate);
+  assert.match(await batchCard.locator('.hplan-card-open').getAttribute('aria-description'),/Customer orders · 2 orders · Earliest Issue Date/);
+  assert.equal(await batchCard.locator('.hplan-order-count').innerText(),'2 orders');assert.equal(await batchCard.locator('.hplan-order-count').isVisible(),true);await batchCard.locator('.hplan-card-open').click();
   const batchDrawer=page.getByRole('dialog',{name:'5220',exact:true});await batchDrawer.waitFor();const batchDetails=batchDrawer.getByLabel('Production order allocations');for(const [doNo,quantity] of [['QA-BATCH-A1','14.000 MT'],['QA-BATCH-A2','15.000 MT']])assert.ok((await batchDetails.locator('.production-order-row').filter({hasText:doNo}).innerText()).includes(quantity));await batchDrawer.getByRole('button',{name:'Close production details',exact:true}).click();
   await page.setViewportSize({width:1366,height:650});await page.screenshot({path:path.join(output,'due-date-board-short-window.png'),animations:'disabled'});assert.deepEqual(errors,[]);
   console.log('PASS Due-date batches produce 5220(A1+A2), then5811, then later5220(A3); optional separate cards, saved order details and quantities remain correct');

@@ -85,6 +85,8 @@ async function signIn(page, username, password) {
   await page.goto(base+'/#/settings');
   await page.getByRole('heading',{name:'Production overview',exact:true}).waitFor();
   await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator('.quick-actions button').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Quick entry'}).count(),0);
   await page.screenshot({path:output+'/viewer-mobile.png',animations:'disabled'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await api('/api/admin/users/'+viewerId,{active:false},'PATCH');

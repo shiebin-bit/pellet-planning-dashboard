@@ -1,3 +1,4 @@
+import { BatchPurpose } from './BatchPurpose';
 import { SourceOrderDetails } from '../pages/Data';
 import { readJobProduction } from '../lib/inventoryApi';
 import { getCompatiblePendingJobs, getJobSourceAllocations } from '../domain/jobSources';
@@ -132,6 +133,7 @@ export function JobDrawer() {
     <div className="drawer-top"><span>PRODUCTION DETAILS</span><button ref={closeRef} className="icon-button" disabled={mutationLocked} onClick={closeJob} aria-label="Close production details"><X size={21}/></button></div>
     <div className="drawer-body">
       <div className="drawer-product"><span className="drawer-product-color" style={{background:productColor(productLabel(job))}}/><div><h2 id="drawer-title">{productLabel(job)}</h2><p className="drawer-material-code">{job.productCode}</p><p>{job.description||'Pellet production'}</p></div><span className="line-id">{job.lineId}</span></div>
+      <BatchPurpose job={job}/>
       <div className="drawer-status-row"><StatusBadge status={job.status} issue={!!job.issue} paused={result.isPaused}/><span>{dateLabel(job.date,true)}</span></div>
       {storageWarning&&storageMode==='database'&&<div className="notice warning" role="alert">{storageWarning}<button className="text-link" disabled={busy} onClick={()=>void refresh()}>Retry connection</button></div>}
       {hasConflict&&(!showOutput||missing)&&<div className="notice warning" role="alert">{missing?'This task is no longer in the latest workspace. Its open details are preserved for review.':'The latest workspace changed while this task was open. Your entries are preserved.'} <button type="button" className="text-link" onClick={reloadLatest}>{missing?'Close details':'Reload latest task'}</button></div>}

@@ -1,0 +1,12 @@
+.batch-purpose {
+  display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 8px;
+  color:#174f74; background:#e7f2fb; border:1px solid #b5d4eb;
+  padding:3px 7px; border-radius:4px; max-width:100%; font-size:12px; font-weight:650; line-height:1.35;
+}
+.batch-purpose.stock { background:#fff2d9; border-color:#e8c688; color:#79460d; }
+.batch-purpose.manual { color:var(--muted); background:var(--surface-raised); border-color:var(--border); }
+.batch-purpose time { font-weight:750; color:#153852; white-space:nowrap; }
+.batch-purpose .purpose-abbr { display:none; }
+.batch-box>.batch-purpose { margin:0 10px 8px; max-width:calc(100% - 20px); }
+.drawer-body>.batch-purpose { margin:4px 0 10px; }
+.production-list-reference>.batch-purpose { justify-content:flex-end; }

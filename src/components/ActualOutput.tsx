@@ -1,12 +1,12 @@
 import { useEffect,useRef,useState } from 'react';
 import { CheckCheck,Save } from 'lucide-react';
-import type { ScheduledJob } from '../domain/types';
+import type { Job, ScheduledJob } from '../domain/types';
 import { getProductionResult } from '../domain/production-results';
 import { useWorkspace } from '../lib/workspace';
 import { durationLabel,numberLabel,outputVarianceLabel as varianceText } from '../lib/format';
 import './ActualOutput.css';
 
-export function ActualOutputForm({job,received,retry,completing,onCancel,onSaved,formId,onValidityChange}:{job:ScheduledJob;received:number|null|'error';retry:()=>void;completing:boolean;onCancel:()=>void;onSaved:()=>void;formId?:string;onValidityChange?:(valid:boolean)=>void}) {
+export function ActualOutputForm({job,received,retry,completing,onCancel,onSaved,formId,onValidityChange}:{job:Job;received:number|null|'error';retry:()=>void;completing:boolean;onCancel:()=>void;onSaved:()=>void;formId?:string;onValidityChange?:(valid:boolean)=>void}) {
   const {state,commit,toast,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked}=useWorkspace();
   const result=getProductionResult(job);
   const bags=job.mode==='bags';

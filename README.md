@@ -52,7 +52,7 @@ The image uses fictional demonstration records. This repository contains source 
 
 | Page | Current capabilities |
 | --- | --- |
-| **Overview** | Daily planned quantity, within-shift plan, received stock, planned utilisation, daily line timeline, weekly capacity, priorities and recorded stops |
+| **Overview** | Live PM1–PM4 runs, output, next batches and quick entry, daily planned quantity, within-shift plan, received stock, planned utilisation, daily line timeline, weekly capacity, priorities and recorded stops |
 | **Planning board** | PM1–PM4 Timeline/List, draggable order allocations inside time-scaled batches, manual production, stock-aware drafts, reviewed whole-batch moves, combine/split, copy planning and browser draft recovery |
 | **Orders** | Separate stock/SAP import modes, future order acceptance, named personal filters with MYT-relative dates, per-order production/collection journals, planning controls and import difference reviews |
 | **Stock** | Separate Bags/Bulk balances, reservations and available quantities, MTO/MTS policies, safety stock, extra output, variant filters, Daily stock and physical-count adjustments |
@@ -81,6 +81,8 @@ Existing PostgreSQL records remain in place when authentication is added. Portab
 - Show recorded output and an estimated finish when enough recent, reliable samples exist. Progress is based on entered output; it is not a machine-sensor feed or measured OEE.
 
 ### Plant display and shift handover
+
+**Overview → Quick entry** puts live runs, pauses, issues and the selected day's next batches on one screen. Admins can start, record partial stock receipts, pause, resume and complete production here. **Full overview** restores the order reminders and statistics. On the planning board, batch labels distinguish customer work from stock replenishment and show the earliest linked Goods Issue Date when available. See the [quick entry instructions](docs/USER_MANUAL.md#quick-entry).
 
 Open **Plant display** from Overview or Planning for a read-only four-PM screen with current production, next scheduled work, recorded output, connection freshness and open handover items. It follows Malaysia today and refreshes every 15 seconds; use **Full screen** for a shared screen and a Viewer account for viewing. Planned times never start a card automatically.
 

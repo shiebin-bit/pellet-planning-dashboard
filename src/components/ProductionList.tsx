@@ -1,7 +1,7 @@
 import { ArrowUpRight, Plus } from 'lucide-react';
 import type { Settings, LineId, LineSchedule } from '../domain/types';
 import { getWorkingHoursForDate } from '../domain/engine';
-import { getJobSourceAllocations } from '../domain/jobSources';
+import { BatchPurpose } from './BatchPurpose';
 import { isJobPaused } from '../domain/production-results';
 import { dateLabel, downtimeRange, durationLabel, fullDateTime, numberLabel, timeLabel, toDateTimeInput } from '../lib/format';
 import { packagingLabel, productLabel } from '../lib/productLabel';
@@ -27,7 +27,7 @@ export function ProductionList({lines,start,end,date,settings,bagWeightKg,select
         {line.workingWindow.source==='override'&&<p className="production-list-hours">Working-hours exception · {line.workingWindow.start===line.workingWindow.end?'Closed':`${fullDateTime(line.workingWindow.start)}–${fullDateTime(line.workingWindow.end)}`}</p>}
         {unavailable.map(item=>{const interval=itemInterval(item);return <p className="production-list-unavailable" key={item.id}>Unavailable · {fullDateTime(Math.max(start,interval.start))}–{fullDateTime(Math.min(end,interval.end))} · {item.reason}</p>;})}
         {jobs.length?<ol>{jobs.map(job=>{
-          const allocations=getJobSourceAllocations(job),paused=isJobPaused(job);
+          const paused=isJobPaused(job);
           const state=job.issue?'issue':paused?'paused':job.status;
           const crossDay=toDateTimeInput(job.plannedStart).slice(0,10)!==date||toDateTimeInput(job.plannedEnd).slice(0,10)!==date;
           const labelTime=crossDay?fullDateTime:timeLabel;
@@ -38,7 +38,7 @@ export function ProductionList({lines,start,end,date,settings,bagWeightKg,select
               <span className="production-list-quantity"><strong>{job.mode==='bags'?`${numberLabel(job.bagCount??0,0)} Bags`:`${numberLabel(job.quantityMt,3)} MT`}</strong>{job.mode==='bags'&&<span>{numberLabel(job.quantityMt,3)} MT</span>}</span>
               <span className="production-list-time">{labelTime(job.plannedStart)}–{labelTime(job.plannedEnd)}</span>
               <StatusBadge status={job.status} issue={!!job.issue} paused={paused}/>
-              <span className="production-list-reference">{allocations.length?<strong className="production-list-order-count">{allocations.length} {allocations.length===1?'order':'orders'}</strong>:job.orderNo||(job.productionPurpose==='mts'?'Make for stock':'No order reference')}{job.changeoverMinutes>0&&<span>Changeover {durationLabel(job.changeoverMinutes)}</span>}</span>
+              <span className="production-list-reference"><BatchPurpose job={job}/>{!job.sourceOrderId&&!job.sourceAllocations?.length&&job.orderNo}{job.changeoverMinutes>0&&<span>Changeover {durationLabel(job.changeoverMinutes)}</span>}</span>
               {job.inventoryItemId && (job.status === 'running' || job.status === 'completed') && <span className="production-list-live"><LiveProduction jobId={job.id} compact/></span>}
               <ArrowUpRight className="production-list-arrow" size={16}/>
             </button>

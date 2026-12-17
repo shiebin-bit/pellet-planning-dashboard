@@ -12,6 +12,18 @@ export function getJobSourceAllocations(job: Job): JobSourceAllocation[] {
   }];
 }
 
+/** The SAP Goods Issue Date is stored as deliveryDate on the saved allocation. */
+export function batchPurpose(job: Job, metadata?: Record<string,{deliveryDate?:string}>) {
+  const rows = getJobSourceAllocations(job);
+  const issueDate = rows.reduce<string | undefined>((first,row) => {
+    const date = row.sourceSnapshot.deliveryDate || metadata?.[row.sourceOrderId]?.deliveryDate;
+    return date && (!first || date < first) ? date : first;
+  }, undefined);
+  const kind = rows.length || job.productionPurpose === 'mto' ? 'orders' : job.productionPurpose === 'mts' ? 'stock' : 'manual';
+  const label = kind === 'orders' ? 'Customer orders' : kind === 'stock' ? 'Stock replenishment' : 'Manual production';
+  return {kind, label, count:rows.length, issueDate};
+}
+
 export function jobHasSourceOrder(job: Job, sourceOrderId: string): boolean {
   return getJobSourceAllocations(job).some(allocation => allocation.sourceOrderId === sourceOrderId);
 }

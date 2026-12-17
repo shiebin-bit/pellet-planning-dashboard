@@ -117,7 +117,18 @@ The short label is for readability. Order matching and inventory use the **compl
 
 ## 3. Overview
 
-Use **Overview** to check the plan before opening individual cards. **Orders & stock priorities** appears first, using today's date independently of the selected planning day. The daily metrics and plan follow, with **Needs attention** above the schedule. Empty attention/results sections and zero recorded downtime use compact summaries; existing details remain available when there is activity.
+**Live lines** shows PM1–PM4 first. Current production follows the actual Start, including an unfinished run from an earlier day. **Next batch** uses the date at the top of the page. Select **Today** for the current queue. A planned time alone cannot start a run.
+
+### Quick entry
+
+Choose **Quick entry** to keep the four lines on screen. Choose **Full overview** to return to the order reminders and daily totals. Select a product code to open its card. Viewers can focus on the lines and inspect details. Only an Admin can record production.
+
+1. On an idle PM, check the product and quantity, then select **Start**. A batch from another planning day asks for confirmation before recording the current time. **Review batch** opens a flagged batch for inspection.
+2. For an inventory-linked run, choose **Record quantity**. Enter the amount made since the last receipt, in whole Bags or MT. Check the production date and save. The progress bar shows the total received for the card. A manual card without a stock link records its output at completion.
+3. Use **Pause** to record a reason, then **Resume** when the PM restarts. If more than one card is running on a PM, check the planning board before entering more output.
+4. Choose **Done**, check the final **cumulative** quantity and confirm. If 40 Bags were already recorded and 100 Bags were made in total, enter 100. Only 60 more enter stock. Collection remains separate.
+
+**Orders & stock priorities** follows the lines and uses today's date independently of the selected planning day. The daily metrics and plan follow, with **Needs attention** above the schedule.
 
 | Metric | Meaning |
 | --- | --- |
@@ -387,6 +398,8 @@ In Timeline, short production runs show a compact product/quantity summary and a
 | **Copy** | **More → Copy planning** | Select source/target dates, filter by PM, select cards, adjust quantities and enter new order references |
 
 ### Move individual orders inside the Timeline
+
+**Customer orders** identifies a customer batch. Check the linked order count and the earliest Goods Issue Date labelled **Issue**. **Stock replenishment** identifies a run for inventory. Short timeline segments use compact labels to preserve duration. Open the card or use List for full details. A manual card without a recorded purpose stays labelled **Manual production** in its details.
 
 Select **Planning board → Timeline**. Each PM has a horizontal lane; each production box follows the time axis and contains individual DO cards with customer, due date and allocated quantity. The frame width changes with the recalculated production duration. The previous standalone Batches choice now opens this integrated Timeline.
 

@@ -235,14 +235,24 @@ function PhysicalCountDialog({ row, date, onClose }: { row: InventoryDailyStockR
 }
 
 export function InventoryReceiptForm({ job, quantityInputRef }: { job: Job; quantityInputRef?: Ref<HTMLInputElement> }) {
-  const { savedAt, commit, mutationLocked, hasConflict, confirmedRetry, canEdit } = useWorkspace();
+  const { savedAt } = useWorkspace();
+  const [recorded, setRecorded] = useState<number|null>(null), [error, setError] = useState('');
+  useEffect(() => { let active = true; setRecorded(null); setError(''); if (job.inventoryItemId) readJobProduction(job.id).then(result => { if (active) setRecorded(result.total); }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [job.id, savedAt]);
+  if (!job.inventoryItemId) return null;
+  if (error) return <p className="data-error" role="alert">{error}</p>;
+  if (recorded === null) return <p>Checking receipts…</p>;
+  return <ReceiptEntry job={job} recorded={recorded} quantityInputRef={quantityInputRef}/>;
+}
+
+export function ReceiptEntry({ job, recorded, quantityInputRef, onSaved }: {
+  job: Job; recorded: number; quantityInputRef?: Ref<HTMLInputElement>; onSaved?: () => void;
+}) {
+  const { commit, mutationLocked, hasConflict, confirmedRetry, canEdit } = useWorkspace();
+  const [quantity, setQuantity] = useState(''), [date, setDate] = useState(localDate());
   const retryAtMount=useRef(confirmedRetry?.nonce??0);
   useEffect(()=>{if(confirmedRetry&&confirmedRetry.nonce>retryAtMount.current&&confirmedRetry.type==='production.recordReceipt')setQuantity('');},[confirmedRetry?.nonce]);
-  const [recorded, setRecorded] = useState(0), [quantity, setQuantity] = useState(''), [date, setDate] = useState(localDate()), [error, setError] = useState('');
-  useEffect(() => { let active = true; if (job.inventoryItemId) readJobProduction(job.id).then(result => { if (active) setRecorded(result.total); }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [job.id, savedAt]);
-  if (!job.inventoryItemId) return null;
   const unit = job.mode === 'bags' ? 'Bags' : 'MT';
-  return <section className="drawer-section"><h3>Production received into stock</h3><p>{qty(recorded, unit)} recorded so far</p>{canEdit && job.status === 'running' && <form onSubmit={async e => { e.preventDefault(); if (await commit({ type: 'production.recordReceipt', jobId: job.id, totalActualQuantity: Math.round((recorded + +quantity) * 1000) / 1000, occurredOn: date }, 'Production received. Order progress and stock updated.')) setQuantity(''); }}><div className="field-grid"><label className="field">Production date<input type="date" required value={date} onChange={e => setDate(e.target.value)}/></label><label className="field">New quantity ({unit})<input ref={quantityInputRef} type="number" required min={unit === 'Bags' ? 1 : .001} step={unit === 'Bags' ? 1 : .001} value={quantity} onChange={e => setQuantity(e.target.value)}/></label></div><button className="button secondary full-width" disabled={mutationLocked || hasConflict || !+quantity}>Record production quantity</button></form>}{canEdit&&<p className="field-help">Done asks for the final total, including quantities already recorded here.</p>}{error && <p className="data-error">{error}</p>}</section>;
+  return <section className="drawer-section"><h3>Production received into stock</h3><p>{qty(recorded, unit)} recorded so far</p>{canEdit && job.status === 'running' && <form onSubmit={async e => { e.preventDefault(); if (await commit({ type: 'production.recordReceipt', jobId: job.id, totalActualQuantity: Math.round((recorded + +quantity) * 1000) / 1000, occurredOn: date }, 'Production received. Order progress and stock updated.')) { setQuantity(''); onSaved?.(); } }}><div className="field-grid"><label className="field">Production date<input type="date" required value={date} onChange={e => setDate(e.target.value)}/></label><label className="field">New quantity ({unit})<input ref={quantityInputRef} type="number" required min={unit === 'Bags' ? 1 : .001} step={unit === 'Bags' ? 1 : .001} value={quantity} onChange={e => setQuantity(e.target.value)}/></label></div><button className="button secondary full-width" disabled={mutationLocked || hasConflict || !+quantity}>Record production quantity</button></form>}{canEdit&&<p className="field-help">Done asks for the final total, including quantities already recorded here.</p>}</section>;
 }
 export function InventoryPagination({ total, page, setPage, label = 'Inventory', position = 'bottom', ready = true, controls }: { total: number; page: number; setPage: (page: number) => void; label?: string; position?: 'top' | 'bottom'; ready?: boolean; controls?: ReactNode }) {
   const pages = Math.max(1, Math.ceil(total / 50));

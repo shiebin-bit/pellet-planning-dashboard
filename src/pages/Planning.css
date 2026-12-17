@@ -822,7 +822,7 @@
 @container hplan-card (max-width:279px) {
   .hplan-card.with-order-tiles .hplan-order-strip { display: none; }
   .hplan-card.with-order-tiles .hplan-card-open { height: auto; bottom: -1px; }
-  .hplan-card.with-order-tiles .hplan-card-content { inset: 8px 7px 37px; display: flex; flex-direction: column; gap: 5px; max-height: none; }
+  .hplan-card.with-order-tiles .hplan-card-content { inset: 6px 7px 32px; display: flex; flex-direction: column; gap: 2px; max-height: none; }
   .hplan-card.with-order-tiles .hplan-quantity { display: block; max-width: 100%; padding: 0; font-size: 13px; }
   .hplan-card.with-order-tiles .hplan-time { display: block; }
   .hplan-card.with-order-tiles .hplan-state { display: flex; }
@@ -842,4 +842,54 @@
 @container hplan-card (max-width:59px) {
   .hplan-card.with-order-tiles .hplan-quantity,.hplan-card.with-order-tiles .hplan-drag-handle { display: none; }
   .hplan-card.with-order-tiles .hplan-code-full { padding-right: 0; font-size: 10px; }
+}
+
+/* Keep the batch purpose and earliest issue date clear of drag handles and order tiles. */
+.hplan-card>.batch-purpose {
+  position:absolute; pointer-events:none; z-index:2; top:6px; right:6px;
+  font-size:11px; padding:1px 4px; white-space:nowrap; display:none;
+}
+@container hplan-card (min-width:190px) {
+  .hplan-card:not(.with-order-tiles)>.batch-purpose:not(.manual) { display:flex; }
+  .hplan-card:not(.with-order-tiles):has(.batch-purpose:not(.manual)) .hplan-code-full { max-width:calc(100% - 130px); }
+}
+@container hplan-card (min-width:95px) and (max-width:189px) {
+  .hplan-card:not(.with-order-tiles)>.batch-purpose:not(.manual) { display:flex; }
+  .hplan-card:not(.with-order-tiles)>.batch-purpose .purpose-name { display:none; }
+  .hplan-card:not(.with-order-tiles)>.batch-purpose .purpose-abbr { display:inline; }
+  .hplan-card:not(.with-order-tiles):has(.batch-purpose:not(.manual)) .hplan-code-full { max-width:calc(100% - 49px); }
+}
+@container hplan-card (min-width:280px) {
+  .hplan-card.with-order-tiles>.batch-purpose { display:contents; }
+  .hplan-card.with-order-tiles .purpose-name,.hplan-card.with-order-tiles>.batch-purpose time {
+    position:absolute; z-index:2; pointer-events:none; left:50%; transform:translateX(-50%);
+    font-size:11px; white-space:nowrap; line-height:15px;
+  }
+  .hplan-card.with-order-tiles .purpose-name { top:6px; padding:1px 5px; background:#e2eff9; color:#174f74; border-radius:3px; }
+  .hplan-card.with-order-tiles>.batch-purpose time { top:26px; font-weight:700; }
+  .hplan-card.with-order-tiles .hplan-code-full,.hplan-card.with-order-tiles .hplan-time { max-width:calc(50cqw - 65px); }
+  .hplan-card.with-order-tiles .hplan-quantity { max-width:calc(50cqw - 62px); box-sizing:border-box; }
+}
+@container hplan-card (min-width:280px) and (max-width:365px) {
+  .hplan-card.with-order-tiles .hplan-packaging { display:none; }
+}
+@container hplan-card (min-width:86px) and (max-width:279px) {
+  .hplan-card.with-order-tiles>.batch-purpose { display:flex; bottom:7px; top:auto; right:6px; font-size:11px; }
+  .hplan-card.with-order-tiles>.batch-purpose .purpose-name { display:none; }
+  .hplan-card.with-order-tiles .hplan-state { font-size:10px; line-height:1.15; }
+  .hplan-card.with-order-tiles>.batch-purpose:not(:has(time)) { border:0; padding:0; }
+}
+@container hplan-card (min-width:175px) and (max-width:279px) {
+  .hplan-card.with-order-tiles>.batch-purpose { position:static; display:contents; }
+  .hplan-card.with-order-tiles>.batch-purpose .purpose-name,
+  .hplan-card.with-order-tiles>.batch-purpose time { display:block; position:absolute; z-index:2; pointer-events:none; background:#e2eff9; color:#174f74; padding:2px 5px; border-radius:3px; font-size:11px; }
+  .hplan-card.with-order-tiles>.batch-purpose .purpose-name { top:6px; right:25px; }
+  .hplan-card.with-order-tiles>.batch-purpose time { bottom:8px; right:6px; }
+  .hplan-card.with-order-tiles .hplan-code-full { max-width:calc(100% - 117px); }
+}
+@container hplan-card (min-width:86px) and (max-width:161px) {
+  .hplan-card.with-order-tiles>.batch-purpose time span { display:none; }
+}
+@container hplan-card (min-width:86px) and (max-width:129px) {
+  .hplan-card.with-order-tiles .hplan-order-count>span { display:none; }
 }

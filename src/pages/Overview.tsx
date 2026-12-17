@@ -1,3 +1,4 @@
+import { QuickEntry } from '../components/QuickEntry';
 import { productLabel } from '../lib/productLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -22,6 +23,7 @@ import type { InventoryProductionSummary } from '../domain/inventoryTypes';
 
 export function Overview() {
   const { board, state, navigate, openJob, storageMode, savedAt, revision, refresh, setDate, mutationLocked, hasConflict } = useWorkspace();
+  const [focused, setFocused] = useState(false);
   const [scheduleView, setScheduleView] = useListState<'day' | 'week'>('overview.scheduleView', 'day');
   const metrics = useMemo(() => getOverviewMetrics(state, board.date), [state, board.date]);
   const [receipts, setReceipts] = useState<InventoryProductionSummary | null>(null);
@@ -43,7 +45,8 @@ export function Overview() {
   const span = board.end - board.start;
   const ticks = Array.from({length: 9}, (_, index) => board.start + span * index / 8);
   return <div className="page overview-page">
-    <div className="page-heading"><div><h1>Production overview</h1><p>Daily volume, capacity and production status.</p></div><span className="context-label">Daily production · 4 lines</span></div>
+    <QuickEntry focused={focused} onFocusChange={setFocused}/>
+    {!focused && <>
     <BusinessPriorities/>
     <div className="metrics-grid">
       <Metric label="Daily planned quantity" value={numberLabel(metrics.assignedDateMt, 2)} unit="MT" caption={<>{assignedJobs.length} tasks · {completed} completed</>} explanation="Whole batch quantities assigned to the selected planning date, including work that continues into later shifts. Cancelled tasks are excluded." />
@@ -96,6 +99,7 @@ export function Overview() {
     <details className="panel queue-panel"><summary className="queue-toggle"><strong>Next production tasks</strong><span>{queue.length} tasks<ChevronDown size={16}/></span></summary>
       {queue.length ? <div className="table-scroll"><table><thead><tr><th>PRODUCT / ORDER</th><th>LINE</th><th>QUANTITY</th><th>PLANNED TIME</th><th>DESTINATION</th><th>STATUS</th><th /></tr></thead><tbody>{queue.map(job => <tr key={job.id} className="clickable-row" onClick={() => openJob(job.id)}><td><div className="product-cell"><i style={{background:productColor(productLabel(job))}} /><div><strong>{productLabel(job)}</strong><small>{job.orderNo || 'No order reference'}</small></div></div></td><td><span className="line-tag">{job.lineId}</span></td><td className="tabular">{numberLabel(job.quantityMt)} <span className="muted">MT</span></td><td className="tabular">{timeLabel(job.plannedStart)}<span className="time-arrow">→</span>{timeLabel(job.plannedEnd)}{job.overflow && <small className="text-amber"> carry-over</small>}</td><td>{job.bin ? 'Bin ' + job.bin : '—'}{job.binNeedsReview && <span className="review-dot" title="Review destination bin" />}</td><td><StatusBadge status={job.status} issue={!!job.issue} paused={isJobPaused(job)} /></td><td><button className="icon-button" aria-label={'View ' + productLabel(job) + ' details'} onClick={event => {event.stopPropagation();openJob(job.id);}}><ArrowUpRight size={16} /></button></td></tr>)}</tbody></table></div> : <EmptyState title="The queue is clear" text="Add a production task to plan the next run." />}
     </details>
+    </>}
   </div>;
 }
 function LineSummary({line,backlog,onOpen}:{line:LineSchedule;backlog:number;onOpen:()=>void}) {

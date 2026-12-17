@@ -1,3 +1,4 @@
+import { BatchPurpose } from './BatchPurpose';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -103,7 +104,7 @@ export function BatchPlanningBoard({lines,start,end,onOpen,onAdd,onMove}:{
     }}>
       <div className="batch-board-grid">
         {visible.map(line=><BatchLine key={line.lineId} line={line} disabled={disabled} active={active} overLine={overLine} overJob={overJob} onAdd={()=>onAdd(line.lineId)}>
-          {line.jobs.map(job=><BatchBox key={job.id} job={job} disabled={disabled} active={active} overJob={overJob} allowed={!!activeJob&&compatible(activeJob,job)} onOpen={()=>onOpen(job.id)}>
+          {line.jobs.map(job=><BatchBox metadata={metadata} key={job.id} job={job} disabled={disabled} active={active} overJob={overJob} allowed={!!activeJob&&compatible(activeJob,job)} onOpen={()=>onOpen(job.id)}>
             {getJobSourceAllocations(job).map(allocation=>{
               const source=allocation.sourceSnapshot,current=metadata[allocation.sourceOrderId];
               return <OrderTile key={allocation.sourceOrderId} job={job} allocation={allocation} customer={source.shipToParty||source.soldToParty||current?.shipToParty||current?.soldToParty||'Customer not recorded'} dueDate={source.deliveryDate||current?.deliveryDate} disabled={disabled||!editable(job)} active={active} onOpen={()=>onOpen(job.id)} onMove={()=>openMove(job.id,allocation.sourceOrderId)}/>;
@@ -127,7 +128,7 @@ function BatchLine({line,disabled,active,overLine,overJob,onAdd,children}:{line:
   </section>;
 }
 
-function BatchBox({job,disabled,active,overJob,allowed,onOpen,children}:{job:Job&{durationMinutes:number;plannedStart:number|null;plannedEnd:number|null};disabled:boolean;active:DragItem|null;overJob:string|null;allowed:boolean;onOpen:()=>void;children:ReactNode}) {
+function BatchBox({job,metadata,disabled,active,overJob,allowed,onOpen,children}:{metadata:Record<string,{deliveryDate?:string}>;job:Job&{durationMinutes:number;plannedStart:number|null;plannedEnd:number|null};disabled:boolean;active:DragItem|null;overJob:string|null;allowed:boolean;onOpen:()=>void;children:ReactNode}) {
   const allocations=getJobSourceAllocations(job),locked=!editable(job);
   const paused=isJobPaused(job);
   const crossDay=toDateTimeInput(job.plannedStart).slice(0,10)!==job.date||toDateTimeInput(job.plannedEnd).slice(0,10)!==job.date;
@@ -138,10 +139,11 @@ function BatchBox({job,disabled,active,overJob,allowed,onOpen,children}:{job:Job
   const extra=Math.max(0,(job.mode==='bags'?job.bagCount??0:job.quantityMt)-allocations.reduce((sum,row)=>sum+row.plannedQuantity,0));
   return <article ref={node=>{dragRef(node);dropRef(node);}} className={`batch-box ${job.issue?'issue':paused?'paused':job.status}${hovering?(active.kind==='batch'||allowed?' can-receive':' cannot-receive'):''}`} data-job-id={job.id} data-batch-id={job.id}>
     <header className="batch-box-header"><button type="button" className="batch-box-title" onClick={onOpen} aria-label={`Open ${productLabel(job)} batch on ${job.lineId}`}><strong>{productLabel(job)}</strong><span>{packagingLabel({unit:job.mode==='bags'?'Bags':'MT',bagWeightKg:job.bagWeightKgSnapshot,description:job.description})}</span></button><div className="batch-box-total"><strong>{batchQuantity(job)}</strong>{job.mode==='bags'&&<span>{numberLabel(job.quantityMt,3)} MT</span>}</div><button type="button" className="batch-grip" {...attributes} {...listeners} disabled={disabled||locked} aria-label={`Drag whole ${productLabel(job)} batch on ${job.lineId}`}>{locked?<LockKeyhole size={15}/>:<GripVertical size={18}/>}</button></header>
+    <BatchPurpose job={job} metadata={metadata}/>
     <div className="batch-box-schedule"><span>{labelTime(job.plannedStart)}–{labelTime(job.plannedEnd)}</span><span>{durationLabel(job.durationMinutes,true)}</span></div>
-    <div className="batch-box-state"><StatusBadge status={job.status} issue={!!job.issue} paused={paused}/><span>{allocations.length} {allocations.length===1?'order':'orders'}</span></div>
+    <div className="batch-box-state"><StatusBadge status={job.status} issue={!!job.issue} paused={paused}/>{!allocations.length && <span>No linked orders</span>}</div>
     <div className="batch-order-list">{children}</div>
-    {!allocations.length&&<p className="batch-manual-note">{job.orderNo||'Manual production'} · No linked order cards</p>}
+    {!allocations.length&&job.orderNo&&<p className="batch-manual-note">{job.orderNo}</p>}
     {extra>0&&allocations.length>0&&<p className="batch-extra">Extra stock · {numberLabel(extra,job.mode==='bags'?0:3)} {job.mode==='bags'?'Bags':'MT'}</p>}
     {locked&&<p className="batch-lock-note"><LockKeyhole size={12}/>Started or recorded · order allocations locked</p>}
     {hovering&&<p className={`batch-drop-caption ${!allowed&&active.kind==='order'?'invalid':''}`} role="status">{active.kind==='batch'?'Place this batch before it':allowed?'Drop to combine this order':'Different product / variant, date or locked batch'}</p>}
