@@ -196,3 +196,11 @@
 .order-filter-context.has-active-filters .active-filters { flex: 1; padding: 0; }
 .order-filter-context.has-active-filters .date-scope { flex: 0 1 auto; margin: 0; padding: 0; border: 0; }
 @media(max-width:600px) { .order-filter-context.has-active-filters { gap: 10px; }.order-filter-context.has-active-filters .active-filters { flex-basis: 100%; } }
+
+.sap-drop>div { min-width:0; overflow-wrap:anywhere; }
+.sap-drop.dragging { outline:2px dashed var(--action); background:var(--action-soft); }
+.sap-pair { overflow:auto; font-size:13px; margin:12px 0; }
+.sap-pair p { overflow-wrap:anywhere; margin-bottom:6px; }
+.sap-pair table { width:100%; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.sap-pair td,.sap-pair th { padding:8px 10px; text-align:right; }
+.sap-pair th:first-child { text-align:left; }

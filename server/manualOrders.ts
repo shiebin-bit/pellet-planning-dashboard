@@ -55,7 +55,7 @@ async function revise(client:pg.PoolClient,order:OrderRow,fields:SourceOrderFiel
   await client.query('UPDATE source_orders SET do_no=$2,latest_version=$3,updated_at=$4 WHERE id=$1',[order.id,fields.doNo,version,now]);
 }
 
-export async function verifyOrder(client:pg.PoolClient,id:string,action:string,reason:string,by:string,now:string,issueDate?:string|null){
+export async function verifyOrder(client:pg.PoolClient,id:string,action:string,reason:string,by:string,now:string,issueDate?:string|null,deferReservations=false){
   const order=(await client.query<OrderRow>(currentOrders+' AND o.id=$1 FOR UPDATE OF o',[id])).rows[0];
   if(!order) throw new ApiError(404,'ORDER_NOT_FOUND','Order no longer exists.');
   if(issueDate && issueDate!==order.fields.deliveryDate){
@@ -65,7 +65,7 @@ export async function verifyOrder(client:pg.PoolClient,id:string,action:string,r
     if(!changed.rowCount) throw new ApiError(409,'ORDER_NOT_ACTIVE','This order cannot be rescheduled.');
     await revise(client,order,{...order.fields,deliveryDate:issueDate},now);
     action='Issue Date '+order.fields.deliveryDate+' to '+issueDate;
-    await recalculateReservations(client,now);
+    if(!deferReservations)await recalculateReservations(client,now);
   }
   const context:OrderContext={...(order.order_context??{origin:'SAP'}),verified:{action,by,at:now,reason}};
   await client.query('UPDATE source_orders SET order_context=$2::jsonb,updated_at=$3 WHERE id=$1',[id,JSON.stringify(context),now]);

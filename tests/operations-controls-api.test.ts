@@ -30,6 +30,38 @@ const url=process.env.TEST_DATABASE_URL;
  async function baseline(){const context=await get('/api/data/import-context');await ok({type:'inventory.importStockReports',reports:[{fileName:'fictional-controls.xlsm',sheetName:'daily',digest:hash('controls'),asOfDate:context.asOfDate,stockRows:[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});return context;}
  function input(context:any,doNo:string,quantity:number,useExistingStock:boolean){return{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash(doNo),asOfDate:context.asOfDate,useExistingStock,rows:[{doNo,materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional farm',quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]};}
 
+ it('quick edits roll back as a batch and preserve revisions, versions, notes and locked PMs',async()=>{
+  const ctx=await baseline();
+  await ok({type:'data.importBatch',inputs:[input(ctx,'FIRST',100,true),input(ctx,'LINKED',20,false)]});
+  const rows=async()=> (await get('/api/inventory/orders')).orders as Array<{doNo:string;sourceOrderId:string;dueDate:string;manualNotes:string;medication:string}>;
+  const [first,linked]=await Promise.all(['FIRST','LINKED'].map(async key=>(await rows()).find(r=>r.doNo===key)!.sourceOrderId));
+  const created=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId:linked,sourceOrderVersion:1,plannedQuantity:20}],date:ctx.targetIssueDate,lineId:'PM1',bin:'',remarks:''}});
+  const jobId=created.state.jobs[0].id;
+  const revision=created.revision;
+  const batch={type:'data.quickEdit',revision,reason:'Customer agreed',changes:[{sourceOrderId:first,notes:'private note',medication:'M1'},{sourceOrderId:linked,medication:'M2'}]};
+  assert.equal((await command(batch)).status,409);
+  assert.equal((await get('/api/workspace')).revision,revision);
+  assert.equal((await rows()).find(r=>r.sourceOrderId===first)?.medication,'');
+  assert.equal((await rows()).find(r=>r.sourceOrderId===first)?.manualNotes,'');
+  const revised=new Date(Date.parse(ctx.targetIssueDate+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+  const valid={...batch,changes:[batch.changes[0],{sourceOrderId:linked,issueDate:revised}]};
+  assert.equal((await command({...valid,reason:''})).status,400);
+  assert.equal((await command({...valid,changes:[{sourceOrderId:first,quantity:5}]})).status,400);
+  const token=randomUUID();
+  assert.equal((await command(valid,revision,token)).status,200);
+  assert.equal((await command(valid,revision,token)).status,200);
+  assert.equal((await command(valid)).status,409);
+  assert.equal((await rows()).find(r=>r.sourceOrderId===linked)?.dueDate,revised);
+  assert.equal((await get('/api/workspace')).revision,revision+1);
+  const review={type:'data.reviewSchedule',revision:revision+1,jobId,lineId:'PM2',date:revised};
+  await ok({type:'job.start',jobId});
+  assert.equal((await command(review)).status,409);
+  assert.notEqual((await command({...review,revision:revision+2})).status,200);
+  const running=(await get('/api/workspace')).state.jobs[0];
+  assert.equal(running.status,'running');assert.equal(running.lineId,'PM1');
+  assert.equal(running.date,ctx.targetIssueDate);
+ });
+
  it('prioritizes the linked order over earlier imports, shares only surplus and repairs old reservations',async()=>{
   const context=await baseline();
   await ok({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'LINKED',20,true)]});

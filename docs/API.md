@@ -260,7 +260,11 @@ Stock/import revision-checked `/api/commands` variants:
 
 ```typescript
 {type:'inventory.importStockReports', reports:StockReportInput[], reconcile:boolean, reason:string}
-{type:'data.importBatch', inputs:SourceImportInput[]}
+{type:'data.importBatch', inputs:SourceImportInput[], decisions?:MatchDecision[]}
+{type:'data.quickEdit', revision:number, reason:string, changes:Array<{
+ sourceOrderId:string, notes?:string, issueDate?:string, medication?:string, fmrOmed?:string
+}>}
+{type:'data.reviewSchedule', revision:number, jobId:string, date:string, lineId:'PM1'|'PM2'|'PM3'|'PM4'}
 {type:'data.setPlanningControl', sourceOrderId:string,
  action:'release'|'hold'|'cancel'|'historicalDone'|'historicalOut', reason:string, stockAccounted?:boolean}
 {type:'job.splitPending', jobId:string, groups:Array<{
@@ -270,6 +274,8 @@ Stock/import revision-checked `/api/commands` variants:
 ```
 
 A stock report includes `fileName`, SHA-256 `digest`, `sheetName`, `asOfDate` and `stockRows` only. Stock rows carry exact unit/bag-weight/policy and all reported daily movements. `orderRows` is excluded from the new command; the legacy daily-report entry only tolerates an empty array and cannot import orders or trigger missing-order checks. Reports in one batch need unique ascending dates. Stock differences require explicit reconciliation and a nonblank reason; existing ledger history is never replayed.
+
+For paired SAP files the client sends one import batch after checking cross-file duplicates. Quick edit accepts 1–50 unique orders in one transaction. Date changes require a reason. Notes are independent of SAP status. Schedule review acknowledges a changed Issue Date on an eligible pending batch and optionally moves the whole batch. Use its current date and line to keep the schedule. Both commands use the workspace revision from the preview alongside the usual expectedRevision and commandId.
 
 SAP `data.import` and `data.importBatch` enforce Goods Issue Date later than Malaysia today server-side, including manually mapped files. They reject empty batches and any rows dated today or earlier. Different future dates may share one batch. `targetIssueDate` remains the inclusive earliest accepted date, not an exact-match date. DO + complete material identifies an order; duplicates retain saved quantity/date/status/manual fields, changed candidates enter review, and missing identities are not deleted. New identities record accepted batch target date and ordinal; duplicate retries retain original priority.
 

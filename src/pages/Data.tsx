@@ -1,3 +1,5 @@
+import { IssueReview } from '../components/IssueReview';
+import { OrderQuickEdit } from '../components/OrderQuickEdit';
 import { ManualOrderButton, OrderVerification } from '../components/ManualOrder';
 import { TableDisplayControls, useTableDisplay } from '../components/TableDisplay';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -54,7 +56,9 @@ export function DataPage() {
 }
 
 export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, initialSearch = '' }: { onChoose?: (order: SourceOrderSummary) => void; compact?: boolean; chooseBlockedReason?: (order: SourceOrderSummary) => string | null; initialSearch?: string }) {
-  const { savedAt, openSource, openJob, mutationLocked, hasConflict, notify, canEdit } = useWorkspace();
+  const [editing,setEditing]=useState(false);
+  const [progressRevision,setProgressRevision]=useState<number>();
+  const { revision,savedAt, openSource, openJob, mutationLocked, hasConflict, notify, canEdit } = useWorkspace();
   const listKey=compact?null:'orders';
   const display=useTableDisplay('orders',[{id:'progress',label:'Production progress',optional:true},{id:'status',label:'Status / collection',optional:true}]);
   const column=(id:string)=>compact?{}:display.column(id);
@@ -98,7 +102,7 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   const [detail, setDetail] = useState<SourceOrderDetail | null>(null);
   const [progress, setProgress] = useState<InventoryOrderProgress[]>([]);
   const [products,setProducts]=useState<InventoryItemSnapshot[]>([]);
-  useEffect(() => { let active = true; Promise.all([readInventoryOrders(),readInventory()]).then(([data,stock]) => { if (active) { setProgress(stock.baselineDate ? data.orders : []);setProducts(stock.items); } }).catch(() => { if (active) {setProgress([]);setProducts([]);} }); return () => { active = false; }; }, [savedAt, reload]);
+  useEffect(() => { let active = true; Promise.all([readInventoryOrders(),readInventory()]).then(([data,stock]) => { if (active) { setProgress(stock.baselineDate ? data.orders : []);setProgressRevision(data.revision);setProducts(stock.items); } }).catch(() => { if (active) {setProgressRevision(undefined);setProgress([]);setProducts([]);} }); return () => { active = false; }; }, [savedAt, reload]);
   const request = useRef(0);
   const detailRequest = useRef(0);
   useEffect(() => { if (search === query) return; const timer = setTimeout(() => { setQuery(search); setPage(1); detailRequest.current++; setDetail(null); }, 250); return () => clearTimeout(timer); }, [search]);
@@ -126,6 +130,7 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   useEffect(() => () => { detailRequest.current++; }, []);
   const clearFilters=()=>{detailRequest.current++;setDetail(null);setSearch('');setQuery('');setFilters({...EMPTY_FILTERS});setRelativeDates(null);setView('all');setPage(1);};
   const applyFilterPreset=(value:OrderFilterSelection)=>{detailRequest.current++;setDetail(null);setSearch(value.search);setQuery(value.search);setFilters(value.filters);setRelativeDates(value.relative);setView(value.view);setPage(1);};
+  const dates=useMemo(()=>new Map(progress.map(row=>[row.sourceOrderId,row.dueDate])),[progress]);
   const filterCount=Object.values(filters).filter(Boolean).length;
   const change = (key: keyof typeof filters, value: string) => { setFilters({ ...filters, [key]: value }); if(key==='deliveryFrom'||key==='deliveryTo')setRelativeDates(null); setPage(1); detailRequest.current++; setDetail(null); };
   async function showDetail(id: string) {
@@ -152,11 +157,14 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
   const pages = Math.max(1, Math.ceil(total / 50));
   useEffect(() => { if (!loading && page > pages) setPage(pages); }, [loading, page, pages]);
   return <div className={'data-browser ' + (compact ? 'compact' : '')}>
+    {!compact && progressRevision===revision && <IssueReview dates={dates}/>}
+    {editing&&canEdit&&result&&<OrderQuickEdit orders={result.items} progress={progress} close={()=>setEditing(false)}/>}
     {!compact && result && <div className="data-stats" aria-label="Filtered order summary"><div><span>Matching orders</span><strong>{result.stats.total}</strong></div><div><span>Planned / running</span><strong>{result.stats.planned} / {result.stats.running}</strong></div><div title="Stock ready / production complete"><span>Stock ready / completed</span><strong>{result.stats.stockReady ?? 0} / {result.stats.completed}</strong></div><div><span>Delivered / pickup overdue</span><strong>{result.stats.delivered} / <em>{result.stats.overdue}</em></strong></div></div>}
     {detail && !compact && <SourceDetail order={{...detail,...(progress.find(p=>p.sourceOrderId===detail.id)?{netToPlan:progress.find(p=>p.sourceOrderId===detail.id)!.netToPlan}:{})}} onClose={() => { detailRequest.current++; setDetail(null); }} onReload={() => { void showDetail(detail.id); setReload(value => value + 1); }}/>}
     {!compact&&<div className="order-tools"><div className="order-views" role="group" aria-label="Order views">{ORDER_VIEWS.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>{setView(item.id);setPage(1);detailRequest.current++;setDetail(null);}}>{item.label}</button>)}</div><OrderFilterPresets today={today} current={{filters,relative:relativeDates,view,search}} onApply={applyFilterPreset}/></div>}
     <section className="panel data-list"><div className="data-filters">
       <label className="data-search"><Search size={16}/><input aria-label="Search order data" placeholder="DO no, customer, material or description" value={search} onChange={event => {setSearch(event.target.value);setPage(1);}}/></label>
+      {!compact&&canEdit&&<button className="button secondary" disabled={progressRevision!==revision||!result?.items.length||!!error||mutationLocked||hasConflict||loading||awaitingSearch} onClick={()=>setEditing(true)}>Quick edit</button>}
       <button className="button secondary" disabled={loading} onClick={() => setReload(value => value + 1)} aria-label="Refresh order data"><RefreshCw size={15}/><span>Refresh</span></button>
       <button className="button secondary" aria-expanded={filtersOpen} aria-controls={filterId} onClick={() => setFiltersOpen(value => !value)}>{compact?'Filters':'Advanced filters'}{filterCount?` (${filterCount})`:''}</button>{!compact&&<TableDisplayControls label="Orders" view={display}/>}{(search||filterCount||view!=='all')&&<button className="text-link" onClick={clearFilters}>Clear filters</button>}
       <div className="data-filter-row" id={filterId} hidden={!filtersOpen}>

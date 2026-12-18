@@ -13,10 +13,10 @@ export function getJobSourceAllocations(job: Job): JobSourceAllocation[] {
 }
 
 /** The SAP Goods Issue Date is stored as deliveryDate on the saved allocation. */
-export function batchPurpose(job: Job, metadata?: Record<string,{deliveryDate?:string}>) {
+export function batchPurpose(job: Job, metadata?: Record<string,{deliveryDate?:string}>, dates?: ReadonlyMap<string,string>) {
   const rows = getJobSourceAllocations(job);
   const issueDate = rows.reduce<string | undefined>((first,row) => {
-    const date = row.sourceSnapshot.deliveryDate || metadata?.[row.sourceOrderId]?.deliveryDate;
+    const date = ((job.status==='pending'||job.status==='running') && dates?.get(row.sourceOrderId)) || row.sourceSnapshot.deliveryDate || metadata?.[row.sourceOrderId]?.deliveryDate;
     return date && (!first || date < first) ? date : first;
   }, undefined);
   const kind = rows.length || job.productionPurpose === 'mto' ? 'orders' : job.productionPurpose === 'mts' ? 'stock' : 'manual';

@@ -46,6 +46,7 @@ import { clearProductionProgress, exportProductionProgress, getProductionProgres
 import { getOperationsSummary } from "./operationsSummary";
 import type { DailyReportInput } from "../src/domain/dailyImport";
 import { importDailyReports, listSourceOrderObservations, previewDailyReports, setPlanningControl } from "./dailyImport";
+import { quickEditOrders, reviewSchedule } from './orderEdits';
 import { verifyOrder } from './manualOrders';
 import { appendEvent as appendOrderEvent } from './sourceData';
 import { createManualOrder, importNextDaySourceBatch, previewNextDaySourceImport, readSapImportContext } from './nextDayImport';
@@ -450,6 +451,15 @@ export class WorkspaceStore {
             if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
             nextState=await createManualOrder(client,current.state,command,actor.username,nowIso);
             break;
+          case 'data.quickEdit':
+          case 'data.reviewSchedule': {
+            if(!actor) throw new ApiError(403,'ADMIN_REQUIRED','Administrator access is required.');
+            if(command.revision!==current.revision)throw new ApiError(409,'STALE_ORDER_EDIT','Orders or planning changed. Refresh and review the latest values before saving.');
+            nextState=command.type==='data.quickEdit'
+              ? await quickEditOrders(client,current.state,command,actor.username,nowIso)
+              : await reviewSchedule(client,current.state,command,actor.username,nowIso);
+            break;
+          }
           case "data.verifyOrder": {
             if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
             const action=await verifyOrder(client,command.sourceOrderId,'Confirmed',command.reason,actor.username,nowIso,command.issueDate);

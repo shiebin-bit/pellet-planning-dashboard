@@ -33,7 +33,10 @@ export interface DailyImportPreview {
   warnings: string[];
 }
 
+export type OrderEdit = {sourceOrderId:string; notes?:string; issueDate?:string; medication?:string; fmrOmed?:string};
 export type DailyImportCommand =
+  | {type:'data.quickEdit'; revision:number; changes:OrderEdit[]; reason:string}
+  | {type:'data.reviewSchedule'; revision:number; jobId:string; date:string; lineId:'PM1'|'PM2'|'PM3'|'PM4'}
   | { type: 'inventory.importStockReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
   | { type: 'inventory.importDailyReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
   | { type: 'data.importBatch'; inputs: SourceImportInput[]; decisions?: MatchDecision[] }
@@ -72,6 +75,31 @@ export function parseDailyImportCommand(value: unknown): DailyImportCommand {
     if (new Set(reports.map(row => row.asOfDate)).size !== reports.length) throw new Error('command.reports must not repeat a date.');
     for (let index = 1; index < reports.length; index++) if (reports[index - 1].asOfDate >= reports[index].asOfDate) throw new Error('command.reports must be ordered by ascending date.');
     return { type, reports, reconcile: bool(root.reconcile, 'command.reconcile'), reason: string(root.reason, 'command.reason', 1_000).trim() };
+  }
+  if(type==='data.quickEdit'){
+    exact(root,['type','revision','changes','reason'],'command');
+    if(!Array.isArray(root.changes)||!root.changes.length||root.changes.length>50)throw new Error('Edit between 1 and 50 orders.');
+    const ids=new Set<string>();
+    const changes=root.changes.map(item=>{
+      const row=object(item,'order');
+      rejectUnknown(row,['sourceOrderId','notes','issueDate','medication','fmrOmed'],'order');
+      const sourceOrderId=trimmed(row.sourceOrderId,'Order ID',200);
+      if(ids.has(sourceOrderId)||Object.keys(row).length<2)throw new Error('Duplicate or empty order edit.');
+      ids.add(sourceOrderId);
+      return {sourceOrderId,...('notes' in row?{notes:string(row.notes,'Notes',2000).trim()}:{}),
+        ...('issueDate' in row?{issueDate:date(row.issueDate,'Issue Date')}:{}),
+        ...('medication' in row?{medication:string(row.medication,'Medication',200).trim()}:{}),
+        ...('fmrOmed' in row?{fmrOmed:string(row.fmrOmed,'FMR / OMED',200).trim()}:{})};
+    });
+    const reason=string(root.reason,'Reason',1000).trim();
+    if(!reason&&changes.some(c=>c.issueDate))throw new Error('A reason is required for Issue Date changes.');
+    return {type,revision:integer(root.revision,'Revision',0),changes,reason};
+  }
+  if(type==='data.reviewSchedule'){
+    exact(root,['type','revision','jobId','lineId','date'],'command');
+    const lineId=root.lineId;
+    if(lineId!=='PM1'&&lineId!=='PM2'&&lineId!=='PM3'&&lineId!=='PM4')throw new Error('Select a valid PM.');
+    return {type,revision:integer(root.revision,'Revision',0),jobId:trimmed(root.jobId,'Batch',200),lineId,date:date(root.date,'Planning date')};
   }
   if (type === 'data.importBatch') {
     rejectUnknown(root, ['type', 'inputs', 'decisions'], 'command');

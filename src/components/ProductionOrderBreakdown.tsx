@@ -36,7 +36,7 @@ export function ProductionOrderBreakdown({job, orderOutput, combineCount, onComb
         const source = allocation.sourceSnapshot, current = metadata[allocation.sourceOrderId];
         const customer = source.shipToParty || source.soldToParty || current?.shipToParty || current?.soldToParty;
         const soldTo = source.soldToParty || current?.soldToParty;
-        const delivery = source.deliveryDate || current?.deliveryDate;
+        const delivery = (job.status==='pending'||job.status==='running') ? current?.deliveryDate || source.deliveryDate : source.deliveryDate || current?.deliveryDate;
         const manualNotes = current?.manualNotes;
         const digits = source.unit === 'Bags' ? 0 : 3;
         const produced = orderOutput ? orderOutput[allocation.sourceOrderId] ?? 0 : job.status === 'pending' ? 0 : null;

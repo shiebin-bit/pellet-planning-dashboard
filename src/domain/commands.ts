@@ -208,6 +208,8 @@ export function parseCommand(value: unknown): Command {
     case 'inventory.importStockReports':
     case 'inventory.importDailyReports':
     case 'data.createManualOrder':
+    case 'data.quickEdit':
+    case 'data.reviewSchedule':
     case 'data.verifyOrder':
     case 'data.importBatch':
     case 'data.setPlanningControl':

@@ -1,3 +1,5 @@
+import { useIssueDates } from './IssueReview';
+import { issueChanges } from '../domain/orderSchedule';
 import type { Job } from '../domain/types';
 import { batchPurpose } from '../domain/jobSources';
 import { dateLabel } from '../lib/format';
@@ -12,11 +14,15 @@ export function purposeText(purpose: ReturnType<typeof batchPurpose>) {
 export function BatchPurpose({job, metadata, timeline=false}:{
   job: Job; metadata?: Record<string,{deliveryDate?:string}>; timeline?:boolean;
 }) {
-  const summary = batchPurpose(job,metadata);
+  const dates=useIssueDates();
+  const changes=issueChanges(job,dates);
+  const summary = batchPurpose(job,metadata,dates);
+  const labelChanges=changes.map(c=>c.doNo+' '+c.before+' → '+c.after).join(', ');
   const {kind, label, count, issueDate} = summary;
-  return <span className={'batch-purpose '+kind} title={purposeText(summary)}>
+  return <span className={'batch-purpose '+kind+(changes.length?' date-revised':'')} title={purposeText(summary)+(changes.length?' · '+labelChanges:'')}>
     <span className="purpose-name">{label}{!timeline && count>0 && ' · '+count+(count===1?' order':' orders')}</span>
     {timeline && <span className="purpose-abbr">{kind==='stock'?'Stock':kind==='orders'?'Orders':'Manual'}</span>}
-    {issueDate && <time dateTime={issueDate}><span>Issue </span>{dateLabel(issueDate,true).replace(/ \d{4}$/, '')}</time>}
+    {issueDate && <time dateTime={issueDate}><span>{changes.length?'↻ ':''}Issue </span>{dateLabel(issueDate,true).replace(/ \d{4}$/, '')}</time>}
+    {!timeline&&!!changes.length&&<span className="date-change">Issue Date changed · {labelChanges}</span>}
   </span>;
 }

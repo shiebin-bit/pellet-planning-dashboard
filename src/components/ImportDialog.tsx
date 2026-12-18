@@ -8,7 +8,8 @@ import { previewSourceImport, readSapImportContext, type SapImportContext } from
 import { useModal } from './useModal';
 import './ProductionEditor.css';
 import '../pages/Data.css';
-import { hasSapOrderWorksheets, parseSapNextDayWorkbook, parseMappedSapNextDayWorkbook, type SapNextDayCounts } from '../lib/feedWorkbook';
+import { parseSapSelection } from '../lib/sapPair';
+import { hasSapOrderWorksheets, parseMappedSapNextDayWorkbook, type SapNextDayCounts } from '../lib/feedWorkbook';
 import type { DailyReportInput } from '../domain/dailyImport';
 import { FeedImportDialog } from './FeedImportDialog';
 import { ImportChanges } from './ImportChanges';
@@ -21,6 +22,8 @@ export function ImportDialog() {
   const [reports, setReports] = useState<DailyReportInput[]>([]);
   const [manualMapping, setManualMapping] = useState(false);
   const [useExistingStock, setUseExistingStock] = useState(true);
+  const [files,setFiles]=useState<Array<{book:ImportBook;name:string}>>([]);
+  const [dragging,setDragging]=useState(false);
   const [fileName, setFileName] = useState('');
   const [sheetIndex, setSheetIndex] = useState(0);
   const [header, setHeader] = useState(1);
@@ -59,25 +62,33 @@ export function ImportDialog() {
     if (!book || !context) return { rows: [], inputs: [] as SourceImportInput[], counts, error: '' };
     try {
       if (standardSap) {
-        const value = parseSapNextDayWorkbook(book, fileName, context.asOfDate, context.targetIssueDate);
+        const value = parseSapSelection(files, context.asOfDate, context.targetIssueDate);
         return { ...value, rows: value.inputs.flatMap(batch => batch.rows.map((data, index) => ({ rowNumber: data.sourceRow ?? index + 1, data, errors: [] as string[] }))), error: '' };
       }
       if (!sheet || !mapping) return { rows: [], inputs: [] as SourceImportInput[], counts, error: '' };
       return { ...parseMappedSapNextDayWorkbook(book, fileName, sheetIndex, header, mapping, dateOrder, context.asOfDate, context.targetIssueDate), error: '' };
     } catch (reason) { return { rows: [], inputs: [] as SourceImportInput[], counts, error: reason instanceof Error ? reason.message : 'The worksheet could not be parsed.' }; }
-  }, [sheet, sheetIndex, mapping, header, dateOrder, book, standardSap, fileName, context]);
+  }, [sheet, sheetIndex, mapping, header, dateOrder, book, standardSap, fileName, files, context]);
   const invalid = parsed.rows.filter(row => row.errors.length);
   const columns = sheet ? Array.from({ length: Math.min(256, Math.max(sheet.columnCount, 13)) }, (_, index) => {
     let text = ''; try { text = cellText(sheet.getRow(header).getCell(index + 1)); } catch { text = 'Invalid header'; }
     return { column: index + 1, label: columnName(index + 1) + (text ? ' · ' + text : '') };
   }) : [];
   function resetPreview() { setChoices({}); setPreview(null); setInputs([]); setConfirmed(false); setError(''); setFailed(false); setPage(1); }
-  async function read(file: File) {
-    const version = ++request.current; resetPreview(); setBook(null); setBusy(true); setFileName(file.name);
+  async function read(selected: File[]) {
+    if (!selected.length || busy || mutationLocked || hasConflict) return;
+    const version = ++request.current; resetPreview(); setBook(null); setFiles([]); setBusy(true); setFileName('');
     try {
-      const value = await readImportBook(file);
+      if(selected.length>2)throw new Error('Select one workbook or a pair of SAP exports.');
+      const loaded=[];
+      for(const file of selected){
+        const book=await readImportBook(file);
+        if(selected.length>1&&!hasSapOrderWorksheets(book)) throw new Error(file.name+' needs manual mapping. Import this file separately.');
+        loaded.push({name:file.name,book});
+      }
+      const value = loaded[0].book;
       if (version !== request.current) return;
-      setManualMapping(false);
+      setFiles(loaded); setFileName(loaded.map(f=>f.name).join(' + ')); setManualMapping(false);
       const row = suggestHeader(value.sheets[0]);
       setBook(value); setSheetIndex(0); setHeader(row); setMapping(suggestMapping(value.sheets[0], row));
     } catch (reason) { if (version === request.current) setError(reason instanceof Error ? reason.message : 'The workbook could not be read.'); }
@@ -118,8 +129,19 @@ export function ImportDialog() {
     <div className="notice"><strong>Goods Issue Date from: {context?.targetIssueDate ?? 'Checking server date…'}</strong><p>Malaysia today: {context?.asOfDate ?? '—'}. All dates from tomorrow onward are accepted. Today and earlier orders are excluded.</p><button className="text-link" disabled={busy || mutationLocked} onClick={() => {resetPreview(); void updateContext();}}>Refresh import date</button></div>
     {contextError && <p className="data-error" role="alert">{contextError}</p>}
     <div className="import-stock-choice"><label className="checkbox-label"><input type="checkbox" checked={useExistingStock} disabled={busy||mutationLocked||hasConflict} onChange={event=>{resetPreview();setUseExistingStock(event.target.checked);}}/>Use existing stock to fulfil new orders</label><p className="field-help">{useExistingStock?'Compatible available stock will be reserved for new orders. Fully reserved orders show Stock ready; this does not record production or delivery.':'New orders will need their own production. Existing stock is kept, but will not reduce these orders’ production requirement.'} This choice only applies to newly added orders. Existing orders keep their saved choice.</p></div>
-    {!preview && <div inert={mutationLocked || hasConflict || busy}><div className="import-file"><Upload size={22}/><div><strong>{fileName || 'Choose the Excel export'}</strong><p>.xlsx / .xlsm · up to 5 MB · 2,000 orders per import</p></div><button className="button secondary" onClick={() => fileInput.current?.click()}>{book ? 'Choose another file' : 'Choose file'}</button><input ref={fileInput} type="file" hidden accept=".xlsx,.xlsm" aria-label="Excel order file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void read(file); }}/></div>{book && sheet && mapping && <>{standardSap ? <><p className="notice">Recognised SAP tables: {parsed.inputs.map(batch => `${batch.sheetName} (${batch.rows.length})`).join(' · ')}. Dated daily worksheets are excluded.</p><button className="text-link" onClick={() => setManualMapping(true)}>Use manual column mapping</button></> : <><div className="import-options"><label className="field">Worksheet<select value={sheetIndex} onChange={event => { const index = +event.target.value; const row = suggestHeader(book.sheets[index]); setSheetIndex(index); setHeader(row); setMapping(suggestMapping(book.sheets[index], row)); resetPreview(); }}>{book.sheets.map((item, index) => <option key={item.id} value={index}>{item.name}</option>)}</select></label><label className="field">Header row<input type="number" min="1" max={sheet.rowCount || 1} value={header} onChange={event => { const row = Math.max(1, Math.min(sheet.rowCount || 1, +event.target.value)); setHeader(row); setMapping(suggestMapping(sheet, row)); resetPreview(); }}/></label><label className="field">Text date format<select value={dateOrder} onChange={event => { setDateOrder(event.target.value as DateOrder); resetPreview(); }}><option value="MDY">MM/DD/YYYY</option><option value="DMY">DD/MM/YYYY</option><option value="YMD">YYYY/MM/DD</option></select></label></div><details className="import-mapping" open={Object.values(mapping).some(value => !value)}><summary>Column mapping · {Object.values(mapping).filter(Boolean).length} / 13 matched</summary><div className="import-mapping-grid">{IMPORT_FIELDS.map(([key, label]) => <label className="field" key={key}>{key === 'deliveryDate' ? 'Goods Issue Date' : label}<select value={mapping[key]} onChange={event => { setMapping(previous => ({ ...previous!, [key]: +event.target.value })); resetPreview(); }}><option value={0}>Choose a column</option>{columns.map(column => <option key={column.column} value={column.column}>{column.label}</option>)}</select></label>)}</div></details></>}<p className="data-note">DO no + full Material code identifies an order. Existing dates, quantities, statuses and manual fields remain unchanged. Missing orders are kept. Formula cells need saved results; formulas and links are never executed.</p></>}</div>}
+    {!preview && <div inert={mutationLocked || hasConflict || busy}><div className={'import-file sap-drop'+(dragging?' dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);void read(Array.from(e.dataTransfer.files));}}><Upload size={22}/><div><strong>{fileName || 'Choose the Excel export'}</strong><p>Drop one or two SAP exports here · .xlsx / .xlsm · 5 MB per file</p></div><button className="button secondary" onClick={() => fileInput.current?.click()}>{book ? 'Choose another file' : 'Choose file'}</button><input ref={fileInput} type="file" multiple hidden accept=".xlsx,.xlsm" aria-label="Excel order file" onChange={event => { const selected = Array.from(event.target.files??[]); event.target.value = ''; void read(selected); }}/></div>{book && sheet && mapping && <>{standardSap ? <><p className="notice">Recognised SAP tables: {parsed.inputs.map(batch => `${batch.sheetName} (${batch.rows.length})`).join(' · ')}. Dated daily worksheets are excluded.</p>{files.length===1&&<button className="text-link" onClick={() => setManualMapping(true)}>Use manual column mapping</button>}</> : <><div className="import-options"><label className="field">Worksheet<select value={sheetIndex} onChange={event => { const index = +event.target.value; const row = suggestHeader(book.sheets[index]); setSheetIndex(index); setHeader(row); setMapping(suggestMapping(book.sheets[index], row)); resetPreview(); }}>{book.sheets.map((item, index) => <option key={item.id} value={index}>{item.name}</option>)}</select></label><label className="field">Header row<input type="number" min="1" max={sheet.rowCount || 1} value={header} onChange={event => { const row = Math.max(1, Math.min(sheet.rowCount || 1, +event.target.value)); setHeader(row); setMapping(suggestMapping(sheet, row)); resetPreview(); }}/></label><label className="field">Text date format<select value={dateOrder} onChange={event => { setDateOrder(event.target.value as DateOrder); resetPreview(); }}><option value="MDY">MM/DD/YYYY</option><option value="DMY">DD/MM/YYYY</option><option value="YMD">YYYY/MM/DD</option></select></label></div><details className="import-mapping" open={Object.values(mapping).some(value => !value)}><summary>Column mapping · {Object.values(mapping).filter(Boolean).length} / 13 matched</summary><div className="import-mapping-grid">{IMPORT_FIELDS.map(([key, label]) => <label className="field" key={key}>{key === 'deliveryDate' ? 'Goods Issue Date' : label}<select value={mapping[key]} onChange={event => { setMapping(previous => ({ ...previous!, [key]: +event.target.value })); resetPreview(); }}><option value={0}>Choose a column</option>{columns.map(column => <option key={column.column} value={column.column}>{column.label}</option>)}</select></label>)}</div></details></>}<p className="data-note">DO no + full Material code identifies an order. Existing dates, quantities, statuses and manual fields remain unchanged. Missing orders are kept. Formula cells need saved results; formulas and links are never executed.</p></>}</div>}
     {book && !parsed.error && <><div className="import-summary" aria-label="SAP date filter summary"><div><strong>{parsed.counts.matched}</strong><span>Matching future orders</span></div><div><strong>{parsed.counts.bag} / {parsed.counts.bulk}</strong><span>Bags / Bulk</span></div><div><strong>{parsed.counts.old} / {parsed.counts.invalidDate}</strong><span>Excluded: today or earlier / invalid date</span></div></div>{!parsed.rows.length && !preview && <p className="notice">No orders have a future Goods Issue Date. Nothing will be saved. Check the file or import again on the appropriate day.</p>}</>}
+    {'summaries' in parsed && parsed.summaries && files.length>1 && <div className="sap-pair">
+      {parsed.summaries.map((item,index)=><p key={index}><strong>{item.name}</strong> · {item.bag} Bags / {item.bulk} Bulk · {item.old+item.invalidDate} excluded</p>)}
+      <table aria-label="Combined SAP orders"><thead><tr><th>Packaging</th><th>Excel rows</th><th>Excluded</th><th>Repeated in files</th>{preview?<><th>New</th><th>Unchanged</th><th>Differences</th><th>Link</th></>:<th>To review</th>}</tr></thead>
+        <tbody>{(['Bags','MT'] as const).map(unit=>{
+          const group=entries.filter(row=>row.fields.unit===unit);
+          const repeated=parsed.duplicates[unit], excluded=parsed.excluded[unit], accepted=unit==='Bags'?parsed.counts.bag:parsed.counts.bulk;
+          const links=group.filter(row=>linked.includes(choices[matchKey(row.fields)])).length;
+          return <tr key={unit}><th>{unit==='MT'?'Bulk':'Bags'}</th><td>{accepted+repeated+excluded}</td><td>{excluded}</td><td>{repeated}</td>{preview?<><td>{group.filter(r=>r.disposition==='added').length-links}</td><td>{group.filter(r=>r.disposition==='unchanged').length}</td><td>{group.filter(r=>r.disposition==='changed').length}</td><td>{links}</td></>:<td>{accepted}</td>}</tr>;
+        })}</tbody></table>
+      {!!parsed.excluded.unknown&&<p>{parsed.excluded.unknown} excluded rows had an unknown unit.</p>}
+    </div>}
     {busy && <p role="status">{book ? 'Comparing the import with PostgreSQL…' : 'Reading the workbook…'}</p>}
     {(error || parsed.error) && <p className="data-error" role="alert">{error || parsed.error}</p>}
     {invalid.length > 0 && !preview && <div className="data-error" role="alert"><strong>{invalid.length} rows need correction.</strong> Nothing will be imported until every row is valid.</div>}
@@ -138,7 +160,7 @@ export function ImportDialog() {
       })}
       {repeated&&<p role="alert">Link each manual order only once.</p>}
     </section>}
-    {preview && <><div className="import-summary"  aria-label="Import preview summary"><div><strong>{preview.added-linked.length}</strong><span>New orders</span>{linked.length>0&&<small>{linked.length} to link</small>}</div><div><strong>{preview.unchanged}</strong><span>Existing · unchanged</span></div><div><strong>{preview.changed}</strong><span>Existing · Excel differs</span></div></div><p className="data-note"><strong>{input?.fileName}</strong> · {input?.sheetName} · Excel as-of {input?.asOfDate}. Existing dates, quantities, statuses, manual fields and production cards stay unchanged. Goods Issue Dates from tomorrow onward are included.</p></>}
+    {preview && <><div className="import-summary"  aria-label="Import preview summary"><div><strong>{preview.added-linked.length}</strong><span>New orders</span>{linked.length>0&&<small>{linked.length} to link</small>}</div><div><strong>{preview.unchanged}</strong><span>Existing · unchanged</span></div><div><strong>{preview.changed}</strong><span>Existing · Excel differs</span></div></div><p className="data-note"><strong>{fileName}</strong> · {inputs.map(i=>i.sheetName).join(' / ')} · Excel as-of {input?.asOfDate}. Existing dates, quantities, statuses, manual fields and production cards stay unchanged. Goods Issue Dates from tomorrow onward are included.</p></>}
     {count > 0 && <><div className="table-scroll import-preview" role="region" aria-label="Excel import comparison" tabIndex={0}><table><colgroup>{[9,12,21,12,10,36].map((width,index)=><col key={index} style={{width:`${width}%`}}/>)}</colgroup><thead><tr><th>ROW / RESULT</th><th>DO NO</th><th>MATERIAL</th><th>GOODS ISSUE DATE</th><th>QUANTITY</th><th>{preview ? 'CHANGES' : 'CHECKS'}</th></tr></thead><tbody>{rows.map((item, index) => {
       const data = 'data' in item ? item.data : item.fields;
       const errors = 'errors' in item ? item.errors : [];

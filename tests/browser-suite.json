@@ -32,5 +32,6 @@
   "tests/browser-operations-controls.cjs",
   "tests/browser-clear-day.cjs",
   "tests/browser-orders-first.cjs",
-  "tests/browser-manual-orders.cjs"
+  "tests/browser-manual-orders.cjs",
+  "tests/browser-order-edits.cjs"
 ]

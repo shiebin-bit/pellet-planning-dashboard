@@ -56,7 +56,7 @@ export function parseMappedSapNextDayWorkbook(book: ImportBook, fileName: string
 }
 
 /** Filter the Issue Date before reading unrelated material/quantity cells. */
-export function parseSapNextDayWorkbook(book: ImportBook, fileName: string, asOfDate: string, targetIssueDate: string): SapNextDayWorkbook {
+export function parseSapNextDayWorkbook(book: ImportBook, fileName: string, asOfDate: string, targetIssueDate: string, excluded?:{Bags:number; MT:number; unknown:number}): SapNextDayWorkbook {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate) || !/^\d{4}-\d{2}-\d{2}$/.test(targetIssueDate)) throw new Error('The SAP import date could not be confirmed. Refresh the import context.');
   const imports: SourceImportInput[] = [];
   const sheets=book.sheets.filter(isSapOrderWorksheet);
@@ -68,9 +68,15 @@ export function parseSapNextDayWorkbook(book: ImportBook, fileName: string, asOf
       const row = sheet.getRow(n);
       // Empty layout rows are not rejected or counted as invalid orders.
       if(!row.getCell(1).value)continue;
+      const exclude=()=>{
+        if(!excluded)return;
+        let unit='';
+        try {unit=cellText(row.getCell(9)).toUpperCase();} catch { /* Missing units must not prevent date filtering. */ }
+        excluded[unit==='MT'?'MT':unit==='BAG'||unit==='BAGS'?'Bags':'unknown']++;
+      };
       let deliveryDate:string;
-      try{deliveryDate=parseDate(row.getCell(3),'MDY',book.date1904);}catch{counts.invalidDate++;continue;}
-      if(deliveryDate<targetIssueDate){counts.old++;continue;}
+      try{deliveryDate=parseDate(row.getCell(3),'MDY',book.date1904);}catch{counts.invalidDate++;exclude();continue;}
+      if(deliveryDate<targetIssueDate){counts.old++;exclude();continue;}
       const doNo=identifierText(row.getCell(1));
       const materialCode = identifierText(row.getCell(6));
       if (!materialCode) throw new Error(`${sheet.name}!${n}: Material is required.`);

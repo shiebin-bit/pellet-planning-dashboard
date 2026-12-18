@@ -1,3 +1,4 @@
+import { PlanningDates } from './components/IssueReview';
 import { AuthProvider } from './lib/auth';
 import { AuthGate, AccountControl } from './components/AuthGate';
 import { useEffect, useRef, useState } from 'react';
@@ -37,7 +38,7 @@ const navigation = [
   { id: 'wallboard' as Page, label: 'Plant display', icon: Monitor },
   { id: 'settings' as Page, label: 'Settings', icon: Settings2 },
 ];
-export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><Dashboard /></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider></AuthGate></AuthProvider>; }
+export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListNavigationProvider><LiveProductionProvider><PlanningDates><Dashboard /></PlanningDates></LiveProductionProvider></ListNavigationProvider></WorkspaceProvider></AuthGate></AuthProvider>; }
 
 function Dashboard() {
   const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked,canEdit } = useWorkspace();

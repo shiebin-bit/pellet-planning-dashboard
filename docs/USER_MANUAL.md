@@ -175,7 +175,7 @@ Baseline does not create orders or interpret DONE, OUT, HOLD or CANCEL in the lo
 
 ### 4.3 SAP orders: future orders only
 
-1. Select **SAP orders** and choose the SAP-export workbook. Direct SAP files named `export.xlsx` or similar can keep their original `Sheet1` name; the application recognises the SAP column headings. If bags and bulk are exported separately, import the two files one at a time.
+1. Select **SAP orders** and choose the SAP-export workbook. Direct SAP files named `export.xlsx` or similar can keep their original `Sheet1` name; the application recognises the SAP column headings. For separate bag and bulk exports, select both files together or drop them on the file area. The preview shows file counts and a combined breakdown by packaging. Identical orders with the same DO and full material code across files count once. Conflicting values block the pair and identify the rows to check. Import a single file if you need manual column mapping.
 2. Check the read-only earliest Issue Date. For example, importing on **27 November** accepts **28 November and all later** Goods Issue Dates.
 3. Review the matching Bags/Bulk counts and the counts excluded for today, earlier or invalid dates. Packaging is read from **Sales Unit**; all eligible later dates are included.
 4. If the standard sheets are not recognised, check the worksheet, header, date interpretation and column mapping. Manual mapping follows the same future-date restriction.
@@ -215,7 +215,22 @@ When SAP catches up, an identical DO and material reuse the existing order. For 
 
 ### Verify an order
 
-Open an order and select **Verify order**. Record the confirmation reason. If the customer requested a different Issue Date, enter it here. Check already scheduled cards separately. Use **Change planning status** for holds, cancellations and releases. The latest action, account, time and reason appear in the details. Verification alone does not release a hold or mark production complete.
+Open an order and select **Verify order**. Record the confirmation reason. If the customer requested a different Issue Date, enter it here. Use **Review affected planning** to check scheduled cards. Use **Change planning status** for holds, cancellations and releases. The latest action, account, time and reason appear in the details. Verification alone does not release a hold or mark production complete.
+
+### Quick edit
+
+1. Filter **Orders** and open **Quick edit**. The editor shows the current page only, up to 50 orders. On narrow screens, each order has its own block.
+2. Use **Tab** to move between fields or **Enter** to move down the same column. Changed cells are highlighted. **Remark** updates internal order notes and leaves the original SAP status intact.
+3. When changing a **Goods Issue Date**, give a reason for the group of changes. This records verification of the new dates. Medication and FMR / OMED are locked for orders with linked production, stock movements or pending review. Cancelled or delivered orders allow notes only.
+4. Check the changed order count and select **Save changes**. All edits are saved together. If the workspace changed, copy any unsaved values you need and reopen the editor against the latest orders.
+
+### Review affected planning
+
+Changing a Goods Issue Date leaves the production schedule in place. Open **Review affected planning** in **Orders** or **Planning**. This warning covers all planning dates. Compare the old and new dates for each DO with the planned finish in Malaysia time. A red warning flags production finishing after the Issue Date.
+
+- Choose **Keep current schedule** to acknowledge the date without moving the batch.
+- To move an eligible unstarted batch, select a planning date and PM. Check the expected finish, earliest Issue Date and destination bin, then select **Confirm move**. The batch must fit the shift without pushing other work back. Later pending work on the original PM may move forward.
+- Review one whole batch at a time. To move just one order, split it on the board first. Running batches and batches with recorded production stay in place.
 
 ### Saved order filters
 

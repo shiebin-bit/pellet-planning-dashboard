@@ -111,7 +111,7 @@ Export the selected planning day to Excel or browser Print / Save as PDF. Date-r
 | Existing records | Existing ledger movements remain; approved differences become adjustments | DO + complete Material code identifies duplicates; existing values remain unchanged |
 | Excluded data | Lower order table, order Remark, Medication and FMR / OMED fields | Today, older and invalid/missing Issue Dates |
 
-SAP tables are recognised by their column headings, so direct exports do not need renamed worksheets or extra manual fields. Import separate bag and bulk export files one at a time through **SAP orders**; packaging comes from **Sales Unit**. Additional columns such as Storage Location do not require mapping.
+SAP tables are recognised by their column headings, so direct exports do not need renamed worksheets or extra manual fields. In **SAP orders**, select or drop one workbook or a pair of bag and bulk exports. Check the combined preview before saving. Packaging comes from **Sales Unit**. Additional columns such as Storage Location do not require mapping.
 
 Re-imports do not automatically overwrite order quantities, dates, statuses or manual fields. Changed candidates enter the **Import review queue** for permitted, reasoned corrections. A row missing from a later workbook does not delete an order or mark it collected. If a preview crosses midnight, the server requires a new preview against the new eligible day.
 
@@ -161,6 +161,8 @@ Default working hours are **07:00–19:00 MYT (Asia/Kuala_Lumpur)**. Available h
 Demand priority and the earliest available date come before line preference. Same-day capacity can divert work to another PM. Preferences are exact matches, so 5220M, 5220MER and 5220CCB are not interchangeable. Changing rules affects regenerated drafts; it does not automatically move confirmed cards.
 
 Draft generation separates production dates from **Goods Issue Date**. Select one or more Issue Dates, including nonconsecutive dates, then include all matching eligible orders or select individual DOs. In-progress work and carryovers remain visible separately. **Orders first** is the default for new drafts: it favours earlier order completion, keeps batches whole unless splitting finishes on an earlier calendar date or saves at least 30 minutes, and favours a preferred PM when it finishes within 30 minutes of the fastest whole-card option. **Preference first** keeps the usual PM allocation; **Balance capacity** favours the earliest same-day finish across PMs while accounting for rates, changeovers and unavailable time. MTS replenishment has its own option and receives capacity after selected eligible orders; it may run concurrently on spare PM capacity. Dates containing only review-blocked orders remain visible with excluded DOs, quantities and reasons. Draft totals show allocated order MT, stock/extra MT, unplanned order MT and last new-order finish, recalculated after edits. These modes do not move confirmed cards.
+
+Use **Orders → Quick edit** to update Goods Issue Dates, internal remarks and eligible Medication or FMR / OMED fields on the current page. When a date changes, **Review affected planning** in Orders or Planning shows affected batches and possible late finishes. An admin can keep the schedule or move an eligible pending batch after checking its new finish time.
 
 Admins can save independent **Order notes** on each DO. Viewers can read them, and the notes appear in order selection and production details. SAP imports preserve these notes and keep the original Excel Remark/status separately.
 
