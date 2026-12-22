@@ -9,8 +9,13 @@
 .match-strip {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;border-left:3px solid #216797;background:#eef6fc;padding:4px 12px;margin-bottom:10px;font-size:14px}
 .match-strip button:first-child {max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .match-strip [aria-label="Previous matching batch"] {margin-left:auto}
-.match-strip .icon-button,.hplan-actions .find-plan,.planning-mobile-view .find-plan {padding:6px;min-width:34px}
-.planning-mobile-view .find-plan {min-height:44px;min-width:44px}
+.match-strip .icon-button,.hplan-actions .find-plan,.planning-title .find-plan {padding:6px;min-width:34px}
+@media (max-width:600px) {
+  .hplan-heading .planning-title {display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .planning-title .find-plan {min-height:44px;min-width:44px}
+  .hplan-page .hplan-heading {margin-bottom:8px}
+  .hplan-heading .hplan-actions {margin-top:4px}
+}
 @media (min-width:601px) and (max-width:740px) {.hplan-page .hplan-actions {flex-wrap:wrap}}
 .match-strip svg {width:17px}
 [data-found=other]:not(:hover,:focus-within) {opacity:.46}

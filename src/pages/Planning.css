@@ -814,7 +814,8 @@
   .hplan-card.with-order-tiles .hplan-code-full{max-width:100%}
 }
 @media(max-width:600px) {
-  .hplan-page .planning-mobile-view { flex-direction: row; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
+  .hplan-page .production-list-context { padding-bottom: 8px; }
+  .hplan-page .planning-mobile-view { flex-direction: row; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 8px; }
   .planning-mobile-view p { flex-basis: 100%; max-width: none; font-size: 12px; line-height: 1.5; }
 }
 

@@ -161,7 +161,7 @@ export function Planning() {
     {orderTransfer.moveDialog}
     {orderListJob&&<DetailDialog title={`Orders in ${productLabel(orderListJob)}`} subtitle={`${orderListJob.lineId} · ${numberLabel(orderListJob.quantityMt)} MT${canEdit ? ' · Use the arrow beside an order to move it.' : ' · View only'}`} closeLabel="Close order cards" onClose={()=>setOrderListId(null)}><div className="timeline-order-dialog">{getJobSourceAllocations(orderListJob).map(allocation=>{const source=allocation.sourceSnapshot,current=metadata[allocation.sourceOrderId];return <OrderTile key={allocation.sourceOrderId} job={orderListJob} allocation={allocation} customer={source.shipToParty||source.soldToParty||current?.shipToParty||current?.soldToParty||'Customer not recorded'} dueDate={((orderListJob.status==='pending'||orderListJob.status==='running')&&issueDates.get(allocation.sourceOrderId))||source.deliveryDate||current?.deliveryDate} disabled={!canEdit||mutationLocked||hasConflict||!isTransferableOrderBatch(orderListJob)} dragDisabled active={null} onOpen={()=>{setOrderListId(null);openJob(orderListJob.id);}} onMove={()=>{setOrderListId(null);orderTransfer.openMove(orderListJob.id,allocation.sourceOrderId);}}/>;})}</div></DetailDialog>}
     <div className="page-heading hplan-heading">
-      <div><h1>Planning board</h1><p>{canEdit ? (listView?'Production sequence and orders, grouped by line.':'Drag order cards to combine or separate batches. Drag a batch header to move the whole run.') : 'View-only access · production cards and order details are available for review.'}</p></div>
+      <div className="planning-title"><h1>Planning board</h1>{smallScreen&&<FindButton/>}<p>{canEdit ? (listView?'Production sequence and orders, grouped by line.':'Drag order cards to combine or separate batches. Drag a batch header to move the whole run.') : 'View-only access · production cards and order details are available for review.'}</p></div>
       <div className="hplan-actions">
         {!smallScreen&&<FindButton/>}
         {!smallScreen&&viewSwitch}
@@ -182,7 +182,7 @@ export function Planning() {
 
     <MatchStrip view={view} full={range==='full'} expand={()=>setRange('full')}/>
     <IssueReview dates={issueDates}/>
-    {smallScreen&&<div className="planning-mobile-view"><FindButton/>{viewSwitch}{planningRange}<p className={listView ? 'sr-only' : undefined}>{listView?'Tap a card for details and moves.':'Hold a not-started card, then drag to move it.'}</p></div>}
+    {smallScreen&&<div className="planning-mobile-view">{viewSwitch}{planningRange}<p className={listView ? 'sr-only' : undefined}>{listView?'Tap a card for details and moves.':'Hold a not-started card, then drag to move it.'}</p></div>}
     {view==='timeline'&&orderTransfer.feedbackNode}
     {listView?<ProductionList lines={board.lines} start={board.start} end={windowEnd} date={board.date} settings={state.settings} bagWeightKg={state.settings.bagWeightKg} selectedId={selectedId} disabled={mutationLocked||hasConflict||!canEdit} onOpen={openJob} onAdd={openInput}/>:<DndContext sensors={sensors} collisionDetection={collision} accessibility={{
       screenReaderInstructions: { draggable: 'Press Enter to open production details. Press Space to pick up a card, arrow keys to move, Space to drop, or Escape to cancel. On a touch screen, hold the card briefly before dragging.' },
