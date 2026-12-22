@@ -1,0 +1,9 @@
+.plan-comparison>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.plan-comparison p {font-size:14px;color:#475b6a;line-height:1.5;margin:12px 0}
+.plan-comparison article {border:1px solid #ccd7dd;border-radius:6px;padding:16px;display:flex;flex-direction:column}
+.plan-comparison h4 {margin:0;font-size:18px}
+.plan-comparison dl>div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;padding:10px 0;border-bottom:1px solid #e1e6ea;font-size:14px}
+.plan-comparison dd {margin:0;font-weight:650;font-variant-numeric:tabular-nums}
+.plan-comparison dd.risk {color:#a32f16}
+.plan-comparison button {margin-top:auto}
+@media(max-width:820px){.plan-comparison>div {grid-template-columns:1fr}.plan-comparison dl>div{padding:6px 0}}

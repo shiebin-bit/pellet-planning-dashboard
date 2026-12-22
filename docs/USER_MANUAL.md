@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Last reviewed:** 8 December 2026
+**Updated for Millplan 0.5.28**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -99,6 +99,8 @@ On a new workspace, **establish stock first, then import future-dated SAP orders
 
 ### Table display preferences
 
+Open **My account → Dashboard density** and choose **Compact** for closer spacing in tables, the live lines and desktop dialogs. Choose **Comfortable** to return to the original spacing. This sets all four tables on the device together and preserves hidden columns. Individual tables can still use their own density. The preference is shared by people using the same browser profile.
+
 Open **Display** above Orders, Stock, Daily stock or production History to choose **Comfortable** (larger text and spacing) or **Compact** (more rows). Each table remembers its own choice on this device, including after sign-out. These layout preferences contain no order or stock data.
 
 Uncheck optional columns to simplify the table. Identity, key dates, quantities and action columns remain available; Stock also keeps Medication / FMR variants visible. The Display summary shows how many columns are hidden. Use **Reset display** to restore Comfortable and every column. Press **Escape** inside Display to close it and return focus to its heading.
@@ -120,6 +122,10 @@ The short label is for readability. Order matching and inventory use the **compl
 **Live lines** shows PM1–PM4 first. Current production follows the actual Start, including an unfinished run from an earlier day. **Next batch** uses the date at the top of the page. Select **Today** for the current queue. A planned time alone cannot start a run.
 
 ### Quick entry
+
+Quick entry compares the estimated finish with the planned finish. **On track** means within five minutes. A forecast needs at least three reliable output samples spanning 15 active minutes, with a recent record within 20 minutes. **Insufficient data** means there is no reliable estimate yet. Paused runs show their state separately.
+
+For a late finish, check how many following batches and distinct order lines may start late on the displayed PM queue. The estimate absorbs gaps between batches and includes planned changeovers. It assumes subsequent work takes its planned duration. It does not move cards or predict customer collection times.
 
 Choose **Quick entry** to keep the four lines on screen. Choose **Full overview** to return to the order reminders and daily totals. Select a product code to open its card. Viewers can focus on the lines and inspect details. Only an Admin can record production.
 
@@ -206,7 +212,7 @@ Use the views **All orders**, **Needs production**, **Ready for pickup** and **N
 ### Add a WhatsApp or manual request
 
 1. As an Admin, open **Orders > Add order**. Select **WhatsApp** or **Manual**. This records a request by hand. No messages are read from WhatsApp.
-2. Enter the customer and select a stock product. Check the full material code, packaging and bag weight. Import a stock baseline first if there are no products.
+2. Enter the customer and select a stock product. Recent shortcuts show up to three customers and products from your last 24 manual or WhatsApp entries. Changing product clears the quantity. Verify the new request before saving. Check the full material code, packaging and bag weight. Import a stock baseline first if there are no products.
 3. Enter whole Bags or MT (up to three decimals) and choose today or a later Goods Issue Date. Add any medication, FMR / OMED and order notes.
 4. Enter the DO if known. A blank DO gets a temporary reference. Leave **Reserve compatible existing stock** on only if available stock can fulfil this request.
 5. Select **Save order**. Review the order before generating a plan. Saving does not create a production card.
@@ -338,6 +344,10 @@ The baseline/latest count date is a reference point, not an automatic live stock
 2. Choose **Plan from** and **Plan through** for the production dates. Separately, open **Goods Issue Date** and tick the order dates you want to include. Dates do not have to be consecutive: for example, on 2 December you can produce orders with Issue Dates of 3 and 5 December.
 3. Review the matching orders. Include all matching orders or select individual DOs; check each remaining quantity and any order notes. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
 4. **Orders first** is the default for new drafts: finish orders earlier, keep batches whole unless splitting finishes on an earlier calendar date or saves at least 30 minutes, and favour a preferred PM within 30 minutes of the fastest whole-card finish. Alternatively, choose **Preference first** to favour the saved PM rules, or **Balance capacity** to favour the earliest same-day finish across available PMs, using preferences to break ties. Choose whether to replenish MTS safety stock, and whether to combine compatible same-product orders with the same Issue Date. Generate the preview.
+   Select **Compare plans** to see Orders first, Preference first and Balance capacity side by side. All use the same selected orders, stock options, release time and available PMs. Utilisation includes confirmed production across all selected days. Changeovers and last finish refer to the proposed work. Partially or fully unplanned orders count once under **Unplanned orders**. **Late orders** counts fully scheduled order lines finishing after the Goods Issue Date. Stock replenishment is excluded from these order counts. Check batch counts as an earlier finish may require more splits.
+
+   Choose **Use** under a strategy to adjust that exact draft, or **Back to orders** to change criteria. No production cards are saved during comparison. Compare again if the workspace changed or a proposed start passed.
+
 5. Review **Continue / Carry over / New**, quantities, dates, PMs, order allocations, extra stock, utilisation, estimated completion, late risks and **Unscheduled demand**.
 6. Adjust editable quantities, dates or lines. Check that changes still meet the demand and available capacity. Select **Edit order / Edit N orders** on a batch to edit its allocations in a separate view within the same dialog. Each order shows its Goods Issue Date and planned quantity; **Extra for stock** is separate and the batch total updates immediately. **Back to draft** restores your filters, selection and scroll position. These edits stay in the draft until final confirmation.
 7. Select **Review planning** to open the final summary. Check the production dates, Issue Dates, proposal counts, line capacity and remaining warnings, then select **Confirm** before the displayed **Confirm before** time. Wait for the save confirmation.
@@ -526,6 +536,10 @@ Select **Full screen** for a shared screen, **Exit full screen** or Escape to le
 ### Shift handover
 
 Open **Shift handover** from the sidebar. **All open items** includes unresolved records from earlier days. Use **By date** for a handover date and Open/Handled/All status; filter by PM or search notes and saved references. Results use 50-item pages. Overview and Plant display show a compact open-item summary; open the full page to read every note.
+
+Select **Generate handover summary** for today, or choose **By date** first. Planned MT refers to the planning day. Actual MT covers net production posted to stock on the calendar date, including partial receipts and corrections. Overnight work can therefore appear on different dates. Completed non-stock batches are listed separately. The summary separates recorded pauses from planned downtime. Running PMs, order shortfalls and stock alerts use the current workspace, even when reviewing an older date.
+
+Review the next day's orders and stock follow-ups. Long lists initially show six entries per section. Choose **Include all rows** for the full list. Add any temporary instructions and choose **Copy for WhatsApp** to copy text to the clipboard, or **Print / save as PDF** and choose the PDF printer. Check recipients before sharing. Millplan sends no messages. Closing the preview discards its extra notes.
 
 An Admin selects **Add handover note**, records the handover date, category (Unfinished work, Machine issue or Reminder), optional PM and up to 2,000 characters. Under **Link a production card or order**, search and select optional references. Selecting a card sets its PM; an order linked alongside a card must belong to that card. Username and recording time come from the server. Saving a handover does not change production or stock.
 

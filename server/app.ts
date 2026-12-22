@@ -224,6 +224,9 @@ export function createApp(options: AppOptions): express.Express {
 
   // Everything below this point can calculate or persist business changes.
   app.use("/api", requireAdmin);
+  app.get("/api/orders/recent-manual", asyncRoute(async (request: AuthenticatedRequest, response) => {
+    response.set("Cache-Control", "no-store").json(await options.store.recentManualOrders(request.authUser!.username));
+  }));
 
   app.post(
     "/api/data/preview",
@@ -243,12 +246,14 @@ export function createApp(options: AppOptions): express.Express {
   );
 
   app.post(
-    "/api/inventory/draft",
+    ["/api/inventory/draft", "/api/inventory/draft/compare"],
     mutationBoundary(options.allowedOrigins),
     requireJson,
     express.json({ limit: "1mb", strict: true }),
     asyncRoute(async (request, response) => {
-      response.json(await options.store.previewInventoryDraft(inventoryDraftRequest(request.body)));
+      const input = inventoryDraftRequest(request.body);
+      if (request.path.endsWith("/compare") && !input.issueDates) throw badRequest("Select Goods Issue Dates before comparing plans.");
+      response.json(await options.store.previewInventoryDraft(input, request.path.endsWith("/compare")));
     }),
   );
 

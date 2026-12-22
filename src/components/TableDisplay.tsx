@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { currentDensity, densityEvent } from './Density';
 import { SlidersHorizontal } from 'lucide-react';
 import './TableDisplay.css';
 
@@ -13,11 +14,16 @@ export function useTableDisplay(key: string, columns: readonly DisplayColumn[]) 
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
       return {
-        density: saved?.density === 'compact' ? 'compact' : 'comfortable',
+        density: saved?.density === 'compact' || saved?.density === 'comfortable' ? saved.density : currentDensity(),
         hidden: Array.isArray(saved?.hidden) ? columns.filter(column => column.optional && saved.hidden.includes(column.id)).map(column => column.id) : [],
       };
-    } catch { return { density: 'comfortable', hidden: [] }; }
+    } catch { return { density: currentDensity(), hidden: [] }; }
   });
+  useEffect(()=>{
+    const sync=()=>setPreference(p=>({...p,density:currentDensity()}));
+    window.addEventListener(densityEvent,sync);
+    return ()=>window.removeEventListener(densityEvent,sync);
+  },[]);
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(preference)); setSaveFailed(false); }
@@ -32,7 +38,7 @@ export function useTableDisplay(key: string, columns: readonly DisplayColumn[]) 
       if (!columns.some(column => column.id === id && column.optional)) return;
       setPreference(previous => ({ ...previous, hidden: previous.hidden.includes(id) ? previous.hidden.filter(value => value !== id) : [...previous.hidden, id] }));
     },
-    reset: () => setPreference({ density: 'comfortable', hidden: [] }),
+    reset: () => setPreference({ density: currentDensity(), hidden: [] }),
   };
 }
 

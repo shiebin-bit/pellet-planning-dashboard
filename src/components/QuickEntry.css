@@ -1,5 +1,10 @@
 .quick-heading { align-items:center; margin-bottom:16px; gap:10px; flex-wrap:wrap; }
 .quick-lines { container-type:inline-size; margin-bottom:22px; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.quick-output .pace-label {font-size:13px;font-weight:650;line-height:1.45;width:fit-content;color:#425363}
+.quick-output .pace-label.ahead {color:#126340}
+.quick-output .pace-label.late {color:#ad2e17}
+.quick-output .pace-label.on-plan {color:#16548e}
+.quick-output .live-production-estimate {font-size:12px;flex-wrap:wrap}
 .quick-caption,.quick-current>div,.quick-next>div,.quick-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .quick-caption { justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border); }
 .quick-caption h2 { font-size:17px; }

@@ -39,6 +39,8 @@ The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure ov
 | `POST /api/data/preview` | Admin-only, read-only SAP comparison |
 | `POST /api/inventory/daily-import/preview` | Admin-only, read-only stock-report comparison |
 | `POST /api/inventory/draft` | Admin-only, read-only planning proposal |
+| `POST /api/inventory/draft/compare` | Admin-only. Same inputs with explicit issueDates. Returns three draft previews in orders-first, preference and balanced order from one read-only workspace snapshot |
+| `GET /api/orders/recent-manual` | Admin-only. Up to 24 original customer names and stock item IDs from the signed-in user's manual or WhatsApp orders, newest first |
 | `GET /api/backup/status` | Read-only automatic portable-backup status; rejects all query parameters; no filesystem paths or backup payloads |
 | `POST /api/commands` | Applies one validated command and returns the confirmed envelope |
 

@@ -205,7 +205,7 @@ export class WorkspaceStore {
       throw error;
     } finally { client.release(); }
   }
-  async previewInventoryDraft(input: InventoryDraftRequest) {
+  async previewInventoryDraft(input: InventoryDraftRequest, compare = false) {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -216,14 +216,31 @@ export class WorkspaceStore {
       // Leave a short, rounded review window before current-day work starts.
       // The commit path rejects drafts after that start instead of silently
       // shifting a full line beyond the end of its working day.
-      const preview = planInventoryDraft(loaded.state, demand, input, loaded.revision, draftPlanningFloor(nowIso),carryover);
+      // Compare the same read-only snapshot, including the release floor and carryover queue.
+      const plan = (request: InventoryDraftRequest) => ({
+        ...planInventoryDraft(loaded.state, demand, request, loaded.revision, draftPlanningFloor(nowIso), carryover),
+        generatedAt: nowIso,
+      });
+      const result = compare ? (["orders-first", "preference", "balanced"] as const).map(planningMode => plan({ ...input, planningMode })) : plan(input);
       await client.query("COMMIT");
-      return { ...preview, generatedAt: nowIso };
+      return result;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw error;
     } finally { client.release(); }
   }
+  async recentManualOrders(username: string) {
+    // Use the original entry, even if a later SAP version has a different customer label.
+    const {rows} = await this.pool.query<{customer:string;itemId:string}>(`
+      SELECT v.fields->>'soldToParty' AS customer, i.item_id AS "itemId"
+      FROM source_orders o JOIN inventory_orders i ON i.source_order_id=o.id
+      JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=1
+      WHERE o.workspace_id=1 AND o.order_context->>'origin' IN ('Manual','WhatsApp')
+        AND o.order_context->>'enteredBy'=$1
+      ORDER BY v.created_at DESC,o.id LIMIT 24`,[username]);
+    return rows;
+  }
+
   async listSourceImports() {
     const result = await this.pool.query<{ id: string; file_name: string; as_of_date: string | Date; imported_at: string | Date; row_count: number }>(
       "SELECT id, file_name, as_of_date::text AS as_of_date, imported_at, row_count FROM source_imports WHERE workspace_id = 1 ORDER BY imported_at DESC",

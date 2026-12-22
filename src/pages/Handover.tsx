@@ -14,6 +14,7 @@ import { DetailDialog } from '../components/DetailDialog';
 import { EmptyState, SearchInput } from '../components/Shared';
 import { SourceOrderDetails } from './Data';
 import './Handover.css';
+import {ShiftBrief} from '../components/ShiftBrief';
 
 export const HANDOVER_LABELS: Record<HandoverCategory, string> = { unfinished: 'Unfinished work', machine: 'Machine issue', reminder: 'Reminder' };
 
@@ -26,6 +27,7 @@ export function HandoverPage() {
   const [search, setSearch] = useState('');
   const [querySearch, setQuerySearch] = useState('');
   const [page, setPage] = useState(1);
+  const [brief,setBrief]=useState('');
   const [creating, setCreating] = useState(false);
   const [resolving, setResolving] = useState<HandoverNote | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
@@ -39,7 +41,8 @@ export function HandoverPage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   useEffect(() => { if (data && page > pages) setPage(pages); }, [data, page, pages]);
   return <div className="page handover-page">
-    <div className="page-heading"><div><h1>Shift handover</h1><p>Leave clear instructions for the next shift. Open items stay visible across days.</p></div>{canEdit && <button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => setCreating(true)}><Plus size={17}/>Add handover note</button>}</div>
+    <div className="page-heading"><div><h1>Shift handover</h1><p>Leave clear instructions for the next shift. Open items stay visible across days.</p></div><div className="brief-actions"><button className="button secondary" disabled={storageMode!=='database'} onClick={()=>setBrief(scope==='day'?day:localDate())}>Generate handover summary</button>{canEdit && <button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => setCreating(true)}><Plus size={17}/>Add handover note</button>}</div></div>
+    {brief&&<ShiftBrief date={brief} close={()=>setBrief('')}/>}
     {storageMode !== 'database' ? <div className="notice warning">Handover notes require the PostgreSQL workspace.</div> : <>
       <div className="handover-toolbar panel">
         <div className="order-views" role="group" aria-label="Handover view"><button aria-pressed={scope === 'open'} onClick={() => { setScope('open'); setPage(1); }}>All open items</button><button aria-pressed={scope === 'day'} onClick={() => { setScope('day'); setPage(1); }}>By date</button></div>

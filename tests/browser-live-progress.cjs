@@ -46,6 +46,7 @@ const pass = text => console.log('PASS ' + text);
     assert.equal(await page.locator('.quick-line').count(),4);
     assert.equal(await page.locator('.metrics-grid').count(),0);
     await button('Start 9701',line).click();
+    await line.getByText('Insufficient data',{exact:true}).waitFor();
     await button('Record quantity',line).click();
     await page.getByLabel('New quantity (Bags)',{exact:true}).fill('40');
     await button('Record production quantity').click();

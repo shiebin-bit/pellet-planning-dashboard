@@ -45,7 +45,7 @@ export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusC
         const next = upcoming[0];
         const paused = current && isJobPaused(current);
         const reason = current?.pauseIntervals?.find(p => !p.resumedAt)?.reason;
-        const progress = current && jobs.get(current.id);
+        const progress = current && activeCount===1 ? jobs.get(current.id) : undefined;
         const showAction = (type:Action) => setAction({id:(current ?? next).id, type});
         const issue = current?.issue || next?.issue;
         return <article key={line.lineId} className={'quick-grid quick-line ' + (issue ? 'issue' : paused ? 'paused' : current ? 'running' : '')} aria-label={line.lineId + ' live'}>
@@ -60,8 +60,8 @@ export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusC
             </> : <span className="quick-idle">Idle</span>}
           </div>
           <div className="quick-output">
-            {current?.inventoryItemId ? progress?.actualTotal != null ? <LiveProduction jobId={current.id} compact/> : <small>{stale ? 'Unavailable' : 'Checking receipts…'}</small>
-              : current ? <><strong>{current.actualQuantityMt == null ? 'Not recorded' : numberLabel(current.actualQuantityMt,3)+' MT'}</strong><small>{quantity(current)} planned</small></> : '—'}
+            {activeCount>1 ? <small>Multiple runs · estimate unavailable</small> : current?.inventoryItemId ? progress?.actualTotal != null ? <LiveProduction jobId={current.id} compact queue={upcoming}/> : <small>{stale ? 'Unavailable' : 'Checking receipts…'}</small>
+              : current ? <><strong>{current.actualQuantityMt == null ? 'Not recorded' : numberLabel(current.actualQuantityMt,3)+' MT'}</strong><small>{quantity(current)} planned</small><small>{paused?'Paused':'Insufficient data'}</small></> : '—'}
           </div>
           <div className="quick-next">
             {next ? <><div><button className="quick-product" onClick={()=>openJob(next.id)}>{productLabel(next)}</button><span>{quantity(next)}</span></div>

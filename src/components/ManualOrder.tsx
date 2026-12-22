@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { SourceOrderDetail } from '../domain/sourceTypes';
 import type { InventoryItemSnapshot } from '../domain/inventoryTypes';
-import { readInventory } from '../lib/inventoryApi';
+import { productLabel, packagingLabel } from '../lib/productLabel';
+import { inventoryRequest, readInventory } from '../lib/inventoryApi';
 import { readSapImportContext } from '../lib/dataApi';
 import { fullDateTime } from '../lib/format';
 import { useWorkspace } from '../lib/workspace';
@@ -18,6 +19,7 @@ export function ManualOrderButton() {
 
 function ManualOrderDialog({close}:{close:()=>void}) {
   const {commit,mutationLocked,hasConflict}=useWorkspace();
+  const [recent,setRecent]=useState<{customer:string;itemId:string}[]>([]);
   const [items,setItems]=useState<InventoryItemSnapshot[]>([]);
   const [today,setToday]=useState('');
   const [error,setError]=useState('');
@@ -35,6 +37,7 @@ function ManualOrderDialog({close}:{close:()=>void}) {
   useEffect(()=>{
     let active=true;
     setError('');
+    void inventoryRequest<typeof recent>('/api/orders/recent-manual').then(rows=>{if(active)setRecent(rows);}).catch(()=>{});
     Promise.all([readInventory(),readSapImportContext()]).then(([stock,context])=>{
       if(!active)return;
       setItems(stock.items);
@@ -45,6 +48,8 @@ function ManualOrderDialog({close}:{close:()=>void}) {
   },[attempt]);
   const itemLabel=(item:InventoryItemSnapshot)=>[item.description,item.materialCode,item.unit==='MT'?'Bulk':(item.bagWeightKg??'?')+' kg Bags'].join(' / ');
   const item=items.find(row=>itemLabel(row)===product);
+  const customers=[...new Set(recent.map(row=>row.customer).filter(Boolean))].slice(0,3);
+  const products=[...new Set(recent.map(row=>items.find(i=>i.itemId===row.itemId)).filter((i):i is InventoryItemSnapshot=>!!i))].slice(0,3);
   const bags=item?.unit==='Bags';
   const blocked=mutationLocked||hasConflict;
   return <DetailDialog title="Add order" subtitle="Record a customer request before it appears in SAP." closeLabel="Close new order" onClose={close}>
@@ -59,17 +64,19 @@ function ManualOrderDialog({close}:{close:()=>void}) {
         <label className="field">Source<select value={origin} onChange={e=>setOrigin(e.target.value as typeof origin)}><option>WhatsApp</option><option>Manual</option></select></label>
         <label className="field">DO number (optional)<input value={reference} maxLength={120} placeholder="Auto-generate if unknown" onChange={e=>setReference(e.target.value)}/></label>
         <label className="field full">Customer<input required value={customer} maxLength={500} onChange={e=>setCustomer(e.target.value)}/></label>
+        {!!customers.length&&<div className="full recent-order" aria-label="Recent customers"><small>Recent customers</small>{customers.map(name=><button key={name} type="button" title={name} onClick={()=>setCustomer(name)}>{name}</button>)}</div>}
         <label className="field full">Stock product<input type="search" required list="manual-products" placeholder="Search by product or material code" value={product} onChange={e=>{setProduct(e.target.value);setQuantity('');}}/>
           <datalist id="manual-products">{items.map(row=><option key={row.itemId} value={itemLabel(row)}/>)}</datalist>
           {product&&!item&&<small>Select a matching stock product from the list.</small>}
           {item&&<small>{item.materialCode} / {item.unit==='MT'?'Bulk':item.bagWeightKg+' kg per bag'}</small>}</label>
+        {!!products.length&&<div className="full recent-order" aria-label="Recent products"><small>Recent products</small>{products.map(row=><button key={row.itemId} type="button" title={itemLabel(row)} onClick={()=>{if(product!==itemLabel(row)){setProduct(itemLabel(row));setQuantity('');}}}>{productLabel(row)} · {packagingLabel(row)}</button>)}</div>}
         <label className="field">Quantity {item&&'('+item.unit+')'}<input required disabled={!item} min={bags?1:0.001} step={bags?1:0.001} type="number" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
         <label className="field">Goods Issue Date<input required type="date" min={today} value={issueDate} onChange={e=>setIssueDate(e.target.value)}/></label>
         <details className="full"><summary>Medication and FMR / OMED</summary>
           <label className="field">Medication<input value={medication} maxLength={200} onChange={e=>setMedication(e.target.value)}/></label>
           <label className="field">FMR / OMED<input value={fmr} maxLength={200} onChange={e=>setFmr(e.target.value)}/></label>
         </details>
-        <label className="field full">Order notes<textarea rows={2} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+        <label className="field full">Order notes<textarea rows={1} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
         <label className="checkbox-label full"><input type="checkbox" checked={useStock} onChange={e=>setUseStock(e.target.checked)}/>Reserve compatible existing stock for this order</label>
         <div className="full manual-actions"><button type="button" className="button secondary" disabled={mutationLocked} onClick={close}>Cancel</button>
           <button className="button primary" disabled={blocked||!item||!customer.trim()||!quantity}>Save order</button></div>

@@ -26,7 +26,9 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-Version 0.5.23 adds **Orders first** draft planning, visible review-blocked demand and live draft allocation totals. Version 0.5.20 added **Planning board → More → Delete day's planning** for administrators. It clears only eligible unstarted cards on the selected planning date, preserving production records, orders and stock. Direct SAP exports, combined-day Baseline worksheets and duplicate-order protection remain supported. Portable V10 backups include each order's stock-use choice alongside the full business history.
+**Millplan 0.5.28** lets planners compare three draft strategies using the same orders and capacity. Quick entry shows the current production pace and the next batches at risk. Shift handover prepares an editable note for copying or printing. Use **My account → Dashboard density** to fit more information on screen. The smaller Add order dialog also offers recent customer and product shortcuts.
+
+**Planning board → More → Delete day's planning** clears only eligible unstarted cards on the selected planning date. Existing production records, orders and stock are preserved.
 
 ## Orders received outside SAP
 

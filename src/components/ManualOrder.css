@@ -1,7 +1,15 @@
+.detail-dialog:has(.manual-order-form) {width:680px}
+.detail-dialog:has(.manual-order-form) :is(.editor-header,.detail-dialog-body) {padding:16px 20px}
+.manual-order-form .field :is(input,select,textarea) {min-height:36px;padding-block:6px}
+.manual-order-form .field {gap:4px}
+.recent-order {display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px}
+.recent-order small {color:var(--muted)}
+.recent-order button {max-width:min(100%,225px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:4px 8px;background:#edf4fa;border:1px solid #cbdce5;border-radius:4px;color:#1a4e70;font-size:13px}
+.recent-order button:hover {border-color:#467296}
 .manual-order-form {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 16px;
+  gap: 10px 14px;
 }
 .manual-order-form .full { grid-column: 1 / -1; }
 .manual-order-form .field, .manual-order-form input, .order-verification .field { min-width: 0; }

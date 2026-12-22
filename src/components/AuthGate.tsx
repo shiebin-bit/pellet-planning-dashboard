@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LockKeyhole, LogOut, UserRound } from 'lucide-react';
 import logo from '../assets/ffm-logo.jpg';
+import { DensityControl } from './Density';
 import { useAuth } from '../lib/auth';
 import { DetailDialog } from './DetailDialog';
 import './Auth.css';
@@ -59,6 +60,6 @@ export function AccountControl() {
   const { user } = useAuth(); const [open, setOpen] = useState(false), [saved, setSaved] = useState(false);
   if (!user) return null;
   return <><button className="button secondary account-control" onClick={() => { setOpen(true); setSaved(false); }} aria-label="My account"><UserRound size={16}/><span>{user.username}</span><small>{user.role === 'admin' ? 'Admin' : 'Viewer · view only'}</small></button>
-    {open && <DetailDialog title="My account" subtitle={`${user.username} · ${user.role === 'admin' ? 'Admin' : 'Viewer'}`} closeLabel="Close my account" onClose={() => setOpen(false)}><div className="account-details"><h3>Change password</h3>{saved && <p role="status" className="notice">Password changed.</p>}<PasswordForm onSaved={() => setSaved(true)}/><hr/><LogoutButton/></div></DetailDialog>}
+    {open && <DetailDialog title="My account" subtitle={`${user.username} · ${user.role === 'admin' ? 'Admin' : 'Viewer'}`} closeLabel="Close my account" onClose={() => setOpen(false)}><div className="account-details"><DensityControl/><hr/><h3>Change password</h3>{saved && <p role="status" className="notice">Password changed.</p>}<PasswordForm onSaved={() => setSaved(true)}/><hr/><LogoutButton/></div></DetailDialog>}
   </>;
 }

@@ -68,7 +68,18 @@ async function fits(locator) {
     await modal.getByLabel('Plan from', { exact: true }).fill(tomorrow);
     await modal.getByLabel('Plan through', { exact: true }).fill(nextDay);
     await modal.getByLabel('Combine same-product orders with the same Goods Issue Date', { exact: true }).uncheck();
-    await modal.getByRole('button', { name: 'Generate draft', exact: true }).click();
+    const previousRevision=(await json('/api/workspace')).revision;
+    await modal.getByRole('button', { name: 'Compare plans', exact: true }).click();
+    const compare=modal.getByRole('region',{name:'Plan comparison'});
+    await compare.waitFor();
+    assert.equal(await compare.locator('article').count(),3);
+    assert.equal((await json('/api/workspace')).revision,previousRevision);
+    await compare.screenshot({path:output+'/comparison.png'});
+    for(const width of [390,1366]){
+      await page.setViewportSize({width,height:768});
+      assert.ok(await compare.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await compare.getByRole('button',{name:'Use Orders first',exact:true}).click();
     const table = modal.getByTestId('draft-new-card-table');
     await table.waitFor();
     await waitFor(async () => await table.locator('tbody tr').count() === 50);

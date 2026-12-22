@@ -1,3 +1,4 @@
+import { compareMetrics } from './planComparison';
 import { describe, expect, it } from 'vitest';
 import { createEmptyState } from './defaults';
 import { previewBulkDraftAdjustment } from './draftBulkAdjustment';
@@ -76,6 +77,19 @@ function preview(jobs: InventoryDraftJob[], carryovers: DraftCarryover[] = []): 
     carryoverBacklog: [],
   };
 }
+
+it('counts distinct late orders separately from incomplete demand and excludes replenishment', () => {
+  const state=createEmptyState();
+  const a=row(state,'a');
+  const b=row(state,'b',{sourceAllocations:a.sourceAllocations});
+  const plan=preview([a,b]);
+  plan.demand.forEach(d=>d.dueDate='2030-01-09');
+  const original=JSON.stringify(state);
+  expect(compareMetrics(state,plan,[])).toMatchObject({late:1,unplanned:0,invalid:false});
+  plan.backlog=[plan.demand[0],{...plan.demand[0],sourceOrderId:null,purpose:'mts'}];
+  expect(compareMetrics(state,plan,[])).toMatchObject({late:0,unplanned:1});
+  expect(JSON.stringify(state)).toBe(original);
+});
 
 function adjust(state: AppState, jobs: InventoryDraftJob[], ids: string[], lineId: LineId | null, date: string | null, carryovers: DraftCarryover[] = []) {
   return previewBulkDraftAdjustment({ state, preview: preview(jobs, carryovers), jobs, selectedIds: new Set(ids), target: { lineId, date }, fromDate: FROM, toDate: TO, nowIso: NOW });
