@@ -1,3 +1,5 @@
+.job-drawer .drawer-execution-footer {position:sticky;bottom:0;z-index:2;flex-shrink:0;box-shadow:0 -3px 8px #18354e08}
+@media(max-height:540px){.job-drawer .drawer-execution-footer {max-height:35dvh;overflow:auto}}
 .job-drawer .drawer-body { min-height: 0; scroll-padding-block: 20px; }
 .job-drawer .drawer-execution-footer { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding-block: 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .drawer-primary-actions { display: flex; align-items: stretch; gap: 10px; }

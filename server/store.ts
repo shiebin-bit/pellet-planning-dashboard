@@ -36,7 +36,7 @@ import {
   executeInventoryCommand,
   getInventorySnapshot,
   getProductionSummary,
-  getOrderProgress,
+  getOrderProgress, getOrderIndex,
   listDailyStock,
   listLedger,
   listOrderJournal,
@@ -181,6 +181,7 @@ export class WorkspaceStore {
       return {total:job.mode==="bags"?total:total/1000,unit:job.mode==="bags"?"Bags":"MT",orderTotals:orderTotals.map(row=>({sourceOrderId:row.sourceOrderId,total:job.mode==="bags"?row.total:row.total/1000}))};
     }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
+  async getOrderIndex() {return getOrderIndex(this.pool);}
   async getInventoryOrders() {
     const current = await this.getWorkspace();
     return getOrderProgress(this.pool, current.state);
@@ -598,7 +599,7 @@ export class WorkspaceStore {
               const posted=await client.query(`SELECT 1 FROM inventory_ledger WHERE job_id=$1 LIMIT 1`,[command.jobId]);
               if(posted.rowCount&&Object.keys(command.patch).some(key=>key!=='bin'&&key!=='remarks'))throw new ApiError(409,'POSTED_JOB_IMMUTABLE','Only bin and remarks can change after production has been posted.');
             }
-            if (command.type === "job.start") {
+            if (command.type === "job.start" || command.type === "job.startEarlier") {
               const blocked=await client.query(`SELECT 1 FROM job_source_allocations a JOIN inventory_orders io ON io.source_order_id=a.source_order_id WHERE a.job_id=$1 AND io.planning_control<>'active' LIMIT 1`,[command.jobId]);
               if(blocked.rowCount)throw new ApiError(409,"SOURCE_PLANNING_BLOCKED","This production card contains an order that is on hold, cancelled, or requires review.");
             }

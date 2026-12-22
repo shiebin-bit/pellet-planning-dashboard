@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCheck, Focus, LayoutDashboard, PackagePlus, Pause, Play } from 'lucide-react';
+import {quantityLabel} from '../lib/format';
+import {startReminder} from '../domain/startReminder';
+import {LateStart} from './LateStart';
+import type {ScheduledJob} from '../domain/types';
 import { wallboardLine } from '../domain/wallboard';
 import { isJobPaused } from '../domain/production-results';
 import type { Job } from '../domain/types';
@@ -17,11 +21,12 @@ import './QuickEntry.css';
 const actionLabels = { receipt: 'Record quantity', pause: 'Pause production', done: 'Complete production', start: 'Start production' };
 type Action = keyof typeof actionLabels;
 const quantity = (job: Job) => job.mode === 'bags' && job.bagCount != null
-  ? numberLabel(job.bagCount, 0) + ' Bags' : numberLabel(job.quantityMt, 3) + ' MT';
+  ? numberLabel(job.bagCount, 0) + ' Bags' : quantityLabel(job.quantityMt) + ' MT';
 
 export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusChange: (value:boolean)=>void}) {
   const { state, board, openJob, commit, mutationLocked, hasConflict, canEdit, storageWarning, refresh } = useWorkspace();
   const { now, jobs, stale, retry } = useLiveProduction();
+  const [overdue,setOverdue]=useState<ScheduledJob|null>(null);
   const [action, setAction] = useState<{id:string; type:Action} | null>(null);
   const today = localDate(new Date(now));
   const locked = mutationLocked || hasConflict || !!storageWarning;
@@ -43,6 +48,8 @@ export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusC
       {board.lines.map(line => {
         const {current, activeCount, upcoming} = wallboardLine(line, state.jobs);
         const next = upcoming[0];
+        const reminder=!current&&!storageWarning&&!stale?startReminder(line,state.settings,board.date,now,next):null;
+        const late=reminder?.kind==='urgent'||reminder?.kind==='overdue';
         const paused = current && isJobPaused(current);
         const reason = current?.pauseIntervals?.find(p => !p.resumedAt)?.reason;
         const progress = current && activeCount===1 ? jobs.get(current.id) : undefined;
@@ -57,11 +64,14 @@ export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusC
               <small>{current.mode === 'bags' ? 'Bags' : 'Bulk'} · Started {fullDateTime(current.actualStart)}</small>
               {current.issue && <strong className="quick-warning">{current.issue.reason}</strong>}
               {paused && <strong className="quick-stop">Paused · {reason}</strong>}
-            </> : <span className="quick-idle">Idle</span>}
+            </> : <span className="quick-idle">{reminder?.kind==='stop'?'Unavailable':'Idle'}</span>}
+            {reminder&&(late&&canEdit&&next&&!next.issue&&next.quantityMt>0?
+              <button type="button" className={'start-reminder '+reminder.kind} disabled={locked} onClick={()=>setOverdue(next)}>{reminder.text}</button>:
+              <span className={'start-reminder '+reminder.kind}>{reminder.text}</span>)}
           </div>
           <div className="quick-output">
             {activeCount>1 ? <small>Multiple runs · estimate unavailable</small> : current?.inventoryItemId ? progress?.actualTotal != null ? <LiveProduction jobId={current.id} compact queue={upcoming}/> : <small>{stale ? 'Unavailable' : 'Checking receipts…'}</small>
-              : current ? <><strong>{current.actualQuantityMt == null ? 'Not recorded' : numberLabel(current.actualQuantityMt,3)+' MT'}</strong><small>{quantity(current)} planned</small><small>{paused?'Paused':'Insufficient data'}</small></> : '—'}
+              : current ? <><strong>{current.actualQuantityMt == null ? 'Not recorded' : quantityLabel(current.actualQuantityMt)+' MT'}</strong><small>{quantity(current)} planned</small><small>{paused?'Paused':'Insufficient data'}</small></> : '—'}
           </div>
           <div className="quick-next">
             {next ? <><div><button className="quick-product" onClick={()=>openJob(next.id)}>{productLabel(next)}</button><span>{quantity(next)}</span></div>
@@ -82,6 +92,7 @@ export function QuickEntry({focused, onFocusChange}: {focused: boolean; onFocusC
         </article>;
       })}
     </section>
+    {overdue&&canEdit&&<LateStart job={overdue} day={board.date} now={now} close={()=>setOverdue(null)}/>}
     {action && selected && canEdit && <EntryDialog key={selected.id} job={selected} type={action.type} close={close}/>}
   </>;
 }

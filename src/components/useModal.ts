@@ -12,6 +12,8 @@ export function useModal(onClose: () => void, isolateBackground = false) {
     document.body.style.overflow = 'hidden';
     dialog.current?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled),button:enabled,input:enabled,select:enabled')?.focus();
     const key = (event: KeyboardEvent) => {
+      // A nested dialog owns Escape and Tab until it closes.
+      if (dialog.current?.closest('[inert]')) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close.current(); }
       if (event.key === 'Tab') {
         // Closed <details> descendants can still have an offsetParent, but cannot receive focus.

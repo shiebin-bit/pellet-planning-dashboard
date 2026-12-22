@@ -68,6 +68,7 @@ export type Command =
   | { type: "job.update"; jobId: string; patch: Partial<JobInput> }
   | { type: "job.move"; jobId: string; toLineId: LineId; beforeJobId?: string }
   | { type: "job.start"; jobId: string }
+  | { type: "job.startEarlier"; jobId: string; actualStart: string; reason:string }
   | { type: "job.correctActualTimes"; jobId: string; actualStart: string; actualEnd?: string; reason: string }
   | { type: "job.createFromSource"; input: CreateJobFromSourceInput }
   | { type: "job.createFromSources"; input: CreateJobFromSourcesInput }
@@ -128,6 +129,12 @@ export function executeCommand(
     case "job.create": return createJob(state, command.input);
     case "job.update": return updateJob(state, command.jobId, command.patch);
     case "job.move": return moveJob(state, command.jobId, command.toLineId, command.beforeJobId, context.nowIso ?? new Date().toISOString());
+    case "job.startEarlier": {
+      const now=context.nowIso ?? new Date().toISOString();
+      if(Date.parse(command.actualStart)>=Date.parse(now))throw new Error("Enter an earlier start time.");
+      const started=startJob(state,command.jobId,now);
+      return correctActualTimes(started,command.jobId,command.actualStart,undefined,command.reason,now);
+    }
     case "job.start": return startJob(state, command.jobId, context.nowIso ?? new Date().toISOString());
     case "job.correctActualTimes": return correctActualTimes(state,command.jobId,command.actualStart,command.actualEnd,command.reason,context.nowIso??new Date().toISOString());
     case "job.complete":
@@ -196,6 +203,10 @@ export function parseCommand(value: unknown): Command {
   const source = object(value, "command");
   const type = text(source.type, "command.type", 80);
   switch (type) {
+    case "job.startEarlier": {
+      exact(source,["type","jobId","actualStart","reason"],"command");
+      return {type,jobId:id(source.jobId,"command.jobId"),actualStart:timestamp(source.actualStart,"command.actualStart"),reason:trimmedText(source.reason,"command.reason",1000)};
+    }
     case "job.correctActualTimes": {
       exact(source,["type","jobId","actualStart","reason","actualEnd"],"command",true);
       return {type,jobId:id(source.jobId,"command.jobId"),actualStart:timestamp(source.actualStart,"command.actualStart"),...(has(source,"actualEnd")?{actualEnd:timestamp(source.actualEnd,"command.actualEnd")}:{ }),reason:trimmedText(source.reason,"command.reason",1000)};

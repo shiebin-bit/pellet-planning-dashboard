@@ -629,6 +629,34 @@ export async function getInventoryFreshnessFromClient(client: pg.PoolClient): Pr
   };
 }
 
+/** Narrow snapshot for finding linked cards and explaining the current reserved balance. */
+export async function getOrderIndex(pool: pg.Pool) {
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const revision=await workspaceRevision(client);
+    const {rows}=await client.query<{
+      id:string; do_no:string; customer:string; sold:string; issue:string; item_id:string;
+      medication:string; fmr_omed:string; unit:InventoryOrderProgress["unit"]; reserved:string;
+    }>(`SELECT o.id,o.do_no,v.fields->>'shipToParty' AS customer,v.fields->>'soldToParty' AS sold,
+        io.due_date::text AS issue,io.item_id,i.unit,COALESCE(r.medication,io.medication) AS medication,
+        COALESCE(r.fmr_omed,io.fmr_omed) AS fmr_omed,COALESCE(r.quantity_scaled,0)::text AS reserved
+      FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id
+      JOIN inventory_items i ON i.id=io.item_id
+      JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version
+      LEFT JOIN inventory_reservations r ON r.source_order_id=o.id AND r.item_id=io.item_id
+      WHERE o.workspace_id=1 ORDER BY io.due_date,o.do_no,o.id`);
+    await client.query("COMMIT");
+    return {revision,orders:rows.map(r=>({
+      id:r.id,doNo:r.do_no,shipToParty:r.customer||'',soldToParty:r.sold||'',deliveryDate:r.issue,
+      itemId:r.item_id,unit:r.unit,medication:r.medication,fmrOmed:r.fmr_omed,reserved:scaledToQuantity(r.unit,numeric(r.reserved)),
+    }))};
+  } catch(e) {
+    await client.query("ROLLBACK").catch(()=>undefined);
+    throw e;
+  } finally {client.release();}
+}
+
 export async function getOrderProgress(pool: pg.Pool, state: AppState): Promise<InventoryOrderProgressSnapshot> {
   const client = await pool.connect();
   try {

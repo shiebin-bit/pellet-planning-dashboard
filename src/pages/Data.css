@@ -87,6 +87,11 @@
   .source-picker .source-table th:last-child,.source-picker .source-table td:last-child { min-width: 130px; padding-inline: 10px; }
 }
 .orders-table { table-layout: fixed; white-space: normal; }
+.data-list .data-table-scroll:has(.orders-table) {max-height:min(65dvh,740px);overflow:auto;scroll-padding-top:55px}
+.data-list .orders-table thead th {position:sticky;top:0;z-index:3;background:#f6f7f8}
+.data-list .orders-table thead th:first-child {z-index:5}
+.data-list .orders-table thead th:last-child {z-index:4}
+.orders-table td .relative-day {font-weight:650;color:#195c7a}
 .orders-table th,.orders-table td { padding-inline: 12px; overflow-wrap: anywhere; }
 .orders-table td { font-size: 14px; line-height: 1.5; }
 .orders-table td small { font-size: 12px; }

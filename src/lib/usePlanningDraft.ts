@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InventoryDraftJob, InventoryDraftPreview, InventoryOrderProgress } from '../domain/inventoryTypes';
 import { readDatabaseWorkspace } from './api';
 import { inventoryRequest, previewInventoryDraft, readInventoryOrders } from './inventoryApi';
+import { useAuth } from './auth';
 import { useWorkspace } from './workspace';
 import { localDate } from './format';
 import { useCurrentTime } from './useCurrentTime';
@@ -14,13 +15,26 @@ import { isDraftReviewOrder } from '../domain/draftOrderReview';
 const storage = { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value), removeItem: (key: string) => window.localStorage.removeItem(key) };
 const content = (draft: SavedPlanningDraft) => JSON.stringify({ preview: draft.preview, jobs: draft.jobs, ui: draft.ui });
 
+type DraftPreferences=Pick<PlanningDraftUiState,'planningMode'|'combineSameProduct'|'includeStockReplenishment'>;
+function readPreferences(key:string):DraftPreferences {
+  const defaults:DraftPreferences={planningMode:'orders-first',includeStockReplenishment:true,combineSameProduct:true};
+  try {
+    const p=JSON.parse(localStorage.getItem(key)??'null');
+    if(!p||!['orders-first','balanced','preference'].includes(p.planningMode)||
+      typeof p.combineSameProduct!=='boolean'||typeof p.includeStockReplenishment!=='boolean')return defaults;
+    return {planningMode:p.planningMode,includeStockReplenishment:p.includeStockReplenishment,combineSameProduct:p.combineSameProduct};
+  } catch {return defaults;}
+}
+
 /** A local draft is separate from production. Its exact pending request survives a reload. */
 export function usePlanningDraft(onClose: () => void) {
   const { date, revision, workspaceUpdatedAt, refresh, resolveConflict, commitPrepared, confirmedRetry, rejectedRetry, mutationLocked, setDate, navigate, notify } = useWorkspace();
+  const {user}=useAuth();
+  const preferenceKey='millplan-ui.plan-options.v1.'+(user?.id??'local');
   const [initial] = useState(() => readPlanningDraft(storage));
   const initialSaved = initial.ok ? initial.value.draft : null;
   const start = date < localDate() ? localDate() : date;
-  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], planningMode: 'orders-first', includeStockReplenishment: true, combineSameProduct: true });
+  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], ...readPreferences(preferenceKey) });
   const [criteriaMigrationRequired, setCriteriaMigrationRequired] = useState(initialSaved?.pendingCommit ? initialSaved.criteriaMigrationRequired : false);
   const [eligibleOrders, setEligibleOrders] = useState<InventoryOrderProgress[]>([]);
   const [eligibleOrderRevision, setEligibleOrderRevision] = useState<number | null>(null);
@@ -187,6 +201,10 @@ export function usePlanningDraft(onClose: () => void) {
       await refresh(); resolveConflict();
       setComparison(null);
       if (p.request.planningMode) setUi(previous=>({...previous,planningMode:p.request.planningMode!}));
+      try {
+        localStorage.setItem(preferenceKey,JSON.stringify({planningMode:p.request.planningMode??ui.planningMode,
+          includeStockReplenishment:ui.includeStockReplenishment,combineSameProduct:ui.combineSameProduct}));
+      } catch {notify('Draft generated. Preferences could not be saved on this device.', true);}
       setPreview(p); setJobs(p.jobs); setCriteriaMigrationRequired(false); setBaseUpdatedAt(current.updatedAt); setIdentity(crypto.randomUUID()); setSavedContent(''); setLocalStatus('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Draft could not be generated.'); }
     finally { setBusy(false); }

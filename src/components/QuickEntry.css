@@ -5,6 +5,14 @@
 .quick-output .pace-label.late {color:#ad2e17}
 .quick-output .pace-label.on-plan {color:#16548e}
 .quick-output .live-production-estimate {font-size:12px;flex-wrap:wrap}
+.start-reminder {display:block;width:fit-content;text-align:left;border:0;border-radius:3px;padding:4px 6px;margin-top:4px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;background:#edf3fa;color:#244c6b}
+button.start-reminder {text-decoration:underline;text-underline-offset:3px}
+.start-reminder.overdue,.start-reminder.stop {background:#fff2d7;color:#814500}
+.start-reminder.urgent {background:#fde8e6;color:#9c241b}
+.late-entry {display:grid;gap:16px}
+.late-entry .order-views {display:flex;gap:8px;flex-wrap:wrap}
+.late-entry>.button {justify-self:end}
+.detail-dialog:has(.late-entry) {width:600px}
 .quick-caption,.quick-current>div,.quick-next>div,.quick-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .quick-caption { justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border); }
 .quick-caption h2 { font-size:17px; }

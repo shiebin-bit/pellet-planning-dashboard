@@ -1,3 +1,5 @@
+import {quantityLabel as displayQty,relativeDay} from '../lib/format';
+import {usePlanFinder} from './PlanFinder';
 import { BatchPurpose } from './BatchPurpose';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -24,8 +26,8 @@ type TransferInput = {jobId:string;sourceOrderId:string;toLineId:LineId;targetJo
 export type DragItem = {kind:'order'|'batch';jobId:string;sourceOrderId?:string};
 const editable = isTransferableOrderBatch;
 const compatible = (source:Job,target:Job) => editable(source)&&editable(target)&&source.id!==target.id&&getOrderTransferBatchIdentity(source)===getOrderTransferBatchIdentity(target);
-const quantityLabel = (allocation:JobSourceAllocation) => `${numberLabel(allocation.plannedQuantity,allocation.sourceSnapshot.unit==='Bags'?0:3)} ${allocation.sourceSnapshot.unit}`;
-const batchQuantity = (job:Job) => job.mode==='bags'?`${numberLabel(job.bagCount??0,0)} Bags`:`${numberLabel(job.quantityMt,3)} MT`;
+const quantityLabel = (allocation:JobSourceAllocation) => `${displayQty(allocation.plannedQuantity)} ${allocation.sourceSnapshot.unit}`;
+const batchQuantity = (job:Job) => job.mode==='bags'?`${numberLabel(job.bagCount??0,0)} Bags`:`${displayQty(job.quantityMt)} MT`;
 const orderCollision:CollisionDetection = args => {
   const hits=args.pointerCoordinates?pointerWithin(args):rectIntersection(args);
   const batches=hits.filter(hit=>args.droppableContainers.find(container=>container.id===hit.id)?.data.current?.targetJobId);
@@ -153,14 +155,15 @@ function BatchBox({job,metadata,disabled,active,overJob,allowed,onOpen,children}
 export function OrderTile({job,allocation,customer,dueDate,disabled,active,onOpen,onMove,segmentKey='',dragDisabled=false,compact=false}:{compact?:boolean;dragDisabled?:boolean;segmentKey?:string;job:Job;allocation:JobSourceAllocation;customer:string;dueDate?:string;disabled:boolean;active:DragItem|null;onOpen:()=>void;onMove:()=>void}) {
   const {canEdit}=useWorkspace();
   const source=allocation.sourceSnapshot;
+  const {mark}=usePlanFinder();
   const {setNodeRef,attributes,listeners,isDragging}=useDraggable({id:`batch-order-${job.id}-${allocation.sourceOrderId}-${segmentKey}`,data:{kind:'order',jobId:job.id,sourceOrderId:allocation.sourceOrderId,date:job.date},disabled:disabled||dragDisabled});
   const partial=allocation.plannedQuantity!==source.quantity;
-  return <div ref={setNodeRef} className={`batch-order ${isDragging?'dragging':''}`} data-order-id={allocation.sourceOrderId}>
+  return <div ref={setNodeRef} className={`batch-order ${isDragging?'dragging':''}`} data-order-id={allocation.sourceOrderId} data-found={mark(job.id,allocation.sourceOrderId)}>
     <button type="button" className="batch-order-main" {...(!disabled&&!dragDisabled?attributes:{})} {...(!disabled&&!dragDisabled?listeners:{})} onClick={()=>{if(!active)onOpen();}} aria-label={`Order ${source.doNo}, ${quantityLabel(allocation)}, ${customer}`} aria-description={disabled?'Order allocation is locked.':dragDisabled?'Use Move order to choose a destination.':'Drag to another batch or PM. Enter opens production details; Space starts a keyboard move.'}>
       <span className="batch-order-top"><strong>DO {source.doNo}</strong>{canEdit&&<GripVertical size={14} aria-hidden="true"/>}</span>
       <span className="batch-order-customer" title={customer}>{customer}</span>
-      <span className="batch-order-bottom"><strong>{quantityLabel(allocation)}</strong><span title={dueDate?`Due ${dateLabel(dueDate)}`:'Due date unknown'} className={dueDate&&dueDate<localDate()?'overdue':''}>{dueDate?compact?dateLabel(dueDate,true).replace(/ \d{4}$/,''):`Due ${dateLabel(dueDate)}`:'Date unknown'}</span></span>
-      {partial&&<span className="batch-order-share">of {numberLabel(source.quantity,source.unit==='Bags'?0:3)} {source.unit} ordered</span>}
+      <span className="batch-order-bottom"><strong>{quantityLabel(allocation)}</strong><span title={dueDate?`Due ${dateLabel(dueDate)}`:'Due date unknown'} className={dueDate&&dueDate<localDate()?'overdue':''}>{dueDate?relativeDay(dueDate)||(compact?dateLabel(dueDate,true).replace(/ \d{4}$/,''):`Due ${dateLabel(dueDate)}`):'Date unknown'}</span></span>
+      {partial&&<span className="batch-order-share">of {displayQty(source.quantity)} {source.unit} ordered</span>}
     </button>
     {canEdit&&<button type="button" className="batch-order-move" disabled={disabled} onClick={onMove} aria-label={`Move order ${source.doNo}`} title="Move order without dragging"><ArrowRightLeft size={15}/></button>}
   </div>;

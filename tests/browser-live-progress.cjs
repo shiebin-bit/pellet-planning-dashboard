@@ -125,6 +125,33 @@ const pass = text => console.log('PASS ' + text);
     await line.getByText('Idle').waitFor();
     assert.equal((await json('/api/inventory/jobs/'+jobId+'/production')).total,100);
     pass('Quick entry starts, receives, pauses, resumes and finishes on mobile without duplicating output');
+    const dayStart=Date.parse(today+'T00:00:00+08:00');
+    if(Date.now()-dayStart>12*60000 && Date.now()-dayStart<86300000) {
+      const make=(lineId)=>command({type:'job.create',input:{date:today,lineId,orderNo:'LATE-'+lineId,productCode:'TEST',description:'FS 7800 QA',bin:'QA',mode:'bulk',bagCount:null,quantityMt:1,remarks:''}});
+      await make('PM2');await make('PM3');
+      await page.setViewportSize({width:1366,height:850});
+      await page.reload();
+      const lateStart=async pm=>page.getByRole('article',{name:pm+' live'}).getByRole('button',{name:/Start overdue/}).click();
+      await lateStart('PM2');
+      await button('Already started').click();
+      await page.getByLabel('Actual start (MYT)').fill(today+'T00:03');
+      await page.getByLabel('Reason',{exact:true}).fill('Late entry by fictional supervisor');
+      await button('Record earlier start').click();
+      await page.getByRole('dialog',{name:'Review overdue start'}).waitFor({state:'hidden'});
+      const start=(await json('/api/workspace')).state.jobs.find(j=>j.orderNo==='LATE-PM2');
+      assert.equal(Date.parse(start.actualStart),dayStart+180000);
+      await lateStart('PM3');
+      await button('Record downtime').click();
+      await page.getByLabel('Stop ended (MYT)').fill(today+'T00:08');
+      await page.getByLabel('Reason',{exact:true}).fill('Fictional start-up checks');
+      await button('Save downtime').click();
+      await page.getByRole('dialog',{name:'Review overdue start'}).waitFor({state:'hidden'});
+      const result=(await json('/api/workspace')).state;
+      assert.equal(result.jobs.find(j=>j.orderNo==='LATE-PM3').status,'pending');
+      assert.ok(result.settings.downtime.some(d=>d.lineId==='PM3'&&d.end==='00:08'));
+      await page.screenshot({path:path.join(output,'late-start.png')});
+      pass('Overdue actions save actual start or downtime separately');
+    }
     assert.deepEqual(errors, []);
     pass('Native-unit progress, accessible meters and drawer actions fit 320/390px without page overflow');
   } catch (error) { console.error('Live progress assertion failed:', error); if (page) await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {}); throw error; }

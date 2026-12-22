@@ -140,7 +140,7 @@ async function fixture(file) {
   const bulkProgress=page.getByLabel('Production progress 9900020',{exact:true});await bulkProgress.getByText('0.001 MT to plan',{exact:true}).waitFor();
   assert.equal(await page.locator('.orders-table thead th').count(),7);
   assert.ok(await page.locator('.orders-table tbody td').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=14));
-  await bulkProgress.locator('summary').click();assert.match(await bulkProgress.innerText(),/19\.999 MT/);assert.match(await page.locator('.orders-table tbody tr').innerText(),/20\.000 MT/);
+  await bulkProgress.locator('summary').click();assert.match(await bulkProgress.innerText(),/19\.999 MT/);assert.match(await page.locator('.orders-table tbody tr').innerText(),/20 MT/);
   await page.screenshot({path:path.join(output,'orders-precision.png')});
   await page.getByLabel('Search order data').fill('9900100');const bagProgress=page.getByLabel('Production progress 9900100',{exact:true});await bagProgress.locator('summary').waitFor();await bagProgress.locator('summary').click();assert.doesNotMatch(await bagProgress.innerText(),/\d\.\d+ Bags/);
   await page.getByRole('button',{name:'Planning board',exact:true}).click();await planningAction(page, 'Plan from Orders');const picker=page.getByRole('dialog',{name:'Choose an order to plan',exact:true});await picker.getByLabel('Search order data').fill('9900020');await picker.getByText('0.001 MT to plan',{exact:true}).waitFor();assert.equal(await picker.locator('thead th').count(),9);assert.match(await picker.getByLabel('Production progress 9900020').innerText(),/19\.999 MT reserved/);await page.keyboard.press('Escape');

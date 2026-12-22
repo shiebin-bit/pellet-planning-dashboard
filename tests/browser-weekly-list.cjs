@@ -42,7 +42,7 @@ function job(id,date,patch={}) { return { id,date,lineId:'PM1',sequence:1,orderN
     await page.screenshot({path:path.join(output,'week-desktop.png'),fullPage:true});
     await page.getByRole('button',{name:'Next capacity week',exact:true}).click();assert.equal(await cell(add(monday,7),'PM1').count(),1);await page.getByRole('button',{name:'Previous capacity week',exact:true}).click();
     await cell(wednesday,'PM1').click();await page.locator('.production-list-open').first().waitFor();assert.equal(await view('List').getAttribute('aria-pressed'),'true');
-    const bags=page.locator('[data-job-id="QA-WEEK-BAGS"]');assert.match(await bags.innerText(),/400 Bags[\s\S]*20\.000 MT/);assert.match(await bags.innerText(),/FICTIONAL BROILER FIN PELLET/);
+    const bags=page.locator('[data-job-id="QA-WEEK-BAGS"]');assert.match(await bags.innerText(),/400 Bags[\s\S]*20 MT/);assert.match(await bags.innerText(),/FICTIONAL BROILER FIN PELLET/);
     await bags.getByRole('button').click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
     await page.screenshot({path:path.join(output,'list-desktop.png'),fullPage:true});
     const overlaps=await page.locator('.production-list-open').evaluateAll(rows=>rows.some(row=>{const boxes=[...row.children].filter(el=>getComputedStyle(el).display!=='none'&&!el.classList.contains('sr-only')).map(el=>el.getBoundingClientRect());return boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));}));assert.equal(overlaps,false);

@@ -1,0 +1,32 @@
+.detail-dialog:has(.finder) {width:690px}
+.finder {display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.finder>input {width:100%;min-width:0;padding:10px 12px;font-size:16px}
+.finder>p {margin:0;color:var(--muted);font-size:13px}
+.finder .text-link {justify-self:start}
+.finder-result {background:white;text-align:left;display:grid;grid-template-columns:minmax(145px,1fr) 2fr;gap:10px;padding:12px 8px;color:var(--text);border:0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.finder-result:hover,.finder-result:focus-visible {background:#edf5fb}
+.finder-result small,.reserved-orders small {display:block;color:var(--muted);margin-top:4px}
+.match-strip {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;border-left:3px solid #216797;background:#eef6fc;padding:4px 12px;margin-bottom:10px;font-size:14px}
+.match-strip button:first-child {max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.match-strip [aria-label="Previous matching batch"] {margin-left:auto}
+.match-strip .icon-button,.hplan-actions .find-plan,.planning-mobile-view .find-plan {padding:6px;min-width:34px}
+.planning-mobile-view .find-plan {min-height:44px;min-width:44px}
+@media (min-width:601px) and (max-width:740px) {.hplan-page .hplan-actions {flex-wrap:wrap}}
+.match-strip svg {width:17px}
+[data-found=other]:not(:hover,:focus-within) {opacity:.46}
+[data-found=match],[data-found=selected],[data-found=order] {outline:2px solid #236a98!important;outline-offset:-2px}
+[data-found=selected] {outline:3px solid #003f72!important;outline-offset:-3px}
+[data-found=order] {outline-color:#975400!important;background:#ffedb6!important}
+.detail-dialog:has(.reserved-orders) { width:760px; }
+.reserved-orders {margin-top:14px;padding:0;list-style:none}
+.reserved-orders li {display:grid;grid-template-columns:1.4fr 1fr auto;align-items:center;gap:8px;padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.reserved-link,.reserved-orders .text-link {text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.reserved-orders li>span {font-size:14px;color:var(--muted)}
+.planning-preview-order {padding:7px 0;border-top:1px solid var(--border)}
+.planning-preview-order small {display:block}
+@media(max-width:600px){
+ .finder-result {grid-template-columns:1fr}
+ .reserved-orders li {grid-template-columns:1fr auto}
+ .reserved-orders li>span {grid-row:2;grid-column:1/-1}
+ .match-strip button:first-child {max-width:140px}
+}

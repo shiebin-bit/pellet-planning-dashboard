@@ -21,6 +21,7 @@ import { productLabel } from '../lib/productLabel';
 import { CombinePlanningDialog } from '../components/CombinePlanningDialog';
 import './Planning.css';
 import { AutoPlanningButton } from '../components/InventoryDraftDialog';
+import { FindButton, MatchStrip, usePlanFinder } from '../components/PlanFinder';
 import { usePlanningCardPreview } from '../components/PlanningCardPreview';
 import { ProductionList } from '../components/ProductionList';
 import { OrderTile, useOrderTransfer } from '../components/BatchPlanningBoard';
@@ -162,6 +163,7 @@ export function Planning() {
     <div className="page-heading hplan-heading">
       <div><h1>Planning board</h1><p>{canEdit ? (listView?'Production sequence and orders, grouped by line.':'Drag order cards to combine or separate batches. Drag a batch header to move the whole run.') : 'View-only access · production cards and order details are available for review.'}</p></div>
       <div className="hplan-actions">
+        {!smallScreen&&<FindButton/>}
         {!smallScreen&&viewSwitch}
         {canEdit && <AutoPlanningButton/>}
         {canEdit && <details className="planning-more" ref={moreRef} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeMore(); }}>
@@ -178,8 +180,9 @@ export function Planning() {
       </div>
     </div>
 
+    <MatchStrip view={view} full={range==='full'} expand={()=>setRange('full')}/>
     <IssueReview dates={issueDates}/>
-    {smallScreen&&<div className="planning-mobile-view">{viewSwitch}{planningRange}<p className={listView ? 'sr-only' : undefined}>{listView?'Tap a card for details and moves.':'Hold a not-started card, then drag to move it.'}</p></div>}
+    {smallScreen&&<div className="planning-mobile-view"><FindButton/>{viewSwitch}{planningRange}<p className={listView ? 'sr-only' : undefined}>{listView?'Tap a card for details and moves.':'Hold a not-started card, then drag to move it.'}</p></div>}
     {view==='timeline'&&orderTransfer.feedbackNode}
     {listView?<ProductionList lines={board.lines} start={board.start} end={windowEnd} date={board.date} settings={state.settings} bagWeightKg={state.settings.bagWeightKg} selectedId={selectedId} disabled={mutationLocked||hasConflict||!canEdit} onOpen={openJob} onAdd={openInput}/>:<DndContext sensors={sensors} collisionDetection={collision} accessibility={{
       screenReaderInstructions: { draggable: 'Press Enter to open production details. Press Space to pick up a card, arrow keys to move, Space to drop, or Escape to cancel. On a touch screen, hold the card briefly before dragging.' },
@@ -280,8 +283,9 @@ function ProductionSegment({ segment, job, start, end, primary, activeId, select
   const sourceJob=useWorkspace().state.jobs.find(candidate=>candidate.id===activeId);
   const orderDrop=insert&&orders.active?.kind==='order';
   const accepts=sourceJob&&isTransferableOrderBatch(sourceJob)&&!locked&&getOrderTransferBatchIdentity(sourceJob)===getOrderTransferBatchIdentity(job);
-  const preview=usePlanningCardPreview(job,!!activeId||allocations.length>0);
-  return <div ref={node => {dragRef(node);dropRef(node);preview.anchor.current=node;}} {...preview.events} data-job-id={primary ? job.id : undefined} data-production-job={job.id} data-draggable={!locked} className={`hplan-card ${status} ${late?'date-late':changes.length?'date-revised':''} ${allocations.length ? 'with-order-tiles' : ''} ${allocations.length > 1 ? 'has-order-count' : ''} ${selected ? 'selected' : ''} ${activeId===job.id&&!dragged?.data.current?.sourceOrderId ? 'dragging' : ''} ${insert ? orderDrop?accepts?'order-drop-valid':'order-drop-invalid':'drop-before' : ''} ${segment.end > end ? 'clipped-end' : ''}`} style={intervalStyle(clippedStart, clippedEnd, start, end)}>
+  const {mark}=usePlanFinder();
+  const preview=usePlanningCardPreview(job,!!activeId,orders.metadata,dates);
+  return <div ref={node => {dragRef(node);dropRef(node);preview.anchor.current=node;}} {...preview.events} data-job-id={primary ? job.id : undefined} data-production-job={job.id} data-found={mark(job.id)} data-draggable={!locked} className={`hplan-card ${status} ${late?'date-late':changes.length?'date-revised':''} ${allocations.length ? 'with-order-tiles' : ''} ${allocations.length > 1 ? 'has-order-count' : ''} ${selected ? 'selected' : ''} ${activeId===job.id&&!dragged?.data.current?.sourceOrderId ? 'dragging' : ''} ${insert ? orderDrop?accepts?'order-drop-valid':'order-drop-invalid':'drop-before' : ''} ${segment.end > end ? 'clipped-end' : ''}`} style={intervalStyle(clippedStart, clippedEnd, start, end)}>
     <button type="button" className="hplan-card-open" {...(!locked?attributes:{})} {...(!locked?listeners:{})} onClick={()=>{preview.close();onOpen();}} title={purposeText(purpose)+changedText} aria-describedby={[!locked?attributes['aria-describedby']:undefined,preview.descriptionId].filter(Boolean).join(' ')||undefined} aria-label={`Open ${productLabel(job)} on ${job.lineId}${primary?'':' continued segment'}`} aria-description={`${detail}. ${locked?'This production plan is locked.':'Drag anywhere on this card to move it. On touch screens, hold briefly then drag. Enter opens details; Space starts a keyboard move.'}`}/>
     <div className="hplan-card-content" aria-hidden="true"><strong className="hplan-code-short">{productLabel(job)}</strong><strong className="hplan-code-full">{productLabel(job)}</strong><span className="hplan-quantity">{numberLabel(job.quantityMt)} MT<small className="hplan-packaging">{job.mode === 'bags' ? 'Bags' : 'Bulk'}</small></span><span className="hplan-time">{timeLabel(segment.start)}–{timeLabel(segment.end)}</span><span className="hplan-state" title={received ? `${received} received${progressStale ? ' · last known' : ''}` : undefined}>{job.issue ? <AlertTriangle size={12}/> : locked ? <LockKeyhole size={11}/> : null}{job.issue ? 'Issue' + (paused ? ' · Paused' : '') : paused ? 'Paused' : job.status === 'running' ? 'Running' : job.status === 'completed' ? 'Completed' : primary ? 'Not started' : 'Continued'}{received && <span className="hplan-receipt-label"> · {received}{progressStale ? ' · last known' : ''}</span>}</span></div>
     <BatchPurpose job={job} metadata={orders.metadata} timeline/>

@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.28**
+**Updated for Millplan 0.5.29**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -122,6 +122,16 @@ The short label is for readability. Order matching and inventory use the **compl
 **Live lines** shows PM1–PM4 first. Current production follows the actual Start, including an unfinished run from an earlier day. **Next batch** uses the date at the top of the page. Select **Today** for the current queue. A planned time alone cannot start a run.
 
 ### Quick entry
+
+During the selected shift, Quick entry checks the next scheduled batch on each idle PM. **Start overdue** turns amber after one full minute and red at 30 minutes. A scheduled stop shows its reason instead. The reminder does not start production automatically.
+
+An Admin can select **Start overdue** on an eligible batch and choose one of three actions.
+
+- **Start now** uses the current time.
+- **Already started** records the actual start in Malaysian time. Enter a reason for the correction.
+- **Record downtime** records the beginning and end of a past stop and its reason. Check the PM and times before saving. This recalculates pending work, leaves the batch unstarted and adds no stock.
+
+Viewers can see the reminder. If the next batch has an issue, open it for review first.
 
 Quick entry compares the estimated finish with the planned finish. **On track** means within five minutes. A forecast needs at least three reliable output samples spanning 15 active minutes, with a recent record within 20 minutes. **Insufficient data** means there is no reliable estimate yet. Paused runs show their state separately.
 
@@ -296,6 +306,8 @@ Each collection deducts stock once. The system rejects excess collection or insu
 
 ### Stock balances and policies
 
+Click a positive **Reserved** amount in the stock table or stock details. **Reserved stock** lists the DOs, customers, Goods Issue Dates and quantities holding that exact product and variant. Select a DO to inspect the order, then **Back to reservations** to return. Viewing reservations does not release stock.
+
 Open **Stock** and use search plus the packaging (**All packaging / Bags / Bulk**), strategy, variant and low-stock filters.
 
 | Quantity | Meaning |
@@ -339,6 +351,8 @@ The baseline/latest count date is a reference point, not an automatic live stock
 *Illustration: a four-line planning board. The screenshot contains fictional records; the live workspace may use different settings.*
 
 ### 7.1 Generate a stock-aware draft
+
+Millplan remembers your last generated planning strategy, same-product grouping and stock replenishment choices for your account on this device. Check these options before generating the next plan. A new draft starts with fresh dates and Issue Date filters. Resuming a saved draft keeps its own choices.
 
 1. Open **Generate planning** from Orders or Planning board. The dialog has three steps: **Choose orders / Adjust draft / Confirm planning**.
 2. Choose **Plan from** and **Plan through** for the production dates. Separately, open **Goods Issue Date** and tick the order dates you want to include. Dates do not have to be consecutive: for example, on 2 December you can produce orders with Issue Dates of 3 and 5 December.
@@ -412,6 +426,12 @@ Product search can fill the description from the catalog. Default packaging is a
 Before saving, check the calculated duration and any carry-over warning. Stock-linked output must retain the correct inventory product and variant; a free-text manual card is not a substitute for a verified stock item.
 
 ## 8. Move, combine, split and copy cards
+
+### Find a batch across dates
+
+Press **Ctrl+K** from the dashboard with other dialogs closed, or select the magnifying glass on the Planning board. Search by DO, customer, product or full material code. Cancelled batches are excluded. Select a result to jump to its planning date. Matching cards and linked order tiles stand out while other batches stay in place. Use the arrows to step through results and **Clear production search** to return to the normal view.
+
+On the Timeline, hover over a batch or focus it with the keyboard for order quantities, customer names and Issue Dates where available. Press **Esc** to dismiss the preview. **Today** and **Tomorrow** are relative to Malaysian time. Quantities such as 20.000 MT appear as 20 MT. This only changes the display.
 
 In Timeline, short production runs show a compact product/quantity summary and an order-count button, instead of squeezed order tiles. Open the count to inspect every order and use **Move order** to choose a PM or compatible batch. Wider runs retain the directly draggable order tiles. The duration width and underlying scheduling calculations are unchanged. Planning dates use an explicit month name (for example, **3 Dec 2026**); a focused date field still uses the native date editor and calendar. Products in order selection use the same short product and packaging label as Orders, with the complete SAP code available by expanding the product details.
 

@@ -172,6 +172,10 @@ async function fits(locator) {
     const scheduledChanges = committed.state.jobs.filter(job => (job.sourceAllocations?.some(row => selectedOrderIds.has(row.sourceOrderId))) || selectedOrderIds.has(job.sourceOrderId));
     assert.equal(scheduledChanges.length, 2);
     assert.ok(scheduledChanges.every(job => job.date === nextDay && job.lineId === 'PM3'));
+    await page.reload();
+    await page.getByRole('button',{name:'Generate planning',exact:true}).click();
+    assert.equal(await modal.getByLabel('Combine same-product orders with the same Goods Issue Date',{exact:true}).isChecked(),false);
+    await modal.getByRole('button',{name:'Cancel',exact:true}).click();
     assert.deepEqual(errors, []);
     console.log('PASS draft filters, 50-row pagination, cross-page selection, filter clearing, whole-group blocked capacity, preview invalidation, atomic draft application, unchanged allocations, carryover isolation, responsive layout and final database commit.');
   } catch (error) {

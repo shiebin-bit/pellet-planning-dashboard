@@ -32,6 +32,7 @@ The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure ov
 | `GET /api/workspace` | Consistent workspace envelope; `Cache-Control: no-store` |
 | `GET /api/operations-summary` | Read-only repeatable-read `{revision,serverNow,asOfDate,dueSoonThrough,counts,freshness}`; rejects all query parameters |
 | `GET /api/inventory` | Finished-goods products, exact variant buckets and stock freshness |
+| `GET /api/inventory/order-index` | Authenticated read-only snapshot of workspace revision and order identities, customers, issue dates, inventory variants and reserved quantities in native units |
 | `GET /api/inventory/orders` | Reservation, production, collection and net-to-plan progress |
 | `GET /api/inventory/daily?date=YYYY-MM-DD` | Daily Opening, movements and Closing; date is optional |
 | `GET /api/inventory/ledger?itemId=...&limit=...` | Ledger entries; optional item and limit filters |
@@ -95,6 +96,7 @@ Read the current revision first. Use a new command ID for a new action; retain t
 | `job.update` | `jobId`, `patch: Partial<JobInput>` |
 | `job.move` | `jobId`, `toLineId`, optional `beforeJobId`; omitted means append |
 | `job.start` | `jobId`; start time is server-generated |
+| `job.startEarlier` | `jobId`, `actualStart` before server time and a required `reason`. Applies start and audited time correction atomically with the same order restrictions as Start. |
 | `job.pause` | `jobId`, nonblank `reason` (trimmed, at most 1,000 characters); time is server-generated |
 | `job.resume` | `jobId`; time is server-generated |
 | `job.complete` | `jobId`, `actualQuantityMt`, optional `completionNote`; end time is server-generated |

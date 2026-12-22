@@ -44,6 +44,11 @@ export function durationLabel(minutes: number, compact = false) {
   const mins = total % 60;
   return compact ? (minutes / 60).toFixed(1) + ' h' : (hours ? hours + 'h ' : '') + (mins ? mins + 'm' : hours ? '' : '0m');
 }
+const displayQuantity=new Intl.NumberFormat('en-GB',{maximumFractionDigits:3});
+export function quantityLabel(value:number) { return displayQuantity.format(value); }
+export function relativeDay(date:string, today=localDate()) {
+  return date===today?'Today':date===addDays(today,1)?'Tomorrow':'';
+}
 export function numberLabel(value: number, decimals = 1) {
   return new Intl.NumberFormat('en-GB', { maximumFractionDigits: decimals, minimumFractionDigits: decimals }).format(value);
 }

@@ -134,6 +134,10 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.getJobProduction(id));
   }));
 
+  app.get("/api/inventory/order-index", asyncRoute(async (_request, response) => {
+    response.set("Cache-Control","no-store").json(await options.store.getOrderIndex());
+  }));
+
   app.get("/api/inventory/orders", asyncRoute(async (_request, response) => {
     response.json(await options.store.getInventoryOrders());
   }));

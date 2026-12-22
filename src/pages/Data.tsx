@@ -1,3 +1,4 @@
+import {quantityLabel,relativeDay} from '../lib/format';
 import { IssueReview } from '../components/IssueReview';
 import { OrderQuickEdit } from '../components/OrderQuickEdit';
 import { ManualOrderButton, OrderVerification } from '../components/ManualOrder';
@@ -39,7 +40,7 @@ export function DayCount({ value, stopped, label }: { value: number | null; stop
   if (label === 'pickup') return <span className={value !== null && value > 0 ? 'days-overdue' : ''}>{value === null ? 'Unknown' : `${value}d uncollected`}</span>;
   return <span className={value !== null && value < 0 ? 'days-overdue' : value === 0 ? 'days-today' : ''}>{value === null ? 'Unknown' : value < 0 ? `${Math.abs(value)}d overdue` : value === 0 ? 'Today' : `${value}d left`}<span className="sr-only"> {label}</span></span>;
 }
-const orderQuantity = (value: number, unit: SourceOrderSummary['unit']) => `${numberLabel(value, unit === 'Bags' ? 0 : 3)} ${unit}`;
+const orderQuantity = (value: number, unit: SourceOrderSummary['unit']) => `${quantityLabel(value)} ${unit}`;
 
 function OrderProgress({order, progress, compact}: {order: SourceOrderSummary; progress?: InventoryOrderProgress; compact: boolean}) {
   if (!progress) return <>—</>;
@@ -192,7 +193,7 @@ export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, in
           return <tr key={order.id}>
             <td><button className="data-order-link" disabled={compact&&(!!blocked||!canPlanSource(order))} title={blocked||undefined} onClick={()=>compact?onChoose?.(order):void showDetail(order.id)}>{order.doNo}</button>{order.orderContext&&order.orderContext.origin!=='SAP'&&<small><span className="source-tag">{order.orderContext.origin}{order.orderContext.sapDo?' / SAP':''}</span></small>}<small>{order.shipToParty||order.soldToParty||'—'}</small>{order.manualNotes&&<small className="order-manual-note" title={order.manualNotes}>Manual note</small>}</td>
             <td><ProductIdentity variant={compact ? 'full' : 'compact'} materialCode={order.materialCode} description={order.description} unit={order.unit} bagWeightKg={bagWeightFromDescription(order.description) ?? products.find(item=>item.materialCode.toLowerCase()===order.materialCode.toLowerCase()&&item.unit===order.unit)?.bagWeightKg}/></td>
-            <td className="table-key-date">{dateLabel(order.deliveryDate,true)}{!compact&&<small className="order-deadline">{lead}</small>}</td>
+            <td className="table-key-date">{dateLabel(order.deliveryDate,true)}{relativeDay(order.deliveryDate)&&<small className="relative-day">{relativeDay(order.deliveryDate)}</small>}{!compact&&<small className="order-deadline">{lead}</small>}</td>
             <td className="tabular order-quantity">{orderQuantity(order.quantity,order.unit)}</td>
             {compact&&<><td>{lead}</td><td><DayCount label="pickup" value={order.currentDaysOutstanding} stopped={order.deliveryStatus==='delivered'}/></td></>}
             <td {...column('progress')}><OrderProgress order={order} progress={p} compact={compact}/></td>
@@ -223,7 +224,7 @@ export function SourceOrderDetails({orderId,onClose,returnLabel='Back to product
     return()=>{active=false;};
   },[orderId,savedAt,reload]);
   if(order)return <SourceDetail order={order} onClose={onClose} backLabel={returnLabel} onReload={()=>setReload(value=>value+1)}/>;
-  return <DetailDialog title="Order details" subtitle={returnLabel === 'Back to production' ? 'Opened from production' : 'Opened from handover'} closeLabel="Close order details" onClose={onClose}>
+  return <DetailDialog title="Order details" subtitle={returnLabel === 'Back to production' ? 'Opened from production' : returnLabel==='Back to reservations'?'Opened from reserved stock':'Opened from handover'} closeLabel="Close order details" onClose={onClose}>
     <button type="button" className="text-link source-back-link" onClick={onClose}><ArrowLeft size={15}/>{returnLabel}</button>
     {error?<div className="data-error" role="alert">{error}<p>The production card's saved order allocation is retained.</p><button type="button" className="text-link" onClick={()=>setReload(value=>value+1)}>Retry order details</button></div>:<p role="status">Loading order details…</p>}
   </DetailDialog>;

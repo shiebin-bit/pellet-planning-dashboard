@@ -157,7 +157,7 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   await page.setViewportSize({width:320,height:760});await page.getByRole('region',{name:'Production by line',exact:true}).waitFor();
   assert.equal(await page.locator('.production-list-line').count(),4);assert.equal(await page.locator('.production-list-card').count(),3);
   const mobileGroup=page.locator(`.production-list-card[data-job-id="${batchJobs[0].id}"]`);
-  assert.match(await mobileGroup.innerText(),/5220[\s\S]*Bulk[\s\S]*29\.000 MT[\s\S]*2 orders/);
+  assert.match(await mobileGroup.innerText(),/5220[\s\S]*Bulk[\s\S]*29 MT[\s\S]*2 orders/);
   await mobileGroup.getByRole('button').focus();await page.keyboard.press('Enter');await batchDrawer.waitFor();assert.equal(await batchDrawer.getByLabel('Production order allocations').locator('.production-orders-count').innerText(),'2 orders');
   await batchDrawer.getByRole('button',{name:'Move to another line or position',exact:true}).click();await batchDrawer.locator('.drawer-move-form').waitFor();
   await page.keyboard.press('Escape');await batchDrawer.waitFor({state:'hidden'});await wait(()=>mobileGroup.getByRole('button').evaluate(el=>el===document.activeElement));
