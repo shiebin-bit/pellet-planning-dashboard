@@ -1,3 +1,4 @@
+import {gapPlacement,type Gap} from '../src/domain/gaps';
 import { createHash, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { createJob } from "../src/domain/engine";
@@ -268,6 +269,7 @@ export async function createJobFromSources(
   state: AppState,
   input: CreateJobFromSourcesInput,
   nowIso: string,
+  gap?: Gap,
 ): Promise<SourceCommandResult> {
   const requested = new Map(input.orders.map(order => [order.sourceOrderId, order]));
   const ids = [...requested.keys()].sort();
@@ -349,6 +351,8 @@ export async function createJobFromSources(
         )SELECT io.ordered_quantity_scaled::text ordered,COALESCE(r.quantity_scaled,0)::text reserved,delivered.total::text delivered,scheduled.total::text scheduled FROM inventory_orders io LEFT JOIN inventory_reservations r ON r.source_order_id=io.source_order_id,delivered,scheduled WHERE io.source_order_id=$1`,[source.id]);
       if(progress.rowCount){const row=progress.rows[0];remainingCapacity=Math.max(0,Number(row.ordered)-Number(row.delivered)-Number(row.reserved)-Number(row.scheduled));}
     }
+    if(gap && Math.round(request.plannedQuantity * scale)!==remainingCapacity)
+      throw new ApiError(409,"GAP_QUANTITY_CHANGED","Review the full remaining quantity before filling this gap.");
     if (Math.round(request.plannedQuantity * scale) > remainingCapacity) {
       throw new ApiError(409, "SOURCE_QUANTITY_ALREADY_PLANNED", `Order ${source.fields.doNo} does not have that much unplanned quantity remaining.`);
     }
@@ -376,7 +380,11 @@ export async function createJobFromSources(
     medication: first.medication ?? "", fmrOmed: first.fmr_omed ?? "", productionPurpose: "mto" as const,
     ...(first.item_id ? { inventoryItemId: first.item_id } : {}),
     ...(bagWeight ? { bagWeightKgSnapshot: bagWeight } : {}),
-  });
+  },gap ? job=>{
+    const placed=gapPlacement(state,gap)(job);
+    if(!placed)throw new ApiError(409,'GAP_NO_FIT','This would change another batch or exceed the available time.');
+    return placed.jobs;
+  }:undefined);
   const createdId = next.events.at(-1)?.jobId;
   if (!createdId) throw new Error("The grouped source job was created without an audit identity.");
   next = { ...next, jobs: next.jobs.map(job => job.id === createdId ? { ...job, sourceAllocations: allocations, createdAt: nowIso, updatedAt: nowIso } : job),

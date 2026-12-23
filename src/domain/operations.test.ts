@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {createEmptyState} from './defaults';
-import {createJob,moveJob,getScheduledJobs,cancelJob,setPositionLock,startJob} from './engine';
+import {freeSlots,gapPlacement} from './gaps';
+import {getBoard,createJob,moveJob,getScheduledJobs,cancelJob,setPositionLock,startJob} from './engine';
 import {validateWorkspaceBackup} from './backup';
 import {optimise} from './reoptimise';
 import {parsePaste} from './pasteOrders';
@@ -8,6 +9,23 @@ import {performanceReport} from './performance';
 import type {Job} from './types';
 
 const date='2027-01-01',now='2026-12-31T20:00:00.000Z';
+it('fills only a free interval without crossing downtime or moving the next locked job',()=>{
+  const state=sample();
+  const board=getBoard(state,date);
+  const pinned=setPositionLock(state,state.jobs[2].id,true,now);
+  const opening={...pinned,jobs:[pinned.jobs[2]]};
+  opening.settings.downtime=[{id:'stop',lineId:'PM1',date,start:'08:00',end:'08:30',reason:'Maintenance'}];
+  const slots=freeSlots(opening.settings,date,getBoard(opening,date).lines[0],Date.parse(now));
+  expect(slots[0]).toMatchObject({start:board.start,end:board.start+3600000});
+  expect(slots[1].start).toBe(board.start+5400000);
+  const place=gapPlacement(opening,slots[0]);
+  const inserted=place(state.jobs[0])!;
+  expect(inserted.placed.plannedEnd).toBe(slots[0].end);
+  expect(getScheduledJobs({...opening,jobs:inserted.jobs}).find(j=>j.id===pinned.jobs[2].id)?.segments).toEqual(pinned.jobs[2].lockedSegments);
+  expect(place({...state.jobs[0],quantityMt:11})).toBeNull();
+  expect(freeSlots(opening.settings,date,getBoard(opening,date).lines[0],board.end)).toEqual([]);
+});
+
 function sample(){
   let state=createEmptyState();
   state.settings.rates={PM1:10,PM2:10,PM3:10,PM4:10};

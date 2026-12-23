@@ -223,6 +223,9 @@ export interface InventoryProductionSummary {
 }
 
 export interface InventoryOrderProgress extends InventoryBucketKey {
+  version?:number;
+  bagWeightKg?:25|50|null;
+  customer?:string;
   sourceOrderId: string;
   itemId: string;
   doNo: string;

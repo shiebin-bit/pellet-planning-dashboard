@@ -1,3 +1,14 @@
+.metric-gain {color:#136856;font-weight:650}
+.metric-cost {color:#99410a;font-weight:650}
+.proposal-row,.change-span {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.change-preview {margin:14px 0;max-height:45dvh;overflow:auto}
+.change-pair {padding:12px 0;border-bottom:1px solid var(--border);font-size:14px;overflow-wrap:anywhere}
+.change-span {flex-wrap:nowrap;font-size:13px;margin:7px 0;font-variant-numeric:tabular-nums}
+.change-span>span:first-child {flex:0 0 110px}
+.change-span>div {flex:1;height:13px;background:#f1f4f6;position:relative;overflow:hidden}
+.change-span i {position:absolute;background:#7b8994;height:100%;min-width:2px}
+.change-span+.change-span i {background:#23658a}
+@media(max-width:520px){.change-span {flex-wrap:wrap;gap:3px}.change-span>div {flex:0 0 100%;order:3}}
 .performance {padding:18px 22px 24px}
 .history-page .tab-bar {overflow:auto}
 @media(max-width:490px) {
@@ -36,6 +47,19 @@
 .ops-footer {justify-content:flex-end;border-top:1px solid var(--border);background:white;position:sticky;bottom:-1px;z-index:2;margin-top:16px;padding:12px 0}
 .ops-footer strong {margin-right:auto}
 .paste-options {margin-bottom:16px}
+.grid-actions {font-size:13px;gap:12px}
+.grid-actions input[type=date],.paste-review input {color:var(--ink);border:1px solid #c4cfd6;border-radius:4px;background:white;min-width:0;font:inherit;padding:7px}
+.paste-review input {width:100%;font-variant-numeric:tabular-nums}
+.paste-review .cell-error input {border-color:#b55041}
+.paste-review input:focus {outline:2px solid #226fa1;outline-offset:-1px}
+.paste-review .ops-grid :is(td,th) {padding:7px;min-width:80px}
+.paste-review .ops-grid tr>:first-child {min-width:36px}
+.paste-review .ops-grid tr>:nth-child(2) {min-width:152px}
+.paste-review .ops-grid tr>:nth-child(3) {min-width:180px}
+.paste-review .ops-grid tr>:nth-child(6) {min-width:124px}
+.paste-review .ops-grid tr>:nth-child(7) {min-width:128px}
+.paste-review .ops-grid tr>:nth-child(n+8):not(:last-child) {min-width:162px}
+.paste-review small {margin-top:4px}
 .paste-review .ops-grid {min-width:680px}
 .paste-review td:nth-child(3) {max-width:250px}
 .paste-review tr>:first-child {position:sticky;left:0;z-index:1;background:#f2f5f7}

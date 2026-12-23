@@ -26,6 +26,8 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+**Millplan 0.5.32** lets planners fill an open PM slot without moving existing batches, review outstanding demand after a short run, edit pasted Excel rows in place and compare proposed schedule changes on a timeline. See the [User Manual](docs/USER_MANUAL.md) for the daily workflow.
+
 **Millplan 0.5.31** adds **Lock position** on unstarted batches and **Planning board → More → Re-optimise** for reviewing a revised shift before saving. Use **Orders → Paste orders** to enter up to 200 WhatsApp or manual requests from Excel. **History → Performance** compares PM output, rates, downtime and documented order readiness.
 
 For cross-date production search, use the magnifying glass on the Planning board. Press **Ctrl+K** to find a DO, customer, product or material and jump to its batch. In **Quick entry**, review a late start or record downtime. In **Stock**, select a reserved quantity to see which orders hold it.

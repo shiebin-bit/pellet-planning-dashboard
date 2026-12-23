@@ -17,6 +17,7 @@ import { nonWorkingWindows } from '../domain/planningWindows';
 import { isJobPaused } from '../domain/production-results';
 import type { Settings, LineId, LineSchedule, ScheduledJob, ScheduleSegment } from '../domain/types';
 import { downtimeRange, durationLabel, fullDateTime, numberLabel, timeLabel } from '../lib/format';
+import {GapButtons} from '../components/OrderFollowUp';
 import { useWorkspace } from '../lib/workspace';
 import { productLabel } from '../lib/productLabel';
 import { CombinePlanningDialog } from '../components/CombinePlanningDialog';
@@ -232,6 +233,7 @@ function LineRow({ line, start, end, hours, settings, activeId, selectedId, onOp
       {nonWorkingWindows(settings,line.lineId,start,end).map(interval => <BackgroundInterval key={`off-${interval.start}`} className="hplan-off-hours" interval={interval} start={start} end={end} title="Outside available hours"/>)}
       {settings.downtime.filter(item => item.lineId === line.lineId || item.lineId === 'all').map(item => <BackgroundInterval key={item.id} className="hplan-downtime" interval={downtimeRange(item, getWorkingHoursForDate(settings,item.date,line.lineId).dayStart)} start={start} end={end} title={`Unavailable · ${item.reason}`}/>) }
       {line.jobs.map(job => <JobSegments key={job.id} job={job} start={start} end={end} activeId={activeId} selected={selectedId === job.id} onOpen={() => onOpen(job.id)}/>) }
+      {canEdit&&!activeId&&<GapButtons line={line} start={start} end={end} now={now}/>}
       {!hasVisibleProduction && canEdit && <button type="button" className="hplan-empty" onClick={() => onAdd(line.lineId)}><Plus size={17}/>Add to {line.lineId}</button>}
       {isTarget && <span className="hplan-append">Drop here · {line.lineId}</span>}
     </div>

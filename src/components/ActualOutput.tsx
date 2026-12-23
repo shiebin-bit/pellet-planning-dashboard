@@ -7,7 +7,7 @@ import { durationLabel,numberLabel,outputVarianceLabel as varianceText } from '.
 import './ActualOutput.css';
 
 export function ActualOutputForm({job,received,retry,completing,onCancel,onSaved,formId,onValidityChange}:{job:Job;received:number|null|'error';retry:()=>void;completing:boolean;onCancel:()=>void;onSaved:()=>void;formId?:string;onValidityChange?:(valid:boolean)=>void}) {
-  const {state,commit,toast,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked}=useWorkspace();
+  const {state,commit,openJob,toast,busy,storageWarning,storageMode,refresh,hasConflict,resolveConflict,mutationLocked}=useWorkspace();
   const result=getProductionResult(job);
   const bags=job.mode==='bags';
   const unit=bags?'Bags':'MT';
@@ -31,7 +31,11 @@ export function ActualOutputForm({job,received,retry,completing,onCancel,onSaved
     event.preventDefault();
     if(!valid||hasConflict){input.current?.focus();return;}
     const saved=await commit({type:completing?'job.complete':'job.recordActual',jobId:job.id,actualQuantityMt:value!,completionNote:note},completing?'Production completed. Actual output and end time recorded.':'Actual output saved.');
-    if(saved)onSaved();else setFailed(true);
+    if(saved){
+      onSaved();
+      if(completing && job.inventoryItemId && value!=null && value < job.quantityMt-1e-8 &&
+        (job.sourceOrderId||job.sourceAllocations?.length))openJob(job.id);
+    }else setFailed(true);
   }}>
     <label className="field">Final total ({unit})<div className="input-with-unit"><input ref={input} aria-label={'Actual quantity ('+unit+')'} required disabled={mutationLocked||hasConflict} type="number" min="0" step={bags?'1':'0.001'} value={quantity} onChange={event=>setQuantity(event.target.value)}/><span>{unit}</span></div><small>Planned target: {planned} {unit}{bags&&' / '+weight+' kg per bag'}</small></label>
     {bags&&total!==null&&(!Number.isSafeInteger(total)?<small role="alert">Enter whole bags.</small>:<strong>{value?.toFixed(3)} MT total</strong>)}

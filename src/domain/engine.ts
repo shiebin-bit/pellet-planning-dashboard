@@ -195,7 +195,7 @@ export function plannedMtInWindow(job: ScheduledJob, start: number, end: number)
     + (futureTotal > 0 ? continuation.remainingQuantityMt * minutes(continuation.segments, true) / futureTotal : 0);
 }
 
-export function createJob(state: AppState, input: JobInput): AppState {
+export function createJob(state: AppState, input: JobInput, place?: (job: Job) => Job[]): AppState {
   validateSettings(state.settings);
   const normalized = normalizeInput(input, state.settings);
   const now = new Date().toISOString();
@@ -221,7 +221,7 @@ export function createJob(state: AppState, input: JobInput): AppState {
   };
   return finalizeMutation(
     state,
-    [...state.jobs, job],
+    place ? place(job) : [...state.jobs, job],
     event(
       "job.created",
       `Created order ${job.orderNo}.`,

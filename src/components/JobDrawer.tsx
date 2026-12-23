@@ -1,3 +1,4 @@
+import {Shortfall} from './OrderFollowUp';
 import { BatchPurpose } from './BatchPurpose';
 import { SourceOrderDetails } from '../pages/Data';
 import { readJobProduction } from '../lib/inventoryApi';
@@ -118,7 +119,7 @@ export function JobDrawer() {
   const elapsed=result.elapsedMinutes;
   const missing=!state.jobs.some(item=>item.id===job.id);
   const outputFormId=`production-output-${job.id}`;
-  const closeOutput=()=>{setShowOutput(false);requestAnimationFrame(()=>{const target=outputToggle.current; if(target&&!target.disabled)target.focus();else closeRef.current?.focus();});};
+  const closeOutput=()=>{setShowOutput(false);requestAnimationFrame(()=>{const target=outputToggle.current; const panel=drawerRef.current?.querySelector<HTMLElement>('.short-review');if(panel)panel.focus();else if(target&&!target.disabled)target.focus();else closeRef.current?.focus();});};
   const reloadLatest=()=>{
     if(missing){resolveConflict();closeJob();return;}
     setToLine(job.lineId);setBeforeId('');setShowMove(false);setReviewMove(false);setConfirmCancel(false);
@@ -140,6 +141,7 @@ export function JobDrawer() {
       {job.issue&&<section className="issue-banner" aria-label="Reported production issue" inert={mutationLocked||hasConflict}><div><AlertTriangle size={19}/><strong>Production issue</strong><StatusBadge status={job.status} paused={result.isPaused}/></div><p>{job.issue.reason}</p><small>Reported {fullDateTime(job.issue.reportedAt)}</small>{canEdit&&<button className="button secondary full-width" onClick={()=>commit({type:'job.resolveIssue',jobId:job.id},'Issue resolved. Original production status retained.')}><Check size={15}/>Resolve issue</button>}</section>}
       {job.binNeedsReview&&<div className="bin-review-box" inert={mutationLocked||hasConflict}><AlertTriangle size={18}/><div><strong>Review the destination bin</strong><p>This task changed production line. Confirm that bin {job.bin||'—'} is suitable for {job.lineId}.</p>{canEdit&&<button className="text-link" onClick={()=>commit({type:'job.confirmBin',jobId:job.id},'Destination bin confirmed.')}><Check size={14}/>Confirm bin assignment</button>}</div></div>}
       <div className="drawer-run-summary"><div><span>Batch quantity</span><strong>{numberLabel(job.quantityMt,2)} MT</strong><small>{job.mode==='bags'?`${numberLabel(job.bagCount??0,0)} bags`:'Bulk'}</small></div><div><span>Planned time</span><strong>{timeLabel(job.plannedStart)} → {timeLabel(job.plannedEnd)}</strong><small>{durationLabel(job.durationMinutes)} production{job.overflow?' · carry-over':''}</small></div></div>
+      {canEdit&&storageMode==='database'&&job.inventoryItemId&&allocations.length>0&&job.status==='completed'&&job.actualQuantityMt!=null&&job.actualQuantityMt<job.quantityMt-1e-8&&<Shortfall key={job.id+'-'+job.actualQuantityMt} job={job} onReview={setDetailOrderId}/>}
       <div className="drawer-tabs" role="tablist" aria-label="Production detail sections">{(['orders','production','activity'] as const).map((tab,index)=><button key={tab} type="button" id={`job-tab-${tab}`} role="tab" aria-selected={activeTab===tab} aria-controls={`job-panel-${tab}`} tabIndex={activeTab===tab?0:-1} disabled={mutationLocked||showOutput} onKeyDown={event=>tabKey(event,index)} onClick={()=>changeTab(tab)}>{tab==='orders'?'Orders':tab==='production'?'Production':'Activity'}{tab==='orders'&&allocations.length>0&&<span>{allocations.length}</span>}</button>)}</div>
       <section id="job-panel-orders" role="tabpanel" aria-labelledby="job-tab-orders" hidden={activeTab!=='orders'}>
       {allocations.length > 0 ? <ProductionOrderBreakdown key={job.id+'-'+allocations.length} job={job} orderOutput={orderOutput} combineCount={combineCount} combineRef={combineToggle} onCombine={()=>setShowCombine(true)} onOpenOrder={storageMode==='database'?id=>{orderReturn.current={id,scroll:drawerRef.current?.querySelector('.drawer-body')?.scrollTop??0};setDetailOrderId(id);}:undefined}/> : <div className="drawer-volume"><span>{numberLabel(job.quantityMt,2)}<small>MT</small></span><div><Package size={16}/>{job.mode==='bags'?numberLabel(job.bagCount||0,0)+' bags':'Bulk production'}</div></div>}

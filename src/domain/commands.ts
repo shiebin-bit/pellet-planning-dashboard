@@ -69,6 +69,7 @@ export type Command =
   | { type: "job.update"; jobId: string; patch: Partial<JobInput> }
   | { type: "job.move"; jobId: string; toLineId: LineId; beforeJobId?: string }
   | { type:'job.positionLock'; jobId:string; locked:boolean }
+  | { type:'planning.fillGap'; input:CreateJobFromSourcesInput; start:number; end:number }
   | { type:'planning.reoptimise'; date:string; asOf:string; signature:string }
   | { type: "job.start"; jobId: string }
   | { type: "job.startEarlier"; jobId: string; actualStart: string; reason:string }
@@ -291,6 +292,14 @@ export function parseCommand(value: unknown): Command {
       };
       if (has(input, "mode")) result.mode = quantityMode(input.mode, "command.input.mode");
       return { type, input: result };
+    }
+    case 'planning.fillGap': {
+      exact(source,['type','input','start','end'],'command');
+      const parsed=parseCommand({type:'job.createFromSources',input:source.input});
+      if(parsed.type!=='job.createFromSources'||parsed.input.orders.length!==1)throw new Error('Choose one order for this gap.');
+      const start=integer(source.start,'start',1),end=integer(source.end,'end',1);
+      if(end<=start||end-start>86400000)throw new Error('Invalid gap time.');
+      return {type,input:parsed.input,start,end};
     }
     case "job.createFromSources": {
       exact(source, ["type", "input"], "command");

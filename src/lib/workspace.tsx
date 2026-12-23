@@ -150,6 +150,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const currentEditorKey = currentEditor ? `${currentEditor.jobId ?? 'new'}:${currentEditor.lineId}` : null;
         if (source?.editor && source.editor === currentEditorKey) setEditor(null);
         if (source?.selectedId && source.selectedId === selectedRef.current) setSelectedId(null);
+        if(pending.command.type==='job.complete'){
+          const {jobId,actualQuantityMt}=pending.command;
+          const job=result.state.jobs.find(j=>j.id===jobId);
+          if(job?.inventoryItemId&&(job.sourceOrderId||job.sourceAllocations?.length)&&actualQuantityMt<job.quantityMt-1e-8)setSelectedId(jobId);
+        }
         if (source?.copyId && source.copyId === copyRef.current?.id && pending.command.type === 'job.copyBatch') {
           setCopyDialog(null); setDateState(pending.command.targetDate);
         }

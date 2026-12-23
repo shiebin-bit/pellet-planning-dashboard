@@ -20,9 +20,14 @@ function parseDay(input:string,today:string){
   return /^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===date?date:'';
 }
 
-export function parsePaste(raw:string,items:InventoryItemConfiguration[],orders:Match[],today:string,origin:Manual['origin'],useExistingStock:boolean){
+export function pasteCells(raw:string){
   const rows=raw.split(/\r?\n/).map(s=>s.split('\t').map(c=>c.trim())).filter(r=>r.some(Boolean));
   if(norm(rows[0]?.[0]??'')==='CUSTOMER'&&norm(rows[0]?.[1]??'')==='PRODUCT')rows.shift();
+  return rows;
+}
+
+export function parsePaste(raw:string|string[][],items:InventoryItemConfiguration[],orders:Match[],today:string,origin:Manual['origin'],useExistingStock:boolean){
+  const rows=typeof raw==='string'?pasteCells(raw):raw.map(row=>row.map(c=>c.trim()));
   const seen=new Set<string>();
   return rows.slice(0,201).map(cells=>{
     const [customer='',product='',amount='',pack='',day='',doNo='',notes='',medication='',fmrOmed='']=cells;

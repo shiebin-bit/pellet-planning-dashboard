@@ -3,9 +3,9 @@ import {getJobSourceAllocations} from './jobSources';
 import {getLinePreferenceTier} from './linePreferences';
 import {LINE_IDS,type AppState,type Job,type ScheduledJob,type LineId} from './types';
 
-type Metrics={utilisation:number|null;late:number;changes:number;finish:number|null;spill:number};
-export type PlanChange={id:string;reference:string;product:string;description:string;from:LineId;to:LineId;before:number;previousEnd:number;after:number;end:number;overflow:boolean};
-export type PlanReview={date:string;asOf:string;revision:number;signature:string;before:Metrics;after:Metrics;changes:PlanChange[];protectedCount:number;message:string};
+export type Metrics={utilisation:number|null;late:number;changes:number;finish:number|null;spill:number};
+export type PlanChange={reason:string;id:string;reference:string;product:string;description:string;from:LineId;to:LineId;before:number;previousEnd:number;after:number;end:number;overflow:boolean};
+export type PlanReview={shiftStart:number;shiftEnd:number;date:string;asOf:string;revision:number;signature:string;before:Metrics;after:Metrics;changes:PlanChange[];protectedCount:number;message:string};
 const byTime=(a:Job,b:Job)=>a.sequence-b.sequence||a.id.localeCompare(b.id);
 const sameTime=(a:ScheduledJob,b:ScheduledJob)=>a.lineId===b.lineId&&a.plannedStart===b.plannedStart&&a.plannedEnd===b.plannedEnd;
 function better(a:number[],b:number[]){
@@ -52,7 +52,8 @@ export function optimise(state:AppState,date:string,asOf:string,protectedIds:Set
     return {metrics,rank:[late.size,Math.round(tardy),customerSpill,spill,Math.round(finish/60000),changes,preference,customerFinish]};
   };
   const baseline=score(original);
-  const unchanged=(message:string)=>({jobs:state.jobs,before:baseline.metrics,after:baseline.metrics,changes:[] as PlanChange[],protectedCount:day.length-movable.length,message});
+  const axis={shiftStart:board.start,shiftEnd:board.end};
+  const unchanged=(message:string)=>({...axis,jobs:state.jobs,before:baseline.metrics,after:baseline.metrics,changes:[] as PlanChange[],protectedCount:day.length-movable.length,message});
   if(!movable.length)return unchanged('No eligible unstarted batches on this date.');
   if(now>=board.end)return unchanged('This shift has ended. Use Generate planning to review carryovers.');
   const floor=Math.ceil(now/60000)*60000;
@@ -114,10 +115,25 @@ export function optimise(state:AppState,date:string,asOf:string,protectedIds:Set
       continue;
     }
     if(sameTime(j,old))continue;
-    changes.push({id:j.id,reference:j.orderNo||getJobSourceAllocations(j).map(a=>a.sourceSnapshot.doNo).join(', ')||j.bin,product:j.productCode,description:j.description,from:old.lineId,to:j.lineId,
+    const reasons:string[]=[];
+    const deadlines=due.get(j.id)??[];
+    const recovered=deadlines.filter(d=>old.plannedEnd!>d.deadline&&j.plannedEnd!<=d.deadline);
+    const newLate=deadlines.filter(d=>old.plannedEnd!<=d.deadline&&j.plannedEnd!>d.deadline);
+    if(recovered.length)reasons.push('Back within Issue Date for '+recovered.length+' order(s)');
+    if(newLate.length)reasons.push('Past Issue Date for '+newLate.length+' additional order(s)');
+    if(old.overflow&&!j.overflow)reasons.push('Fits inside the shift');
+    if(!old.overflow&&j.overflow)reasons.push('Now extends beyond the shift');
+    if(old.changeoverMinutes>j.changeoverMinutes)reasons.push('Saves '+(old.changeoverMinutes-j.changeoverMinutes)+' min of changeover');
+    if(getLinePreferenceTier(state.settings,j,old.lineId)>getLinePreferenceTier(state.settings,j,j.lineId))reasons.push('Moves to a preferred PM');
+    const saved=Math.round((old.plannedEnd!-j.plannedEnd!)/60000);
+    if(old.plannedStart!<now)reasons.push('Uses remaining shift time');
+    if(saved>0)reasons.push('Finishes '+saved+' min earlier');
+    if(saved<0)reasons.push('Finishes '+(-saved)+' min later');
+    if(!reasons.length)reasons.push(j.lineId===old.lineId?'Follows the revised line sequence':'Rebalances work across PMs');
+    changes.push({reason:reasons.join(' · '),id:j.id,reference:j.orderNo||getJobSourceAllocations(j).map(a=>a.sourceSnapshot.doNo).join(', ')||j.bin,product:j.productCode,description:j.description,from:old.lineId,to:j.lineId,
       before:old.plannedStart!,previousEnd:old.plannedEnd!,after:j.plannedStart!,end:j.plannedEnd!,overflow:j.overflow});
   }
   if(!changes.length)return unchanged('No better placement found for the remaining batches.');
-  return {jobs,before:baseline.metrics,after:score(final).metrics,changes,protectedCount:day.length-movable.length,
+  return {...axis,jobs,before:baseline.metrics,after:score(final).metrics,changes,protectedCount:day.length-movable.length,
     message:trials>budget?'Search limit reached. Review this partial improvement before saving.':''};
 }

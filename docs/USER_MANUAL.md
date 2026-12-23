@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.31**
+**Updated for Millplan 0.5.32**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -224,8 +224,10 @@ Use the views **All orders**, **Needs production**, **Ready for pickup** and **N
 1. Select **Orders → Paste orders**. Choose WhatsApp or Manual for the batch and decide whether to reserve compatible stock.
 2. Copy one Excel row per order. Put **Customer, Product, Quantity, Unit, Issue Date** in the first five columns. The next four columns are optional, in order, **DO, Notes, Medication, FMR / OMED**. Leave unused middle cells empty.
 3. Paste into the text area. Use whole Bags or up to three decimals for MT. Dates may be DD/MM/YYYY or YYYY-MM-DD. A date such as 23 Dec uses the current year in Malaysia. Check the preview, especially around New Year.
-4. Correct highlighted cells in the text area. Use the full material code if a short product code matches multiple stock items. If the DO is empty Millplan assigns a reference. Similar orders without a DO require a distinct reference before proceeding.
-5. Select **Confirm orders**. The whole group saves together, up to 200 rows per paste. An invalid order leaves the entire group unsaved. Existing orders remain unchanged. Use **Import Excel** for SAP exports.
+4. Edit the table directly. Double-click a cell to select its value. **Tab** moves across the row and **Enter** moves down a column. Use **+ Add row** for another customer or **Remove** to discard one row before saving. Turn on **Optional fields** to edit Notes, Medication and FMR / OMED.
+5. To paste a second block, click its first destination cell and press **Ctrl+V**. This replaces the covered cells in the draft. For example, paste a column of revised quantities into the first Quantity cell. To set one date for the whole batch, choose **Issue Date** above the table and select **Apply to all rows**. This includes hidden rows.
+6. Turn on **Errors only** to find rows to correct. Type a product code to see suggestions. If several products share a short code, select the full material code and check the unit. A blank DO gets an automatic reference. Similar orders without a DO require a distinct reference. Clear the filter before pasting a block or reviewing the complete list.
+7. Select **Confirm orders**. The whole group saves together, up to 200 rows per paste. An invalid order leaves the entire group unsaved. Existing orders remain unchanged. Use **Import Excel** for SAP exports.
 
 ### Add a WhatsApp or manual request
 
@@ -441,9 +443,20 @@ Open a scheduled, unstarted batch and choose **Orders → Lock position** in its
 
 Select **Unlock position** to let the scheduler recalculate the batch. A conflicting change to working hours, maintenance or production rates may require unlocking first. A position lock never starts a PM automatically.
 
+### Fill a gap on one PM
+
+Use **Planning board → Timeline** when you want to add one order without moving the rest of the shift.
+
+1. Find the open time on the required PM. Select **Fill gap** or the small **+** inside a narrower opening. The **+** beside the PM name opens the regular production form.
+2. Check the PM, date and available time. Search by customer, DO or product. The list shows the remaining quantity after collection, stock reservations and existing plans. Earlier Issue Dates come first. For equal dates, preferred PM matches and shorter changeovers take priority.
+3. Check the proposed finish time and changeover. Select one order, enter a bin if known and choose **Add to gap**. Millplan checks the opening and the order again before saving. No other batch may change its scheduled time.
+4. If the opening has changed, close the dialog and select a current gap. If no order fits, use **Plan from Data** to plan a partial quantity. Fill gap only offers the full remaining requirement for an eligible order. It does not split orders or suggest stock replenishment.
+
 ### Re-optimise existing production
 
 Choose the planning date, then **Planning board → More → Re-optimise**. Review the before and after times, PM changes, utilisation, late orders, changeovers and work beyond the shift. Late orders count distinct linked orders with a known Issue Date finishing beyond that date in Malaysia.
+
+Read **Difference** as the suggested value minus the current value. For example, **−24 min** means the shift is expected to finish 24 minutes earlier. Utilisation differences use percentage points (pp). Check **Reason / impact** for individual batches, including any that would finish later. Select **Compare timeline** to see each changed batch with current times in grey and proposed times in blue on the same scale. **Show table** returns to the list.
 
 The search tries alternative PMs and positions for eligible unstarted batches on the selected date. It considers remaining time, downtime, changeovers, rates and preferred PMs. Running, completed, locked, restricted and production-recorded batches stay fixed. The search has a work limit and can return a partial improvement or no improvement. It does not create batches for new demand. Use **Generate planning** for that.
 
@@ -548,6 +561,16 @@ Use **Report a problem** to flag a card red and describe the issue. Select **Res
 2. Enter the **final cumulative actual quantity**, including output already received for the card. Enter whole **Bags** for bagged feed or **MT** for bulk. Check the converted MT and the quantity that will be added to stock.
 3. Check the planned-versus-actual difference and add a completion note if needed.
 4. Select **Confirm done**. The current time becomes the actual end time; an open pause is closed at the same time.
+
+### Review a production shortfall
+
+If a completed order-linked batch produced less than planned, an Admin can review **Shortfall** in the production details. The top line compares this card's planned and actual output. Each DO below it shows the current balance for the **whole order**, including earlier shortages.
+
+- Select **Review affected orders** to see customer names, Issue Dates and order totals. **Order details** opens the full record.
+- Select **Plan remaining quantity** on an open DO to review the suggested quantity, date and PM before saving. The suggestion subtracts collections, stock already reserved for this DO and output still scheduled on other cards. If nothing remains to plan, no extra card is needed.
+- Select **Handle later** to dismiss the prompt. Reopen the completed batch to check the latest balance. Dismissing the prompt does not change the order or stock.
+
+For example, a batch planned for 120 Bags finishes with 100 Bags. The card is short by 20 Bags. If 5 additional Bags are reserved for this order and another batch will supply 10 Bags, only **5 Bags** remain to plan. Stock that is incompatible or reserved for other orders cannot cover this shortage.
 
 **Who receives the output?** Each partial or final receipt first covers the associated order. A combined card follows its saved allocations. If an order needs 260 bags and its card produces 270, 260 are reserved for that order. The other 10 can immediately serve another compatible order, so available stock may stay at zero. After a pickup of 100 bags, 160 remain reserved. The same rule applies to bulk MT.
 
@@ -739,7 +762,7 @@ An order requires **100 Bags at 50 kg**. There are **30 compatible Bags** availa
 1. Stock reserves 30 Bags; the remaining production shortage is **70 Bags = 3.5 MT**.
 2. Confirm a 70-Bag card and start it when the run actually begins.
 3. Record 40 Bags of new output. Those bags enter stock and update progress.
-4. When the final total produced on this card is 70 Bags, select **Mark as done** and enter **3.5 MT**, including the 40 Bags already recorded. Only the remaining 30 Bags are received.
+4. When the final total produced on this card is 70 Bags, select **Mark as done** and enter **70 Bags**, including the 40 Bags already recorded. The form shows the equivalent **3.5 MT** for 50 kg bags. Only the remaining 30 Bags are received.
 5. The 30 original Bags plus 70 produced Bags cover the order. Record actual collection separately, for example 60 Bags followed by 40 Bags. Only after full collection is the order Delivered/OUT.
 
 If this product is MTS with a **20-Bag safety-stock target**, the combined requirement becomes **90 Bags = 4.5 MT** before any additional configured extra: 70 Bags for the shortage plus 20 Bags to retain after collection. Splitting that plan must not add another 20 Bags on each child card.

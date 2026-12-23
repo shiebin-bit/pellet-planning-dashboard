@@ -1,3 +1,5 @@
+import { freeSlots } from '../src/domain/gaps';
+import { getBoard } from '../src/domain/engine';
 import { optimise } from '../src/domain/reoptimise';
 import { createHash, randomUUID } from "node:crypto";
 import {draftPlanningFloor} from '../src/domain/draftTiming';
@@ -551,6 +553,20 @@ export class WorkspaceStore {
           case "job.createFromSource": {
             const result = await createJobFromSource(client, current.state, command.input, nowIso);
             nextState = result.state;
+            break;
+          }
+          case 'planning.fillGap': {
+            const {input,start,end}=command;
+            const {date,lineId}=input;
+            const line=getBoard(current.state,date).lines.find(l=>l.lineId===lineId)!;
+            const gap=freeSlots(current.state.settings,date,line,Date.parse(nowIso)).find(g=>g.start===start&&g.end===end);
+            if(!gap)throw new ApiError(409,'GAP_CHANGED','This gap changed or time has passed. Reopen Fill gap to review available time.');
+            const eligible=await client.query(`SELECT 1 FROM inventory_orders io JOIN inventory_items i ON i.id=io.item_id
+              WHERE io.source_order_id=$1 AND io.workspace_id=1 AND io.planning_control='active'
+              AND io.historical_status='pending' AND NOT io.needs_review AND io.admission_batch_id IS NOT NULL
+              AND (i.unit='MT' OR i.bag_weight_kg IN (25,50))`,[input.orders[0].sourceOrderId]);
+            if(!eligible.rowCount)throw new ApiError(409,'GAP_ORDER_BLOCKED','This order is no longer eligible. Review the order first.');
+            nextState=(await createJobFromSources(client,current.state,input,nowIso,gap)).state;
             break;
           }
           case "job.createFromSources": {
