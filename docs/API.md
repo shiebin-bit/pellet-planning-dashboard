@@ -32,6 +32,8 @@ The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure ov
 | `GET /api/workspace` | Consistent workspace envelope; `Cache-Control: no-store` |
 | `GET /api/operations-summary` | Read-only repeatable-read `{revision,serverNow,asOfDate,dueSoonThrough,counts,freshness}`; rejects all query parameters |
 | `GET /api/inventory` | Finished-goods products, exact variant buckets and stock freshness |
+| `GET /api/performance/readiness?from=YYYY-MM-DD&to=YYYY-MM-DD` | Signed-in users. Counts by past Issue Date and evidence classification (onTime, late, short, unknown). |
+| `GET /api/planning/reoptimise?date=YYYY-MM-DD` | Admin. Read-only proposal using one database snapshot, with planned changes, metrics, revision, server timestamp and proposal digest. |
 | `GET /api/inventory/order-index` | Authenticated read-only snapshot of workspace revision and order identities, customers, issue dates, inventory variants and reserved quantities in native units |
 | `GET /api/inventory/orders` | Reservation, production, collection and net-to-plan progress |
 | `GET /api/inventory/daily?date=YYYY-MM-DD` | Daily Opening, movements and Closing; date is optional |
@@ -96,6 +98,9 @@ Read the current revision first. Use a new command ID for a new action; retain t
 | `job.update` | `jobId`, `patch: Partial<JobInput>` |
 | `job.move` | `jobId`, `toLineId`, optional `beforeJobId`; omitted means append |
 | `job.start` | `jobId`; start time is server-generated |
+| `job.positionLock` | `jobId`, `locked` boolean. A pending pin persists as positionLocked and validated lockedSegments. Start consumes the flag. |
+| `planning.reoptimise` | `date`, `asOf`, `signature` from preview. Recomputes the proposal at the given revision and rejects mismatches and previews older than ten minutes. |
+| `data.pasteOrders` | `rows` of 1–200 data.createManualOrder commands sharing source and stock preference. Validated and committed atomically. |
 | `job.startEarlier` | `jobId`, `actualStart` before server time and a required `reason`. Applies start and audited time correction atomically with the same order restrictions as Start. |
 | `job.pause` | `jobId`, nonblank `reason` (trimmed, at most 1,000 characters); time is server-generated |
 | `job.resume` | `jobId`; time is server-generated |

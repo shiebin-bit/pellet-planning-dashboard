@@ -1,6 +1,7 @@
 import { IssueReview, useIssueDates } from '../components/IssueReview';
 import { issueChanges } from '../domain/orderSchedule';
 import { BatchPurpose, purposeText } from '../components/BatchPurpose';
+import { ReoptimiseDialog } from '../components/ReoptimiseDialog';
 import { batchPurpose, getJobSourceAllocations, getOrderTransferBatchIdentity, isTransferableOrderBatch } from '../domain/jobSources';
 import { LegacyCarryoverNotice } from '../components/LegacyCarryoverNotice';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -59,6 +60,7 @@ export function Planning() {
   const [activeOrderId,setActiveOrderId]=useState<string|null>(null);
   const [orderListId,setOrderListId]=useState<string|null>(null);
   const [movePreview, setMovePreview] = useState<MoveImpactInput | null>(null);
+  const [optimising,setOptimising]=useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
   const [clearDate, setClearDate] = useState<string | null>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
@@ -156,6 +158,7 @@ export function Planning() {
   return <div className={`page planning-page hplan-page ${activeId?'is-dragging':''}`}>
     <span className="sr-only">Current time {fullDateTime(now)} MYT.{now < board.start || now >= windowEnd ? ' Outside the displayed planning range.' : ''}</span>
     {canEdit && movePreview && <MoveImpactDialog input={movePreview} onClose={() => setMovePreview(null)} onSaved={() => setMovePreview(null)}/>}
+    {canEdit&&optimising&&<ReoptimiseDialog date={board.date} close={()=>setOptimising(false)}/>}
     {canEdit && combineOpen && <CombinePlanningDialog onClose={() => setCombineOpen(false)}/>}
     {canEdit && clearDate && <ClearDayPlanningDialog date={clearDate} onClose={() => setClearDate(null)}/>}
     {orderTransfer.moveDialog}
@@ -172,8 +175,9 @@ export function Planning() {
             {storageMode === 'database' && <button type="button" disabled={mutationLocked || hasConflict} onClick={() => moreAction(() => openSource())}><Plus size={16}/>Plan from Orders</button>}
             <button type="button" disabled={mutationLocked || hasConflict} onClick={() => moreAction(openCopy)}><Copy size={16}/>Copy planning</button>
             <button type="button" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => moreAction(() => setCombineOpen(true))}><Combine size={16}/>Combine cards</button>
+            <button type="button" disabled={storageMode!=='database'||mutationLocked||hasConflict} onClick={()=>moreAction(()=>setOptimising(true))}><Combine size={16}/>Re-optimise</button>
             <button type="button" className="planning-more-undo" disabled={!canUndo} onClick={() => moreAction(undo)}><Undo2 size={16}/>Undo</button>
-            <button type="button" className="planning-more-delete" disabled={storageMode !== 'database' || mutationLocked || hasConflict || !state.jobs.some(job => job.date === board.date && job.status === 'pending')} title={storageMode !== 'database' ? 'Connect to the database workspace to clear planning.' : undefined} onClick={() => moreAction(() => setClearDate(board.date))}><Trash2 size={16}/>Delete day's planning</button>
+            <button type="button" className="planning-more-delete" disabled={storageMode !== 'database' || mutationLocked || hasConflict || !state.jobs.some(job => job.date === board.date && job.status === 'pending' && !job.positionLocked)} title={storageMode !== 'database' ? 'Connect to the database workspace to clear planning.' : undefined} onClick={() => moreAction(() => setClearDate(board.date))}><Trash2 size={16}/>Delete day's planning</button>
           </div>
         </details>}
         {!smallScreen&&planningRange}
@@ -285,7 +289,7 @@ function ProductionSegment({ segment, job, start, end, primary, activeId, select
   const accepts=sourceJob&&isTransferableOrderBatch(sourceJob)&&!locked&&getOrderTransferBatchIdentity(sourceJob)===getOrderTransferBatchIdentity(job);
   const {mark}=usePlanFinder();
   const preview=usePlanningCardPreview(job,!!activeId,orders.metadata,dates);
-  return <div ref={node => {dragRef(node);dropRef(node);preview.anchor.current=node;}} {...preview.events} data-job-id={primary ? job.id : undefined} data-production-job={job.id} data-found={mark(job.id)} data-draggable={!locked} className={`hplan-card ${status} ${late?'date-late':changes.length?'date-revised':''} ${allocations.length ? 'with-order-tiles' : ''} ${allocations.length > 1 ? 'has-order-count' : ''} ${selected ? 'selected' : ''} ${activeId===job.id&&!dragged?.data.current?.sourceOrderId ? 'dragging' : ''} ${insert ? orderDrop?accepts?'order-drop-valid':'order-drop-invalid':'drop-before' : ''} ${segment.end > end ? 'clipped-end' : ''}`} style={intervalStyle(clippedStart, clippedEnd, start, end)}>
+  return <div ref={node => {dragRef(node);dropRef(node);preview.anchor.current=node;}} {...preview.events} data-job-id={primary ? job.id : undefined} data-production-job={job.id} data-pinned={job.positionLocked} data-found={mark(job.id)} data-draggable={!locked} className={`hplan-card ${status} ${late?'date-late':changes.length?'date-revised':''} ${allocations.length ? 'with-order-tiles' : ''} ${allocations.length > 1 ? 'has-order-count' : ''} ${selected ? 'selected' : ''} ${activeId===job.id&&!dragged?.data.current?.sourceOrderId ? 'dragging' : ''} ${insert ? orderDrop?accepts?'order-drop-valid':'order-drop-invalid':'drop-before' : ''} ${segment.end > end ? 'clipped-end' : ''}`} style={intervalStyle(clippedStart, clippedEnd, start, end)}>
     <button type="button" className="hplan-card-open" {...(!locked?attributes:{})} {...(!locked?listeners:{})} onClick={()=>{preview.close();onOpen();}} title={purposeText(purpose)+changedText} aria-describedby={[!locked?attributes['aria-describedby']:undefined,preview.descriptionId].filter(Boolean).join(' ')||undefined} aria-label={`Open ${productLabel(job)} on ${job.lineId}${primary?'':' continued segment'}`} aria-description={`${detail}. ${locked?'This production plan is locked.':'Drag anywhere on this card to move it. On touch screens, hold briefly then drag. Enter opens details; Space starts a keyboard move.'}`}/>
     <div className="hplan-card-content" aria-hidden="true"><strong className="hplan-code-short">{productLabel(job)}</strong><strong className="hplan-code-full">{productLabel(job)}</strong><span className="hplan-quantity">{numberLabel(job.quantityMt)} MT<small className="hplan-packaging">{job.mode === 'bags' ? 'Bags' : 'Bulk'}</small></span><span className="hplan-time">{timeLabel(segment.start)}–{timeLabel(segment.end)}</span><span className="hplan-state" title={received ? `${received} received${progressStale ? ' · last known' : ''}` : undefined}>{job.issue ? <AlertTriangle size={12}/> : locked ? <LockKeyhole size={11}/> : null}{job.issue ? 'Issue' + (paused ? ' · Paused' : '') : paused ? 'Paused' : job.status === 'running' ? 'Running' : job.status === 'completed' ? 'Completed' : primary ? 'Not started' : 'Continued'}{received && <span className="hplan-receipt-label"> · {received}{progressStale ? ' · last known' : ''}</span>}</span></div>
     <BatchPurpose job={job} metadata={orders.metadata} timeline/>

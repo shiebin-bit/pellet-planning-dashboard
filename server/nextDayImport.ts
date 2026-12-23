@@ -46,6 +46,32 @@ export async function createManualOrder(client:pg.PoolClient,state:AppState,comm
   return next;
 }
 
+export async function pasteOrders(client:pg.PoolClient,state:AppState,commands:Extract<DailyImportCommand,{type:'data.pasteOrders'}>['rows'],username:string,nowIso:string) {
+  const today=malaysiaDate(new Date(nowIso));
+  const input=await manualInput(client,commands[0],today);
+  input.fileName=commands[0].origin+' pasted orders';
+  const seen=new Set<string>();
+  for(const [i,c] of commands.entries()){
+    const row=i===0?input.rows[0]:(await manualInput(client,c,today)).rows[0];
+    const key=c.doNo?orderKey(row):JSON.stringify([c.customer.toUpperCase(),c.itemId,c.quantity,c.issueDate,c.medication.toUpperCase(),c.fmrOmed.toUpperCase()]);
+    if(seen.has(key))throw new ApiError(409,'DUPLICATE_ORDER','Duplicate row '+(i+1)+'. Use separate DO numbers for distinct orders.');
+    seen.add(key);
+    if(!c.doNo){
+      const duplicate=await client.query(`SELECT 1 FROM source_orders o
+        JOIN inventory_orders i ON i.source_order_id=o.id
+        JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version
+        WHERE o.workspace_id=1 AND i.item_id=$1 AND i.due_date=$2::date AND (v.fields->>'quantity')::numeric=$3
+          AND lower(btrim(v.fields->>'soldToParty'))=lower($4) AND lower(i.medication)=lower($5) AND lower(i.fmr_omed)=lower($6) LIMIT 1`,
+        [c.itemId,c.issueDate,c.quantity,c.customer,c.medication,c.fmrOmed]);
+      if(duplicate.rowCount)throw new ApiError(409,'DUPLICATE_ORDER','Row '+(i+1)+' resembles an existing order. Supply a distinct DO to create a separate order.');
+    }
+    if(i)input.rows.push(row);
+  }
+  const next=await admitOrders(client,state,[input],nowIso,commands.reduce((min,row)=>row.issueDate<min?row.issueDate:min,commands[0].issueDate),true);
+  for(const [i,c] of commands.entries())await recordManualOrigin(client,c,input.rows[i],username);
+  return appendEvent(next,nowIso,'data.pasted',username+' pasted '+commands.length+' '+commands[0].origin+' orders.');
+}
+
 async function admitOrders(client:pg.PoolClient,state:AppState,inputs:SourceImportInput[],nowIso:string,target:string,manual=false){
   const digest=canonicalHash(inputs.flatMap(input=>input.rows).map(row=>({doNo:row.doNo.trim().toUpperCase(),materialCode:row.materialCode.trim().toUpperCase(),fields:row})).sort((a,b)=>`${a.doNo}\0${a.materialCode}`.localeCompare(`${b.doNo}\0${b.materialCode}`)));
   let next=state;

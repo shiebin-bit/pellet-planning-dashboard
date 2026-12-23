@@ -1,3 +1,4 @@
+import { optimise } from '../src/domain/reoptimise';
 import { createHash, randomUUID } from "node:crypto";
 import {draftPlanningFloor} from '../src/domain/draftTiming';
 export {draftPlanningFloor} from '../src/domain/draftTiming';
@@ -49,7 +50,7 @@ import { importDailyReports, listSourceOrderObservations, previewDailyReports, s
 import { quickEditOrders, reviewSchedule } from './orderEdits';
 import { verifyOrder } from './manualOrders';
 import { appendEvent as appendOrderEvent } from './sourceData';
-import { createManualOrder, importNextDaySourceBatch, previewNextDaySourceImport, readSapImportContext } from './nextDayImport';
+import { pasteOrders, createManualOrder, importNextDaySourceBatch, previewNextDaySourceImport, readSapImportContext } from './nextDayImport';
 import type { PortableBaselineHistory } from "../src/domain/dailyImport";
 import type { PortableWorkspaceBackupV6, PortableWorkspaceBackupV7, PortableWorkspaceBackupV8, PortableWorkspaceBackupV9,PortableCurrentBackup } from "../src/domain/baselineBackup";
 import type { PortableDailyPlanning } from '../src/domain/dailyPlanning';
@@ -181,6 +182,39 @@ export class WorkspaceStore {
       return {total:job.mode==="bags"?total:total/1000,unit:job.mode==="bags"?"Bags":"MT",orderTotals:orderTotals.map(row=>({sourceOrderId:row.sourceOrderId,total:job.mode==="bags"?row.total:row.total/1000}))};
     }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
+  async readinessHistory(from:string,to:string) {
+    // Only classify dates backed by the ledger. A late collection alone cannot establish late production.
+    const result=await this.pool.query<{due:string;classification:string;count:number}>(`
+      WITH receipts AS (
+        SELECT m.source_order_id, m.movement_type, m.occurred_on,
+          m.quantity_delta_scaled+coalesce(sum(r.quantity_delta_scaled),0) AS net
+        FROM inventory_ledger m LEFT JOIN inventory_ledger r ON r.reverses_movement_id=m.id AND r.movement_type='reversal'
+        WHERE m.workspace_id=1 AND m.source_order_id IS NOT NULL AND m.movement_type IN ('production','dispatch')
+        GROUP BY m.id
+      ), coverage AS (
+        SELECT i.source_order_id, i.due_date AS due, i.ordered_quantity_scaled AS qty,
+          i.use_existing_stock AS use_stock,
+          coalesce(sum(a.net) FILTER(WHERE a.movement_type='production'),0) AS produced,
+          coalesce(sum(a.net) FILTER(WHERE a.movement_type='production' AND a.occurred_on<=i.due_date),0) AS made,
+          coalesce(-sum(a.net) FILTER(WHERE a.movement_type='dispatch' AND a.occurred_on<=i.due_date),0) AS collected,
+          coalesce(-sum(a.net) FILTER(WHERE a.movement_type='dispatch'),0) AS dispatched,
+          coalesce(r.quantity_scaled,0) AS reserved,
+          (r.updated_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS last_change
+        FROM inventory_orders i LEFT JOIN receipts a ON a.source_order_id=i.source_order_id
+        LEFT JOIN inventory_reservations r ON r.source_order_id=i.source_order_id
+        WHERE i.workspace_id=1 AND i.planning_control='active' AND i.historical_status='pending'
+          AND i.due_date BETWEEN $1::date AND $2::date AND i.due_date < (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+        GROUP BY i.source_order_id,i.due_date,i.ordered_quantity_scaled,i.use_existing_stock,r.quantity_scaled,r.updated_at
+      )
+      SELECT due::text, CASE
+        WHEN made>=qty OR collected+CASE WHEN last_change<=due THEN reserved ELSE 0 END>=qty THEN 'onTime'
+        WHEN dispatched+reserved<qty THEN 'short'
+        WHEN NOT use_stock AND produced>=qty AND made<qty THEN 'late'
+        ELSE 'unknown' END AS classification, count(*)::integer AS count
+      FROM coverage GROUP BY 1,2`,[from,to]);
+    return result.rows;
+  }
+
   async getOrderIndex() {return getOrderIndex(this.pool);}
   async getInventoryOrders() {
     const current = await this.getWorkspace();
@@ -240,6 +274,18 @@ export class WorkspaceStore {
         AND o.order_context->>'enteredBy'=$1
       ORDER BY v.created_at DESC,o.id LIMIT 24`,[username]);
     return rows;
+  }
+
+  async previewReoptimisation(date:string){
+    const client=await this.pool.connect();
+    try{
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current=await loadWorkspace(client,false);
+      const {review}=await reviewPositions(client,current,date,new Date().toISOString());
+      await client.query('COMMIT');
+      return review;
+    }catch(error){await client.query('ROLLBACK');throw error;}
+    finally{client.release();}
   }
 
   async listSourceImports() {
@@ -465,6 +511,10 @@ export class WorkspaceStore {
             nextState = await importDailyReports(client, current.state, command.reports, command.reconcile, command.reason, nowIso);
             isDemo = false;
             break;
+          case 'data.pasteOrders':
+            if(!actor)throw new ApiError(403,'ADMIN_REQUIRED','Administrator access is required.');
+            nextState=await pasteOrders(client,current.state,command.rows,actor.username,nowIso);
+            break;
           case "data.createManualOrder":
             if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
             nextState=await createManualOrder(client,current.state,command,actor.username,nowIso);
@@ -525,10 +575,38 @@ export class WorkspaceStore {
             nextState=executeCommand(current.state,command,{nowIso});
             break;
           }
+          case 'planning.reoptimise': {
+            const age=Date.parse(nowIso)-Date.parse(command.asOf);
+            if(age<0||age>600000)throw new ApiError(409,'STALE_PLAN','This preview expired. Generate it again.');
+            const {jobs,review}=await reviewPositions(client,current,command.date,command.asOf);
+            if(!review.changes.length||review.signature!==command.signature)throw new ApiError(409,'STALE_PLAN','The proposal changed. Preview again.');
+            const moves=new Map(review.changes.map(m=>[m.id,m]));
+            nextState={...current.state,jobs:jobs.map(j=>{
+              const move=moves.get(j.id);
+              return move?{...j,updatedAt:nowIso,binNeedsReview:move.from!==move.to||j.binNeedsReview}:j;
+            }),events:[...current.state.events,...review.changes.map(m=>({
+              id:'event-'+randomUUID(),at:nowIso,type:'job.reoptimised',jobId:m.id,
+              message:'Re-optimised '+m.product+' · '+m.from+' → '+m.to+' on '+command.date,
+              changes:[
+                {field:'lineId',before:m.from,after:m.to},
+                {field:'plannedStart',before:new Date(m.before).toISOString(),after:new Date(m.after).toISOString()},
+                {field:'plannedEnd',before:new Date(m.previousEnd).toISOString(),after:new Date(m.end).toISOString()}
+              ].filter(change=>change.before!==change.after)
+            }))]};
+            break;
+          }
+          case 'job.positionLock': {
+            if(command.locked){
+              const existing=await client.query('SELECT 1 FROM inventory_ledger WHERE job_id=$1 UNION SELECT 1 FROM production_progress_samples WHERE job_id=$1 UNION SELECT 1 FROM production_progress_resets WHERE job_id=$1',[command.jobId]);
+              if(existing.rowCount)throw new ApiError(409,'BATCH_STARTED','This batch has production history.');
+            }
+            nextState=executeCommand(current.state,command,{nowIso});
+            break;
+          }
           case "job.clearPendingDay": {
             const pending = current.state.jobs.filter(job => job.date === command.date && job.status === "pending");
             const pendingIds = pending.map(job => job.id);
-            const protectedIds = new Set<string>();
+            const protectedIds = new Set(pending.filter(j=>j.positionLocked).map(j=>j.id));
             if (pendingIds.length) {
               const evidence = await client.query<{ job_id: string }>(
                 `SELECT job_id FROM inventory_ledger WHERE workspace_id=1 AND job_id=ANY($1::text[])
@@ -688,6 +766,27 @@ export class WorkspaceStore {
       client.release();
     }
   }
+}
+
+async function reviewPositions(client:pg.PoolClient,current:LoadedWorkspace,date:string,asOf:string){
+  const ids=current.state.jobs.filter(j=>j.date===date&&j.status==='pending').map(j=>j.id);
+  const evidence=await client.query<{job_id:string}>(`SELECT job_id FROM inventory_ledger WHERE job_id=ANY($1::text[])
+    UNION SELECT job_id FROM production_progress_samples WHERE job_id=ANY($1::text[])
+    UNION SELECT job_id FROM production_progress_resets WHERE job_id=ANY($1::text[])`,[ids]);
+  const protectedIds=new Set(evidence.rows.map(r=>r.job_id));
+  const links=await client.query<{job_id:string;source_order_id:string;due:string;planning_control:string}>(`
+    SELECT a.job_id,a.source_order_id,i.due_date::text AS due,
+      CASE WHEN i.needs_review OR i.historical_status<>'pending' THEN 'review' ELSE i.planning_control END AS planning_control FROM job_source_allocations a
+    LEFT JOIN inventory_orders i ON i.source_order_id=a.source_order_id WHERE a.job_id=ANY($1::text[])`,[ids]);
+  const dates=new Map<string,string>();
+  for(const link of links.rows){
+    if(link.planning_control!=='active')protectedIds.add(link.job_id);
+    if(link.due)dates.set(link.source_order_id,link.due);
+  }
+  const {jobs,...proposal}=optimise(current.state,date,asOf,protectedIds,dates);
+  const payload={date,asOf,revision:current.revision,...proposal};
+  const signature=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  return {jobs,review:{...payload,signature}};
 }
 
 async function loadWorkspace(client: pg.PoolClient, lock: false | "update"): Promise<LoadedWorkspace> {

@@ -9,7 +9,7 @@ import './ClearDayPlanningDialog.css';
 
 export function ClearDayPlanningDialog({ date, onClose }: { date: string; onClose: () => void }) {
   const { state, revision, commit, mutationLocked, hasConflict, resolveConflict, storageWarning, refresh, toast, confirmedRetry } = useWorkspace();
-  const pending = state.jobs.filter(job => job.date === date && job.status === 'pending');
+  const pending = state.jobs.filter(job => job.date === date && job.status === 'pending' && !job.positionLocked);
   const snapshot = `${revision}:${pending.map(job => `${job.id}:${job.updatedAt}`).join('|')}`;
   const [confirmedSnapshot, setConfirmedSnapshot] = useState<string | null>(null);
   const initialToast = useRef(toast);
@@ -36,7 +36,7 @@ export function ClearDayPlanningDialog({ date, onClose }: { date: string; onClos
         <div className="editor-body">
           <p className="clear-day-count"><strong>{pending.length}</strong> not-started {pending.length === 1 ? 'card' : 'cards'} on this planning date</p>
           <p>Remove these cards from the board so their orders can be planned again. Cards are kept as cancelled records in History.</p>
-          <ul className="clear-day-kept"><li>Started, completed and production-recorded cards are kept.</li><li>Orders, stock and other planning dates are kept.</li></ul>
+          <ul className="clear-day-kept"><li>Position locks are kept.</li><li>Started, completed and production-recorded cards are kept.</li><li>Orders, stock and other planning dates are kept.</li></ul>
           <p className="field-help">The planning date is the card's assigned date, even if its shift continues after midnight. This action cannot be undone with the board's Undo button.</p>
           {hasConflict && <div className="notice warning" role="alert">The workspace changed. Reload and check the cards again before deleting.<button type="button" className="text-link" disabled={mutationLocked} onClick={resolveConflict}>Reload latest workspace</button></div>}
           {storageWarning && <div className="notice warning" role="alert">{storageWarning} <button type="button" className="text-link" onClick={() => void refresh()}>Retry connection</button></div>}

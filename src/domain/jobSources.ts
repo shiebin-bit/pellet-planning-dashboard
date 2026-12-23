@@ -100,11 +100,11 @@ export function getOrderTransferBatchIdentity(job: Job): string {
 export function getCompatiblePendingJobs(jobs: Job[], anchor: Job): Job[] {
   const anchorAllocations = getJobSourceAllocations(anchor);
   const anchorSourceIds = sourceIdsIfDistinct(anchorAllocations);
-  if (anchor.status !== "pending" || !anchorSourceIds || anchorAllocations.length > 500) return [];
+  if (anchor.positionLocked || anchor.status !== "pending" || !anchorSourceIds || anchorAllocations.length > 500) return [];
   const identity = getProductionBatchIdentity(anchor);
   return jobs
     .filter(job => {
-      if (job.status !== "pending" || getProductionBatchIdentity(job) !== identity) return false;
+      if (job.positionLocked || job.status !== "pending" || getProductionBatchIdentity(job) !== identity) return false;
       const allocations = getJobSourceAllocations(job);
       const sourceIds = sourceIdsIfDistinct(allocations);
       if (!sourceIds || allocations.length > 500) return false;

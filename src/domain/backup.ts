@@ -15,7 +15,7 @@ import {
   type ScheduleSegment,
   type Settings,
 } from "./types";
-import { getCalendarForDate, getRate, getScheduledJobs } from "./engine";
+import { validatePositionLocks, getCalendarForDate, getRate, getScheduledJobs } from "./engine";
 import { validateLinePreferences } from './linePreferences';
 
 const MAX_BACKUP_CHARACTERS = 64 * 1024 * 1024;
@@ -41,13 +41,14 @@ const JOB_KEYS = [
   "description", "bin", "mode", "bagCount", "quantityMt", "status",
   "remarks", "actualStart", "actualEnd", "actualQuantityMt",
   "completionNote", "binNeedsReview", "createdAt", "updatedAt",
-  "lockedSegments", "continuationPlan", "issue",
+  "positionLocked", "lockedSegments", "continuationPlan", "issue",
   "pauseIntervals",
   "sourceOrderId", "sourceOrderVersion", "sourceSnapshot", "sourceAllocations", "bagWeightKgSnapshot",
   "inventoryItemId", "medication", "fmrOmed", "productionPurpose", "notBefore", "calendarManagedRelease", "derivedFromJobId",
 ] as const;
 
 const JOB_CHANGE_FIELDS = new Set([
+  "plannedStart", "plannedEnd",
   "date", "lineId", "sequence", "orderNo", "productCode", "description",
   "bin", "mode", "bagCount", "quantityMt", "remarks", "status",
   "actualStart", "actualEnd", "actualQuantityMt", "completionNote",
@@ -116,6 +117,7 @@ export function validateWorkspaceBackup(value: unknown): AppState {
   uniqueIds(events, "backup.events");
 
   const restored: AppState = { schemaVersion: 2, catalog, jobs, settings, events };
+  validatePositionLocks(restored);
   validateSchedule(restored);
   return restored;
 }
@@ -288,9 +290,13 @@ function validateJob(value: unknown, path: string): Job {
       throw invalid(`${path}.completionNote`, "is only valid for a completed job");
     }
   }
+  if (hasOwn(source,"positionLocked")) {
+    if(source.positionLocked!==true||status!=="pending")throw invalid(path,"invalid pending position lock");
+    result.positionLocked=true;
+  }
   if (hasOwn(source, "lockedSegments")) {
     const segments = arrayValue(source.lockedSegments, `${path}.lockedSegments`, MAX_SEGMENTS_PER_JOB);
-    if ((status === "pending" || status === "cancelled") && segments.length > 0) {
+    if (((status === "pending" && !result.positionLocked) || status === "cancelled") && segments.length > 0) {
       throw invalid(`${path}.lockedSegments`, "must be empty for a pending or cancelled job");
     }
     result.lockedSegments = segments.map((segment, index) =>

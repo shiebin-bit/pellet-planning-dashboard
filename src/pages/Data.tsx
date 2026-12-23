@@ -1,6 +1,7 @@
 import {quantityLabel,relativeDay} from '../lib/format';
 import { IssueReview } from '../components/IssueReview';
 import { OrderQuickEdit } from '../components/OrderQuickEdit';
+import { PasteOrders } from '../components/PasteOrders';
 import { ManualOrderButton, OrderVerification } from '../components/ManualOrder';
 import { TableDisplayControls, useTableDisplay } from '../components/TableDisplay';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ function OrderProgress({order, progress, compact}: {order: SourceOrderSummary; p
 export function DataPage() {
   const { storageMode, openImport, mutationLocked, hasConflict, canEdit } = useWorkspace();
   const [section,setSection]=useListState<'orders'|'reviews'>('data.section','orders');
-  return <div className="page data-page"><div className="page-heading"><div><h1>Orders</h1><p>Review customer orders, production progress, collections and imported differences.</p></div>{canEdit&&<div className="inventory-toolbar"><ManualOrderButton/><AutoPlanningButton/><button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={openImport}><Upload size={16}/>Import Excel</button></div>}</div>{storageMode === 'database' ? <><div className="order-views data-section-tabs" role="group" aria-label="Order data sections"><button aria-pressed={section==='orders'} onClick={()=>setSection('orders')}>Orders</button><button aria-pressed={section==='reviews'} onClick={()=>setSection('reviews')}>Import review queue</button></div>{section==='orders'?<DataBrowser/>:<ImportReviewQueue/>}</> : <div className="notice warning">Orders require the PostgreSQL workspace. Manual planning remains available offline.</div>}</div>;
+  return <div className="page data-page"><div className="page-heading"><div><h1>Orders</h1><p>Review customer orders, production progress, collections and imported differences.</p></div>{canEdit&&<div className="inventory-toolbar"><ManualOrderButton/><PasteOrders/><AutoPlanningButton/><button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={openImport}><Upload size={16}/>Import Excel</button></div>}</div>{storageMode === 'database' ? <><div className="order-views data-section-tabs" role="group" aria-label="Order data sections"><button aria-pressed={section==='orders'} onClick={()=>setSection('orders')}>Orders</button><button aria-pressed={section==='reviews'} onClick={()=>setSection('reviews')}>Import review queue</button></div>{section==='orders'?<DataBrowser/>:<ImportReviewQueue/>}</> : <div className="notice warning">Orders require the PostgreSQL workspace. Manual planning remains available offline.</div>}</div>;
 }
 
 export function DataBrowser({ onChoose, compact = false, chooseBlockedReason, initialSearch = '' }: { onChoose?: (order: SourceOrderSummary) => void; compact?: boolean; chooseBlockedReason?: (order: SourceOrderSummary) => string | null; initialSearch?: string }) {

@@ -3,7 +3,7 @@ import {inventoryRequest} from './inventoryApi';
 import {useWorkspace} from './workspace';
 
 export type IndexOrder={
-  id:string; doNo:string; shipToParty:string; soldToParty:string; deliveryDate:string;
+  id:string; doNo:string; originalDo?:string|null; quantity:number; shipToParty:string; soldToParty:string; deliveryDate:string;
   itemId:string; unit:'Bags'|'MT'; medication:string; fmrOmed:string; reserved:number;
 };
 type Snapshot={revision:number;orders:IndexOrder[]};

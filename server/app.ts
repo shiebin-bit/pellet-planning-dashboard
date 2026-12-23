@@ -134,6 +134,11 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.getJobProduction(id));
   }));
 
+  app.get('/api/performance/readiness',asyncRoute(async(request,response)=>{
+    const {from,to}=request.query;
+    if(typeof from!=='string'||typeof to!=='string'||!validDate(from)||!validDate(to)||from>to)throw badRequest('Select a valid date range.');
+    response.set('Cache-Control','no-store').json(await options.store.readinessHistory(from,to));
+  }));
   app.get("/api/inventory/order-index", asyncRoute(async (_request, response) => {
     response.set("Cache-Control","no-store").json(await options.store.getOrderIndex());
   }));
@@ -228,6 +233,11 @@ export function createApp(options: AppOptions): express.Express {
 
   // Everything below this point can calculate or persist business changes.
   app.use("/api", requireAdmin);
+  app.get('/api/planning/reoptimise',asyncRoute(async(request,response)=>{
+    const date=request.query.date;
+    if(typeof date!=='string'||!validDate(date))throw badRequest('Select a valid planning date.');
+    response.set('Cache-Control','no-store').json(await options.store.previewReoptimisation(date));
+  }));
   app.get("/api/orders/recent-manual", asyncRoute(async (request: AuthenticatedRequest, response) => {
     response.set("Cache-Control", "no-store").json(await options.store.recentManualOrders(request.authUser!.username));
   }));

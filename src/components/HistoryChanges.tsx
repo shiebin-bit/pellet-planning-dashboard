@@ -6,6 +6,7 @@ const LABELS: Record<string, string> = {
   date: 'Planning date', lineId: 'Production line', sequence: 'Line position', orderNo: 'Order reference',
   productCode: 'Product code', description: 'Description', bin: 'Destination bin', mode: 'Delivery mode',
   bagCount: 'Bag quantity', quantityMt: 'Planned quantity', remarks: 'Remarks', status: 'Status',
+  plannedStart:'Planned start', plannedEnd:'Planned finish',
   actualStart: 'Actual start', actualEnd: 'Actual end', actualQuantityMt: 'Actual output', completionNote: 'Completion note',
   binNeedsReview: 'Bin review required', 'issue.reason': 'Problem details', pauseState: 'Production state', pauseReason: 'Pause reason',
   'settings.siteName': 'Site name', 'settings.timeZone': 'Time zone', 'settings.dayStart': 'Planning day starts', 'settings.availableHours': 'Daily available hours',
@@ -21,7 +22,7 @@ export function historyValueLabel(field: string, value: string | number | boolea
   if (value === null || value === '') return 'Not set';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number') return new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 17 }).format(value) + (field === 'bagCount' ? ' bags' : ['quantityMt', 'actualQuantityMt'].includes(field) ? ' MT' : '');
-  if (['actualStart', 'actualEnd'].includes(field)) {
+  if (['actualStart', 'actualEnd', 'plannedStart', 'plannedEnd'].includes(field)) {
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return value;
     return toDateTimeInput(value).replace('T', ' ') + ':' + date.toISOString().slice(17, 23) + ' MYT';

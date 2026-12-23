@@ -26,7 +26,9 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-**Millplan 0.5.30** adds cross-date production search. Press **Ctrl+K** to find a DO, customer, product or material and jump to its batch. In **Quick entry**, review a late start or record downtime. In **Stock**, select a reserved quantity to see which orders hold it.
+**Millplan 0.5.31** adds **Lock position** on unstarted batches and **Planning board → More → Re-optimise** for reviewing a revised shift before saving. Use **Orders → Paste orders** to enter up to 200 WhatsApp or manual requests from Excel. **History → Performance** compares PM output, rates, downtime and documented order readiness.
+
+For cross-date production search, use the magnifying glass on the Planning board. Press **Ctrl+K** to find a DO, customer, product or material and jump to its batch. In **Quick entry**, review a late start or record downtime. In **Stock**, select a reserved quantity to see which orders hold it.
 
 Millplan lets planners compare three draft strategies using the same orders and capacity. Quick entry shows the current production pace and the next batches at risk. Shift handover prepares an editable note for copying or printing. Use **My account → Dashboard density** to fit more information on screen. The smaller Add order dialog also offers recent customer and product shortcuts.
 

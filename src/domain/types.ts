@@ -75,6 +75,8 @@ export interface Job {
   binNeedsReview: boolean;
   createdAt: string;
   updatedAt: string;
+  /** An operator pinned this pending batch. Start converts it to the normal execution lock. */
+  positionLocked?: true;
   lockedSegments?: ScheduleSegment[];
   /** Server projection of separately persisted future continuation capacity. */
   continuationPlan?: {

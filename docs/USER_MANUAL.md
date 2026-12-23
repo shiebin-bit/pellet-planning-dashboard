@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.30**
+**Updated for Millplan 0.5.31**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -219,6 +219,14 @@ Protected fields cannot be overwritten. Existing reservations, planning, output 
 
 Use the views **All orders**, **Needs production**, **Ready for pickup** and **Needs review**, together with search and the available date, packaging, status and import filters. Applied search and advanced filters appear as removable chips even when Advanced filters is collapsed. Select a chip to remove only that condition; this returns to page 1. Use **Clear filters** to reset the search, advanced conditions and order view if an expected order is not visible.
 
+### Paste multiple orders from Excel
+
+1. Select **Orders → Paste orders**. Choose WhatsApp or Manual for the batch and decide whether to reserve compatible stock.
+2. Copy one Excel row per order. Put **Customer, Product, Quantity, Unit, Issue Date** in the first five columns. The next four columns are optional, in order, **DO, Notes, Medication, FMR / OMED**. Leave unused middle cells empty.
+3. Paste into the text area. Use whole Bags or up to three decimals for MT. Dates may be DD/MM/YYYY or YYYY-MM-DD. A date such as 23 Dec uses the current year in Malaysia. Check the preview, especially around New Year.
+4. Correct highlighted cells in the text area. Use the full material code if a short product code matches multiple stock items. If the DO is empty Millplan assigns a reference. Similar orders without a DO require a distinct reference before proceeding.
+5. Select **Confirm orders**. The whole group saves together, up to 200 rows per paste. An invalid order leaves the entire group unsaved. Existing orders remain unchanged. Use **Import Excel** for SAP exports.
+
 ### Add a WhatsApp or manual request
 
 1. As an Admin, open **Orders > Add order**. Select **WhatsApp** or **Manual**. This records a request by hand. No messages are read from WhatsApp.
@@ -427,6 +435,20 @@ Before saving, check the calculated duration and any carry-over warning. Stock-l
 
 ## 8. Move, combine, split and copy cards
 
+### Lock a batch before rearranging the shift
+
+Open a scheduled, unstarted batch and choose **Orders → Lock position** in its details. The PM and planned intervals stay fixed, including changeover. Individual orders cannot be pulled from that batch. Dragging, editing, splitting, combining, cancellation and clearing the day respect the lock. Start still records the actual time and converts the position lock to the normal production record.
+
+Select **Unlock position** to let the scheduler recalculate the batch. A conflicting change to working hours, maintenance or production rates may require unlocking first. A position lock never starts a PM automatically.
+
+### Re-optimise existing production
+
+Choose the planning date, then **Planning board → More → Re-optimise**. Review the before and after times, PM changes, utilisation, late orders, changeovers and work beyond the shift. Late orders count distinct linked orders with a known Issue Date finishing beyond that date in Malaysia.
+
+The search tries alternative PMs and positions for eligible unstarted batches on the selected date. It considers remaining time, downtime, changeovers, rates and preferred PMs. Running, completed, locked, restricted and production-recorded batches stay fixed. The search has a work limit and can return a partial improvement or no improvement. It does not create batches for new demand. Use **Generate planning** for that.
+
+**Apply changes** saves the proposal as a group. Review destination bins after PM changes. A preview expires after ten minutes or a workspace change. Refresh the proposal to recalculate. Closing the preview leaves the schedule unchanged.
+
 ### Find a batch across dates
 
 Press **Ctrl+K** from the dashboard with other dialogs closed, or select the magnifying glass on the Planning board. Search by DO, customer, product or full material code. Cancelled batches are excluded. Select a result to jump to its planning date. Matching cards and linked order tiles stand out while other batches stay in place. Use the arrows to step through results and **Clear production search** to return to the normal view.
@@ -579,6 +601,16 @@ In **Production records**, combine search, planning dates, PM and status filters
 - Recorded actual output for completed tasks, with coverage showing how many completed tasks have an actual value.
 
 **Activity log** shows its own search/date-filtered activity count and available change details. Both tabs display **50 entries per page** with range and previous/next controls. Changing a filter or tab returns to the first page. Applied filters also appear as removable chips; select one to clear only that condition.
+
+### Performance
+
+Select **History → Performance** and choose the last 7 days, last 30 days or a date range. These dates are independent of the records and activity filters.
+
+- Production uses planning dates. Planned MT excludes cancelled work. Actual MT includes completed batches with recorded output. A dash means a measurement is unavailable.
+- Rates use total recorded MT divided by net hours of timed runs. They exclude pauses and net runs under one minute. Those short batches still contribute to actual MT. Hover over a daily bar for its rate.
+- Stop minutes combine elapsed unavailable periods with actual pauses. Overlapping minutes count once per PM. A stop affecting all four PMs counts for each line.
+- Readiness uses past Goods Issue Dates. Production receipts allocated to that order, stock reservations and collections can establish coverage. Orders still short and production-only orders documented as late count against the rate. Unverified cases, including late collections with no earlier proof, are listed separately. This is a measure of documented readiness. It cannot reconstruct missing historical stock allocations.
+- **Rate suggestions** always use the last 30 planning days, with at least three timed runs and three net hours on a PM. PM2 special-rate products are excluded. An Admin can review the figures and change rates in **Settings → Production rules**. The analysis never changes rates automatically.
 
 ### Export filtered History
 

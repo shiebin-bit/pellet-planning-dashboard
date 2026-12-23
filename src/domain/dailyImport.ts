@@ -40,6 +40,7 @@ export type DailyImportCommand =
   | { type: 'inventory.importStockReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
   | { type: 'inventory.importDailyReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
   | { type: 'data.importBatch'; inputs: SourceImportInput[]; decisions?: MatchDecision[] }
+  | { type:'data.pasteOrders'; rows:Extract<DailyImportCommand,{type:'data.createManualOrder'}>[] }
   | { type: 'data.createManualOrder'; origin: 'WhatsApp'|'Manual'; doNo: string; customer: string; itemId: string; quantity: number; issueDate: string; notes: string; useExistingStock: boolean; medication: string; fmrOmed: string }
   | { type: 'data.verifyOrder'; sourceOrderId: string; issueDate: string | null; reason: string }
   | { type: 'data.setPlanningControl'; sourceOrderId: string; action: PlanningControlAction; reason: string; stockAccounted?: boolean };
@@ -115,6 +116,18 @@ export function parseDailyImportCommand(value: unknown): DailyImportCommand {
     }
     if (!Array.isArray(root.inputs) || !root.inputs.length || root.inputs.length > 10) throw new Error('command.inputs must contain between 1 and 10 imports.');
     return { type, ...(decisions ? {decisions} : {}), inputs: root.inputs.map((entry, index) => sourceImport(entry, `command.inputs[${index}]`)) };
+  }
+  if(type==='data.pasteOrders'){
+    exact(root,['type','rows'],'command');
+    if(!Array.isArray(root.rows)||!root.rows.length||root.rows.length>200)throw new Error('Paste 1–200 orders at a time.');
+    const rows=root.rows.map(row=>{
+      if(row?.type!=='data.createManualOrder')throw new Error('Expected a manual order row.');
+      const parsed=parseDailyImportCommand(row);
+      if(parsed.type!=='data.createManualOrder')throw new Error('Invalid manual order.');
+      return parsed;
+    });
+    if(rows.some(row=>row.origin!==rows[0].origin||row.useExistingStock!==rows[0].useExistingStock))throw new Error('Select one source and stock option per paste.');
+    return {type,rows};
   }
   if (type === 'data.createManualOrder') {
     exact(root,['type','origin','doNo','customer','itemId','quantity','issueDate','notes','useExistingStock','medication','fmrOmed'],'command');

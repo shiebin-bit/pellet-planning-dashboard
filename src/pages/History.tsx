@@ -1,3 +1,4 @@
+import { Performance } from '../components/Performance';
 import { TableDisplayControls, useTableDisplay } from '../components/TableDisplay';
 import { getJobSourceAllocations } from '../domain/jobSources';
 import { productLabel } from '../lib/productLabel';
@@ -28,7 +29,7 @@ export function HistoryPage({onPrint}: {onPrint:(report:ProductionReport)=>void}
   const [exportSnapshot,setExportSnapshot]=useState<{report:ProductionReport;state:AppState}|null>(null);
   const display=useTableDisplay('history',[{id:'start',label:'Actual start',optional:true},{id:'end',label:'Actual end',optional:true}]);
   const now = useCurrentTime(state.jobs.some(isJobPaused));
-  const [tab, setTab] = useListState<'records' | 'activity'>('history.tab','records');
+  const [tab, setTab] = useListState<'records' | 'activity' | 'performance'>('history.tab','records');
   const [query, setQuery] = useListState('history.query','');
   const [from, setFrom] = useListState('history.from','');
   const [to, setTo] = useListState('history.to','');
@@ -78,9 +79,10 @@ export function HistoryPage({onPrint}: {onPrint:(report:ProductionReport)=>void}
       <div><span>COMPLETED TASKS</span><strong data-summary="completed">{completed.length}</strong></div>
       <div><span>PLANNED OUTPUT</span><strong data-summary="planned">{numberLabel(plannedMt)}<small> MT</small></strong><small className="history-coverage">Cancelled tasks excluded</small></div>
       <div><span>RECORDED ACTUAL OUTPUT</span><strong data-summary="actual">{actuals.length ? numberLabel(actualMt) : '—'}<small> MT</small></strong><small className="history-coverage">{actuals.length} / {completed.length} completed tasks recorded</small></div>
-    </div> : <p className="history-activity-summary" role="status"><strong>{events.length}</strong> matching activity entries · filtered by search and dates</p>}
+    </div> : tab==='performance'?null:<p className="history-activity-summary" role="status"><strong>{events.length}</strong> matching activity entries · filtered by search and dates</p>}
     <section className="panel">
-      <div className="tab-bar"><button aria-pressed={tab === 'records'} className={tab === 'records' ? 'active' : ''} onClick={() => changeFilter(() => setTab('records'))}>Production records<span>{state.jobs.length}</span></button><button aria-pressed={tab === 'activity'} className={tab === 'activity' ? 'active' : ''} onClick={() => changeFilter(() => setTab('activity'))}>Activity log<span>{state.events.length}</span></button></div>
+      <div className="tab-bar"><button aria-pressed={tab === 'records'} className={tab === 'records' ? 'active' : ''} onClick={() => changeFilter(() => setTab('records'))}>Production records<span>{state.jobs.length}</span></button><button aria-pressed={tab === 'activity'} className={tab === 'activity' ? 'active' : ''} onClick={() => changeFilter(() => setTab('activity'))}>Activity log<span>{state.events.length}</span></button><button aria-pressed={tab==='performance'} className={tab==='performance'?'active':''} onClick={()=>changeFilter(()=>setTab('performance'))}>Performance</button></div>
+      {tab==='performance'?<Performance/>:<>
       <div className="table-filters">
         <SearchInput value={query} onChange={value => changeFilter(() => setQuery(value))}/>
         <div className="filter-dates"><CalendarDays size={15}/><input type="date" aria-label="History from date" value={from} onChange={e => changeFilter(() => { const value = e.target.value; setFrom(value); if (value && to && value > to) setTo(value); })}/><span>—</span><input type="date" aria-label="History to date" value={to} min={from} onChange={e => changeFilter(() => { const value = e.target.value; setTo(value); if (value && from && value < from) setFrom(value); })}/></div>
@@ -93,7 +95,7 @@ export function HistoryPage({onPrint}: {onPrint:(report:ProductionReport)=>void}
       {tab === 'records' ? (records.length ? <RecordTable memoryKey="history.table" label="History table" resetKey={`${currentPage}-${from}-${to}-${line}-${status}-${query}`}><table {...display.tableProps}><thead><tr><th>PLANNING DATE</th><th>PRODUCT / ORDER</th><th>LINE</th><th>PLANNED / ACTUAL</th><th {...display.column('start')}>ACTUAL START</th><th {...display.column('end')}>ACTUAL END</th><th>STATUS</th><th/></tr></thead><tbody>{records.slice(offset, offset + PAGE_SIZE).map(job => <tr className="clickable-row" key={job.id} onClick={() => openJob(job.id)}><td className="table-key-date">{dateLabel(job.date, true)}</td><td><div className="product-cell"><i style={{ background: productColor(job.productCode) }}/><div><strong>{productLabel(job)}</strong><small>{job.orderNo || 'No order reference'}</small></div></div></td><td><span className="line-tag">{job.lineId}</span></td><td><HistoryQuantity job={job} now={now}/></td><td className="tabular muted" {...display.column('start')}>{fullDateTime(job.actualStart)}</td><td className="tabular muted" {...display.column('end')}>{fullDateTime(job.actualEnd)}</td><td><StatusBadge status={job.status} issue={!!job.issue} paused={isJobPaused(job)}/></td><td><button className="icon-button" aria-label={'View ' + job.productCode + ' record'} onClick={e => { e.stopPropagation(); openJob(job.id); }}><ArrowUpRight size={16}/></button></td></tr>)}</tbody></table></RecordTable> : <EmptyState title="No matching records" text="Try another line, date range, status or product reference."/>) :
         events.length ? <div className="activity-list">{events.slice(offset, offset + PAGE_SIZE).map(event => <div className="activity-event" key={event.id}><span className={'activity-dot ' + event.type}/><div><strong>{event.message}</strong><span>{fullDateTime(event.at)} · {event.type.replace(/[._-]+/g, ' ')}</span><HistoryChanges event={event}/></div>{event.jobId && state.jobs.some(job => job.id === event.jobId) && <button className="icon-button" onClick={() => openJob(event.jobId!)} aria-label="Open related production"><ArrowUpRight size={16}/></button>}</div>)}</div> : <EmptyState title="No matching activity" text="Try another search or date range."/>}
       <RecordPagination label="History" position="bottom" total={count} page={currentPage} onChange={setPage} itemLabel={tab === 'records' ? 'matching records' : 'matching events'}/>
-      <p className="history-export-note">Statistics include every matching record across all pages.</p>
+      <p className="history-export-note">Statistics include every matching record across all pages.</p></>}
     </section>
   </div>;
 }

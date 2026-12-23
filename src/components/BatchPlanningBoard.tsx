@@ -143,7 +143,7 @@ function BatchBox({job,metadata,disabled,active,overJob,allowed,onOpen,children}
     <header className="batch-box-header"><button type="button" className="batch-box-title" onClick={onOpen} aria-label={`Open ${productLabel(job)} batch on ${job.lineId}`}><strong>{productLabel(job)}</strong><span>{packagingLabel({unit:job.mode==='bags'?'Bags':'MT',bagWeightKg:job.bagWeightKgSnapshot,description:job.description})}</span></button><div className="batch-box-total"><strong>{batchQuantity(job)}</strong>{job.mode==='bags'&&<span>{numberLabel(job.quantityMt,3)} MT</span>}</div><button type="button" className="batch-grip" {...attributes} {...listeners} disabled={disabled||locked} aria-label={`Drag whole ${productLabel(job)} batch on ${job.lineId}`}>{locked?<LockKeyhole size={15}/>:<GripVertical size={18}/>}</button></header>
     <BatchPurpose job={job} metadata={metadata}/>
     <div className="batch-box-schedule"><span>{labelTime(job.plannedStart)}–{labelTime(job.plannedEnd)}</span><span>{durationLabel(job.durationMinutes,true)}</span></div>
-    <div className="batch-box-state"><StatusBadge status={job.status} issue={!!job.issue} paused={paused}/>{!allocations.length && <span>No linked orders</span>}</div>
+    <div className="batch-box-state">{job.positionLocked&&<strong>Position locked</strong>}<StatusBadge status={job.status} issue={!!job.issue} paused={paused}/>{!allocations.length && <span>No linked orders</span>}</div>
     <div className="batch-order-list">{children}</div>
     {!allocations.length&&job.orderNo&&<p className="batch-manual-note">{job.orderNo}</p>}
     {extra>0&&allocations.length>0&&<p className="batch-extra">Extra stock · {numberLabel(extra,job.mode==='bags'?0:3)} {job.mode==='bags'?'Bags':'MT'}</p>}

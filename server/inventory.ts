@@ -637,8 +637,9 @@ export async function getOrderIndex(pool: pg.Pool) {
     const revision=await workspaceRevision(client);
     const {rows}=await client.query<{
       id:string; do_no:string; customer:string; sold:string; issue:string; item_id:string;
-      medication:string; fmr_omed:string; unit:InventoryOrderProgress["unit"]; reserved:string;
+      medication:string; fmr_omed:string; unit:InventoryOrderProgress["unit"]; reserved:string; quantity:string; original_do:string|null;
     }>(`SELECT o.id,o.do_no,v.fields->>'shipToParty' AS customer,v.fields->>'soldToParty' AS sold,
+        v.fields->>'quantity' AS quantity,o.order_context->>'originalDo' AS original_do,
         io.due_date::text AS issue,io.item_id,i.unit,COALESCE(r.medication,io.medication) AS medication,
         COALESCE(r.fmr_omed,io.fmr_omed) AS fmr_omed,COALESCE(r.quantity_scaled,0)::text AS reserved
       FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id
@@ -648,7 +649,7 @@ export async function getOrderIndex(pool: pg.Pool) {
       WHERE o.workspace_id=1 ORDER BY io.due_date,o.do_no,o.id`);
     await client.query("COMMIT");
     return {revision,orders:rows.map(r=>({
-      id:r.id,doNo:r.do_no,shipToParty:r.customer||'',soldToParty:r.sold||'',deliveryDate:r.issue,
+      id:r.id,doNo:r.do_no,originalDo:r.original_do,quantity:Number(r.quantity),shipToParty:r.customer||'',soldToParty:r.sold||'',deliveryDate:r.issue,
       itemId:r.item_id,unit:r.unit,medication:r.medication,fmrOmed:r.fmr_omed,reserved:scaledToQuantity(r.unit,numeric(r.reserved)),
     }))};
   } catch(e) {

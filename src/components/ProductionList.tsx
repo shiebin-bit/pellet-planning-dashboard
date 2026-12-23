@@ -41,7 +41,7 @@ export function ProductionList({lines,start,end,date,settings,bagWeightKg,select
               <span className="production-list-quantity"><strong>{job.mode==='bags'?`${numberLabel(job.bagCount??0,0)} Bags`:`${quantityLabel(job.quantityMt)} MT`}</strong>{job.mode==='bags'&&<span>{quantityLabel(job.quantityMt)} MT</span>}</span>
               <span className="production-list-time">{labelTime(job.plannedStart)}–{labelTime(job.plannedEnd)}</span>
               <StatusBadge status={job.status} issue={!!job.issue} paused={paused}/>
-              <span className="production-list-reference"><BatchPurpose job={job}/>{!job.sourceOrderId&&!job.sourceAllocations?.length&&job.orderNo}{job.changeoverMinutes>0&&<span>Changeover {durationLabel(job.changeoverMinutes)}</span>}</span>
+              <span className="production-list-reference">{job.positionLocked&&<b>Position locked · </b>}<BatchPurpose job={job}/>{!job.sourceOrderId&&!job.sourceAllocations?.length&&job.orderNo}{job.changeoverMinutes>0&&<span>Changeover {durationLabel(job.changeoverMinutes)}</span>}</span>
               {job.inventoryItemId && (job.status === 'running' || job.status === 'completed') && <span className="production-list-live"><LiveProduction jobId={job.id} compact/></span>}
               <ArrowUpRight className="production-list-arrow" size={16}/>
             </button>

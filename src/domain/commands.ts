@@ -30,6 +30,7 @@ import type { CreateJobFromSourceInput, CreateJobFromSourcesInput, PortableWorks
 import { parseInventoryCommand, type InventoryCommand, type PortableWorkspaceBackupV4 } from './inventoryTypes';
 import { parseImportReviewCommand, type ImportReviewCommand } from './importReview';
 import type { PortableWorkspaceBackupV5 } from './productionProgress';
+import { setPositionLock } from './engine';
 import { parseDailyImportCommand, type DailyImportCommand } from './dailyImport';
 
 export interface SplitPendingGroup {
@@ -67,6 +68,8 @@ export type Command =
   | { type: "job.create"; input: JobInput }
   | { type: "job.update"; jobId: string; patch: Partial<JobInput> }
   | { type: "job.move"; jobId: string; toLineId: LineId; beforeJobId?: string }
+  | { type:'job.positionLock'; jobId:string; locked:boolean }
+  | { type:'planning.reoptimise'; date:string; asOf:string; signature:string }
   | { type: "job.start"; jobId: string }
   | { type: "job.startEarlier"; jobId: string; actualStart: string; reason:string }
   | { type: "job.correctActualTimes"; jobId: string; actualStart: string; actualEnd?: string; reason: string }
@@ -128,6 +131,7 @@ export function executeCommand(
   switch (command.type) {
     case "job.create": return createJob(state, command.input);
     case "job.update": return updateJob(state, command.jobId, command.patch);
+    case "job.positionLock": return setPositionLock(state,command.jobId,command.locked,context.nowIso??new Date().toISOString());
     case "job.move": return moveJob(state, command.jobId, command.toLineId, command.beforeJobId, context.nowIso ?? new Date().toISOString());
     case "job.startEarlier": {
       const now=context.nowIso ?? new Date().toISOString();
@@ -218,6 +222,7 @@ export function parseCommand(value: unknown): Command {
     }
     case 'inventory.importStockReports':
     case 'inventory.importDailyReports':
+    case 'data.pasteOrders':
     case 'data.createManualOrder':
     case 'data.quickEdit':
     case 'data.reviewSchedule':
@@ -321,6 +326,12 @@ export function parseCommand(value: unknown): Command {
     case "job.resume":
       exact(source, ["type", "jobId"], "command");
       return { type, jobId: id(source.jobId, "command.jobId") };
+    case 'job.positionLock':
+      exact(source,['type','jobId','locked'],'command');
+      return {type,jobId:id(source.jobId,'jobId'),locked:boolean(source.locked,'locked')};
+    case 'planning.reoptimise':
+      exact(source,['type','date','asOf','signature'],'command');
+      return {type,date:date(source.date,'date'),asOf:timestamp(source.asOf,'asOf'),signature:trimmedText(source.signature,'signature',64)};
     case "job.clearPendingDay":
       exact(source, ["type", "date"], "command");
       return { type, date: date(source.date, "command.date") };

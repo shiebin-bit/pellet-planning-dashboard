@@ -26,6 +26,7 @@ export async function buildCarryoverPlanningContext(client:pg.PoolClient,state:A
     }else priority={target_date:job.date,admission_ordinal:job.sequence,planning_control:'active'};
     const posted=await postedNative(client,job,state.settings.bagWeightKg);
     const movementHistory=await productionMovementHistory(client,job.id);
+    if(job.positionLocked)continue;
     const locked=job.lockedSegments?.length??0;
     if(job.date<today&&job.status==='pending'&&!job.actualStart&&!locked&&!movementHistory){
       seen.add(job.id);candidates.push(candidate(job,'reschedule',nativeTotal(job),priority));continue;

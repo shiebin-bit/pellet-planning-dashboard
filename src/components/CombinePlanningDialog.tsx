@@ -25,7 +25,7 @@ export function CombinePlanningDialog({onClose, anchorJobId, onSaved}: {onClose:
   const [failed, setFailed] = useState(false);
   const retry = useRef(confirmedRetry?.nonce ?? 0);
   useEffect(() => {if (confirmedRetry && confirmedRetry.nonce > retry.current && confirmedRetry.type === 'job.combinePending') onClose();}, [confirmedRetry?.nonce]);
-  const candidates = anchorJobId ? anchor ? getCompatiblePendingJobs(state.jobs, anchor) : [] : state.jobs.filter(job => job.date === date && job.status === 'pending' && getJobSourceAllocations(job).length > 0).sort((a,b) => a.lineId.localeCompare(b.lineId) || a.sequence - b.sequence || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const candidates = anchorJobId ? anchor ? getCompatiblePendingJobs(state.jobs, anchor) : [] : state.jobs.filter(job => job.date === date && job.status === 'pending' && !job.positionLocked && getJobSourceAllocations(job).length > 0).sort((a,b) => a.lineId.localeCompare(b.lineId) || a.sequence - b.sequence || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const {metadata, loading, failed: metadataFailed, retry: retryMetadata} = useOrderMetadata(candidates, storageMode === 'database');
   const first = candidates.find(job => selected.includes(job.id));
   const picked = candidates.filter(job => selected.includes(job.id));

@@ -374,7 +374,7 @@ export function startJob(
   const jobs = state.jobs.map((job) =>
     job.id === id
       ? {
-          ...job,
+          ...withoutPositionFlag(job),
           status: "running" as const,
           actualStart: startedAt,
           actualEnd: null,
@@ -1478,6 +1478,12 @@ function scheduleState(state: AppState): ScheduleResult {
         : 0;
 
       if (job.lockedSegments && job.lockedSegments.length > 0) {
+        if (job.positionLocked) {
+          const first = job.lockedSegments[0].start;
+          const cleanup = minutesForKind(job.lockedSegments, 'changeover');
+          if ((cursor !== null && cursor > first + .001) || cleanup + .0001 < changeoverMinutes)
+            throw new Error(lineId+' · '+job.productCode+' is locked. Allow room for the previous batch and changeover, or unlock it first.');
+        }
         segments = job.lockedSegments
           .filter((segment) => segment.lineId === lineId)
           .map((segment) => ({ ...segment, jobId: job.id }))
@@ -1676,6 +1682,7 @@ function finalizeMutation(
 }
 
 function validateFutureDayCollisions(state: AppState): void {
+  validatePositionLocks(state);
   const scheduled = scheduleState(state);
   for (const lineId of LINE_IDS) {
     const segments = scheduled.byLine[lineId].flatMap(job => job.segments).sort(compareSegments);
@@ -1901,7 +1908,47 @@ function jobFrom(jobs: Job[], id: string): Job {
   return job;
 }
 
+function withoutPositionFlag(job:Job) {
+  const {positionLocked:_pin,...rest}=job;
+  return rest;
+}
+
+export function setPositionLock(state:AppState,id:string,lock:boolean,nowIso:string):AppState {
+  const job=requireJob(state,id);
+  if(job.status!=='pending'||job.actualStart||job.continuationPlan||job.actualQuantityMt!=null||!!job.positionLocked===lock)
+    throw new Error('Only unstarted production without receipts can change position lock.');
+  const scheduled=scheduleState(state).byId.get(id);
+  if(!scheduled?.segments.some(s=>s.kind==='production'))throw new Error('Schedule this card before locking it.');
+  const changed:Job={...withoutPositionFlag(job),updatedAt:nowIso};
+  if(lock){changed.positionLocked=true;changed.lockedSegments=scheduled.segments.map(s=>({...s}));}
+  else delete changed.lockedSegments;
+  return finalizeMutation(state,state.jobs.map(j=>j.id===id?changed:j),event(
+    lock?'job.positionLocked':'job.positionUnlocked',
+    (lock?'Locked ':'Unlocked ')+job.productCode+' on '+job.lineId+' · '+job.date,id,nowIso));
+}
+
+// Check each saved interval against its actual dated PM window, including overnight shifts.
+export function validatePositionLocks(state:AppState) {
+  for(const job of state.jobs){
+    if(!job.positionLocked)continue;
+    const segments=job.lockedSegments??[];
+    const message=job.lineId+' · '+job.productCode+' has a locked position. Check working hours, downtime and rate, or unlock it first.';
+    if(job.status!=='pending'||job.actualStart||job.continuationPlan||job.actualQuantityMt!=null||!segments.length||
+      Math.abs(minutesForKind(segments,'production')-job.quantityMt/getRate(state.settings,job.lineId,job.productCode)*60)>.001)
+      throw new Error(message);
+    let last=Math.max(businessDayStart(job.date,getWorkingHoursForDate(state.settings,job.date,job.lineId).dayStart),Date.parse(job.notBefore??'1970-01-01'));
+    for(const s of segments){
+      const date=malaysiaDateAt(new Date(s.start).toISOString());
+      if(s.start<last-.001||s.lineId!==job.lineId||s.jobId!==job.id||
+        ![date,addDays(date,-1)].some(day=>day>=job.date&&getAvailableIntervals(state.settings,job.lineId,day)
+          .some(i=>s.start>=i.start-.001&&s.end<=i.end+.001)))throw new Error(message);
+      last=s.end;
+    }
+  }
+}
+
 function requirePending(job: Job, action: string): void {
+  if (job.positionLocked && action !== 'start') throw new Error('Unlock the production position before changing this batch.');
   if (job.status !== "pending") {
     const wording: Record<string, string> = {
       edit: "edited",
