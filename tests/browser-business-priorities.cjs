@@ -67,7 +67,14 @@ const item = (materialCode,unit,strategy,targetQuantity,closing,medication='') =
     assert.equal(await page.getByLabel('Issue date to',{exact:true}).inputValue(),day(-1));
     assert.equal(await page.getByRole('button',{name:'Needs production',exact:true}).getAttribute('aria-pressed'),'true');
     assert.match(await page.getByRole('navigation',{name:'Order data pages'}).innerText(),/Page 1 of 2/);
+    await page.getByLabel('Select active orders on this page').check();
+    const dock=page.getByLabel('Selected order actions');
+    assert.match(await dock.innerText(),/50 selected/);
     await page.getByRole('button',{name:'Next',exact:true}).click();await wait(async()=>await page.locator('.orders-table tbody tr').count()===1);
+    assert.match(await dock.innerText(),/50 selected/);
+    await dock.getByText('Select all matching active').click();
+    await wait(async()=>/51 selected/.test(await dock.innerText()));
+    await dock.getByText('Clear selection').click();
     await openOverview();await priority('overdueToPlan').click();await wait(async()=>await page.locator('.orders-table tbody tr').count()===50);
     assert.match(await page.locator('.data-pagination').innerText(),/1–50 of 51 orders/);
     await page.evaluate(()=>scrollTo(0,0));

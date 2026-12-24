@@ -27,20 +27,20 @@ function readPreferences(key:string):DraftPreferences {
 }
 
 /** A local draft is separate from production. Its exact pending request survives a reload. */
-export function usePlanningDraft(onClose: () => void) {
+export function usePlanningDraft(onClose: () => void, initialOrders?:InventoryOrderProgress[]) {
   const { date, revision, workspaceUpdatedAt, refresh, resolveConflict, commitPrepared, confirmedRetry, rejectedRetry, mutationLocked, setDate, navigate, notify } = useWorkspace();
   const {user}=useAuth();
   const preferenceKey='millplan-ui.plan-options.v1.'+(user?.id??'local');
   const [initial] = useState(() => readPlanningDraft(storage));
   const initialSaved = initial.ok ? initial.value.draft : null;
   const start = date < localDate() ? localDate() : date;
-  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], ...readPreferences(preferenceKey) });
+  const [ui, setUi] = useState<PlanningDraftUiState>(() => initialSaved?.pendingCommit ? initialSaved.ui : { from: start, to: new Date(Date.parse(start + 'T12:00:00Z') + 3 * 86400000).toISOString().slice(0, 10), issueDates: [], ...readPreferences(preferenceKey), ...(initialOrders?{issueDates:[...new Set(initialOrders.map(row=>row.dueDate))].sort(),sourceOrderIds:initialOrders.map(row=>row.sourceOrderId),includeStockReplenishment:false}:{}) });
   const [criteriaMigrationRequired, setCriteriaMigrationRequired] = useState(initialSaved?.pendingCommit ? initialSaved.criteriaMigrationRequired : false);
   const [eligibleOrders, setEligibleOrders] = useState<InventoryOrderProgress[]>([]);
   const [eligibleOrderRevision, setEligibleOrderRevision] = useState<number | null>(null);
   const [eligibleOrdersLoading, setEligibleOrdersLoading] = useState(true);
   const [eligibleOrdersError, setEligibleOrdersError] = useState('');
-  const initialDateSeeded = useRef(!!initialSaved?.pendingCommit);
+  const initialDateSeeded = useRef(!!initialOrders||!!initialSaved?.pendingCommit);
   const [stored, setStored] = useState(initialSaved);
   const storedRef = useRef(stored); storedRef.current = stored;
   const [preview, setPreview] = useState<InventoryDraftPreview | null>(initialSaved?.pendingCommit ? initialSaved.preview : null);

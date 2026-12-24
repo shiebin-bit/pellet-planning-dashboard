@@ -55,6 +55,19 @@
   color: var(--action);
   box-shadow: none;
 }
+.timeline-tools {display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0 0 8px;color:var(--muted);font-size:13px}
+.timeline-tools button {display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:4px 9px;min-height:31px;border:1px solid var(--border);border-radius:4px;background:var(--surface);font-weight:600;color:var(--text)}
+.timeline-tools button:is([aria-pressed=true],:hover):not(:disabled){color:var(--action);background:var(--action-soft);border-color:var(--action)}
+.timeline-tools button:disabled {opacity:.5}
+.timeline-tools output {text-align:center;min-width:48px;font-variant-numeric:tabular-nums}
+.timeline-tools small {margin-left:6px}
+.timeline-viewport {max-width:100%;min-width:0}
+.timeline-viewport.zoomed {overflow-x:auto;cursor:grab;user-select:none;overscroll-behavior-x:contain}
+.timeline-viewport.panning {cursor:grabbing}
+.timeline-viewport.zoomed .hplan-board {overflow:clip;isolation:isolate}
+.timeline-viewport.zoomed :is(.hplan-axis-label,.hplan-line-label) {position:sticky;left:0;z-index:8;background:#f5f7f9;box-shadow:1px 0 var(--border)}
+.timeline-viewport.zoomed .hplan-line-label.is-over {background:var(--action-soft)}
+@media(max-width:600px){.timeline-tools{gap:3px}.timeline-tools button{padding:4px 6px}.timeline-tools small{display:none}}
 .hplan-board {
   display: grid;
   grid-template-columns: clamp(82px,10.5vw,132px) minmax(0,1fr);

@@ -68,7 +68,7 @@ export function InventoryOrderPicker({
 
   return <section className="inventory-order-picker" aria-labelledby="eligible-orders-title" data-testid="inventory-issue-date-picker">
     <div className="inventory-order-picker-heading">
-      <div><h3 id="eligible-orders-title"><button type="button" className="inventory-order-picker-toggle" aria-expanded={open} aria-controls="eligible-orders-content" onClick={() => setOpen(value => !value)}>Goods Issue Date</button></h3><p>Select non-consecutive dates, then optionally exclude individual orders. Changing dates resets order selection to all matching orders.</p></div>
+      <div><h3 id="eligible-orders-title"><button type="button" className="inventory-order-picker-toggle" aria-expanded={open} aria-controls="eligible-orders-content" onClick={() => setOpen(value => !value)}>Goods Issue Date</button></h3><p>Select non-consecutive dates, then optionally exclude individual orders. Adding dates includes their eligible orders and keeps your exclusions. Use All matching to reset.</p></div>
       <button type="button" className="button secondary" disabled={disabled || loading} onClick={onRefresh}><RefreshCw size={15}/>{loading ? 'Refreshing…' : 'Refresh eligible orders'}</button>
     </div>
     <div id="eligible-orders-content" hidden={!open}>

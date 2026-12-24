@@ -1,6 +1,8 @@
 import {History as VersionIcon} from 'lucide-react';
 import {VersionDialog} from '../components/ShiftOperations';
-import { IssueReview, useIssueDates } from '../components/IssueReview';
+import {useTimelineZoom} from '../components/TimelineZoom';
+import {SourceOrderDetails} from './Data';
+import { IssueReview, useIssueDates, useBlockedOrders } from '../components/IssueReview';
 import { issueChanges } from '../domain/orderSchedule';
 import { BatchPurpose, purposeText } from '../components/BatchPurpose';
 import { ReoptimiseDialog } from '../components/ReoptimiseDialog';
@@ -110,11 +112,12 @@ export function Planning() {
   const latestEnd = Math.max(board.end, ...jobs.map(job => job.plannedEnd ?? board.end));
   const dayHours = (board.end - board.start) / 3_600_000;
   const fullHours = Math.min(168, Math.max(dayHours, Math.ceil((latestEnd - board.start) / 3_600_000)));
-  const planningRange = fullHours > dayHours && <div className="hplan-range" role="group" aria-label="Planning range"><button type="button" className={range === 'day' ? 'active' : ''} aria-pressed={range === 'day'} onClick={() => setRange('day')}>Day</button><button type="button" className={range === 'full' ? 'active' : ''} aria-pressed={range === 'full'} onClick={() => setRange('full')}>Full plan</button></div>;
+  const planningRange = fullHours > dayHours && <div className="hplan-range" role="group" aria-label="Planning range"><button type="button" className={range === 'day' ? 'active' : ''} aria-pressed={range === 'day'} onClick={() => {zoom.reset();setRange('day');}}>Day</button><button type="button" className={range === 'full' ? 'active' : ''} aria-pressed={range === 'full'} onClick={() => {zoom.reset();setRange('full');}}>Full plan</button></div>;
   const hours = range === 'full' ? fullHours : dayHours;
   const windowEnd = board.start + hours * 3_600_000;
-  const ticks = getTicks(hours);
   const { now } = useLiveProduction();
+  const zoom=useTimelineZoom(board.start,hours,now,!listView,()=>setRange('day'));
+  const ticks = getTicks(hours,zoom.scale);
 
   function dragName(item: Active) {
     const job = jobs.find(job => job.id === item.data.current?.jobId);
@@ -192,8 +195,10 @@ export function Planning() {
 
     <MatchStrip view={view} full={range==='full'} expand={()=>setRange('full')}/>
     <IssueReview dates={issueDates}/>
+    <BlockedOrders jobs={jobs}/>
     {smallScreen&&<div className="planning-mobile-view">{viewSwitch}{planningRange}<p className={listView ? 'sr-only' : undefined}>{listView?'Tap a card for details and moves.':'Hold a not-started card, then drag to move it.'}</p></div>}
     {view==='timeline'&&orderTransfer.feedbackNode}
+    {!listView&&zoom.controls}
     {listView?<ProductionList lines={board.lines} start={board.start} end={windowEnd} date={board.date} settings={state.settings} bagWeightKg={state.settings.bagWeightKg} selectedId={selectedId} disabled={mutationLocked||hasConflict||!canEdit} onOpen={openJob} onAdd={openInput}/>:<DndContext sensors={sensors} collisionDetection={collision} accessibility={{
       screenReaderInstructions: { draggable: 'Press Enter to open production details. Press Space to pick up a card, arrow keys to move, Space to drop, or Escape to cancel. On a touch screen, hold the card briefly before dragging.' },
       announcements: {
@@ -204,11 +209,12 @@ export function Planning() {
       },
     }} onDragStart={event => {if(!canEdit)return;orderTransfer.clearFeedback();setActiveId(String(event.active.data.current?.jobId ?? event.active.id));setActiveOrderId(event.active.data.current?.sourceOrderId??null);}} onDragCancel={() => {setActiveId(null);setActiveOrderId(null);}} onDragEnd={onDragEnd}>
       <TimelineOrders.Provider value={{active:activeId?{kind:activeOrderId?'order':'batch',jobId:activeId,...(activeOrderId?{sourceOrderId:activeOrderId}:{})}:null,disabled:mutationLocked||hasConflict||!canEdit,metadata,openMove:orderTransfer.openMove,showOrders:setOrderListId}}>
-      <section className={`hplan-board hplan-nested ${jobs.some(job=>getJobSourceAllocations(job).length)?'has-order-cards':''}`} data-board-range={range} aria-label={`${hours}-hour production plan`}>
+      <div {...zoom.props}>
+      <section style={{width:zoom.width}} className={`hplan-board hplan-nested ${jobs.some(job=>getJobSourceAllocations(job).length)?'has-order-cards':''}`} data-board-range={range} aria-label={`${hours}-hour production plan`}>
         <div className="hplan-axis-label"><strong>MYT</strong><span>UTC+8</span></div>
         <div className="hplan-axis" aria-hidden="true">{ticks.map(hour => <div key={hour} className={`hplan-axis-tick${hour === 0 ? ' is-start' : hour === hours ? ' is-end' : ''}`} style={{ left: `${hour / hours * 100}%` }}><span>{timeLabel(board.start + hour * 3_600_000)}</span>{hour >= 24 && hour % 24 === 0 && <small>+{hour / 24}d</small>}</div>)}<PlanningNow now={now} start={board.start} end={windowEnd} label/></div>
-        {board.lines.map(line => <LineRow key={line.lineId} line={line} start={board.start} end={windowEnd} hours={hours} settings={state.settings} activeId={activeId} selectedId={selectedId} onOpen={openJob} onAdd={openInput} canEdit={canEdit} now={now}/>) }
-      </section>
+        {board.lines.map(line => <LineRow ticks={ticks} key={line.lineId} line={line} start={board.start} end={windowEnd} hours={hours} settings={state.settings} activeId={activeId} selectedId={selectedId} onOpen={openJob} onAdd={openInput} canEdit={canEdit} now={now}/>) }
+      </section></div>
       </TimelineOrders.Provider>
       <DragOverlay dropAnimation={null}>{active ? <div className={`hplan-drag-card ${active.issue ? 'issue' : active.status}`}><GripVertical size={17}/><div><strong>{activeOrder?`DO ${activeOrder.sourceSnapshot.doNo}`:productLabel(active)}</strong><span>{activeOrder?`${numberLabel(activeOrder.plannedQuantity,activeOrder.sourceSnapshot.unit==='Bags'?0:3)} ${activeOrder.sourceSnapshot.unit}`:`${numberLabel(active.quantityMt)} MT`}</span></div><small>{active.lineId}</small></div> : null}</DragOverlay>
     </DndContext>}
@@ -219,8 +225,17 @@ export function Planning() {
   </div>;
 }
 
-function LineRow({ line, start, end, hours, settings, activeId, selectedId, onOpen, onAdd, canEdit, now }: {
-  line: LineSchedule; start: number; end: number; hours: number; settings: Settings;
+function BlockedOrders({jobs}:{jobs:ScheduledJob[]}){
+  const blocked=useBlockedOrders();
+  const [id,setId]=useState('');
+  const links=jobs.flatMap(job=>getJobSourceAllocations(job).filter(row=>blocked.has(row.sourceOrderId)&&['pending','running'].includes(job.status)).map(row=>({job,row})));
+  if(!links.length&&!id)return null;
+  return <div className="notice warning">Review linked orders before starting production. {links.map(({job,row})=><button key={job.id+row.sourceOrderId} type="button" className="text-link" onClick={()=>setId(row.sourceOrderId)}>{job.lineId} · {row.sourceSnapshot.doNo} ({blocked.get(row.sourceOrderId)})</button>)}
+    {id&&<SourceOrderDetails orderId={id} onClose={()=>setId('')} returnLabel="Back to planning"/>}</div>;
+}
+
+function LineRow({ ticks, line, start, end, hours, settings, activeId, selectedId, onOpen, onAdd, canEdit, now }: {
+  ticks:number[]; line: LineSchedule; start: number; end: number; hours: number; settings: Settings;
   now: number;
   activeId: string | null; selectedId: string | null;
   onOpen: (id: string) => void; onAdd: (lineId?: LineId) => void; canEdit: boolean;
@@ -234,7 +249,7 @@ function LineRow({ line, start, end, hours, settings, activeId, selectedId, onOp
     <div ref={labelRef} data-line-label={line.lineId} className={`hplan-line-label ${line.workingWindow.source === 'override' ? 'has-hours-override' : ''} ${isTarget ? 'is-over' : ''}`}><div><strong>{line.lineId}</strong>{canEdit&&<button type="button" onClick={() => onAdd(line.lineId)} aria-label={`Add production to ${line.lineId}`}><Plus size={15}/></button>}</div><span>{numberLabel(line.plannedMt)} MT</span><small>{line.utilisation === null ? '—' : `${numberLabel(line.utilisation * 100, 0)}% planned`}</small>{line.workingWindow.source === 'override' && <small className="hplan-hours-override" title="Working-hours exception for this date">{line.workingWindow.end === line.workingWindow.start ? 'Closed · exception' : `${timeLabel(line.workingWindow.start)}–${timeLabel(line.workingWindow.end)} · exception`}</small>}</div>
     <div ref={setNodeRef} data-line-id={line.lineId} className={`hplan-track ${isTarget ? 'is-over' : ''}`} aria-label={`${line.lineId} timeline`}>
       <PlanningNow now={now} start={start} end={end}/>
-      {getTicks(hours).map(hour => <span key={hour} className={`hplan-gridline ${hour > 0 && hour % 24 === 0 ? 'day-boundary' : ''}`} style={{ left: `${hour / hours * 100}%` }}/>) }
+      {ticks.map(hour => <span key={hour} className={`hplan-gridline ${hour > 0 && hour % 24 === 0 ? 'day-boundary' : ''}`} style={{ left: `${hour / hours * 100}%` }}/>) }
       {nonWorkingWindows(settings,line.lineId,start,end).map(interval => <BackgroundInterval key={`off-${interval.start}`} className="hplan-off-hours" interval={interval} start={start} end={end} title="Outside available hours"/>)}
       {settings.downtime.filter(item => item.lineId === line.lineId || item.lineId === 'all').map(item => <BackgroundInterval key={item.id} className="hplan-downtime" interval={downtimeRange(item, getWorkingHoursForDate(settings,item.date,line.lineId).dayStart)} start={start} end={end} title={`Unavailable · ${item.reason}`}/>) }
       {line.jobs.map(job => <JobSegments key={job.id} job={job} start={start} end={end} activeId={activeId} selected={selectedId === job.id} onOpen={() => onOpen(job.id)}/>) }
@@ -321,10 +336,14 @@ function intervalStyle(intervalStart: number, intervalEnd: number, start: number
   return { left: `${(intervalStart - start) / span * 100}%`, width: `${(intervalEnd - intervalStart) / span * 100}%` };
 }
 
-function getTicks(hours: number) {
-  const interval = hours <= 24 ? 3 : hours <= 48 ? 6 : 12;
+function getTicks(hours: number,scale=1) {
+  const visible=hours/scale;
+  const interval = visible <= 4 ? 0.5 : visible <= 8 ? 1 : visible <= 24 ? 3 : visible <= 48 ? 6 : 12;
   const ticks = Array.from({ length: Math.floor(hours / interval) + 1 }, (_, index) => index * interval);
-  if (ticks.at(-1) !== hours) ticks.push(hours);
+  if(ticks.at(-1)!==hours){
+    if(ticks.length>1 && hours - ticks[ticks.length-1] < interval*0.55)ticks.pop();
+    ticks.push(hours);
+  }
   return ticks;
 }
 

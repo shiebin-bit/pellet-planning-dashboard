@@ -21,7 +21,9 @@ async function command(value){const ws=await json('/api/workspace');const r=awai
   browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath())?{channel:'chrome'}:{})});
   const page=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'Asia/Kuala_Lumpur'});page.setDefaultTimeout(15000);page.on('dialog',dialog=>dialog.accept());
   const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.clock.install({time:new Date()});await page.goto(base+'/#/data');
-  const ready=page.locator('.source-table tbody tr').filter({hasText:'FICTION-STOCK-READY'});await ready.getByText('Stock ready',{exact:true}).first().waitFor();
+  const ready=page.locator('.source-table tbody tr').filter({hasText:'FICTION-STOCK-READY'});await ready.getByText('Ready for pickup',{exact:true}).first().waitFor();
+  assert.equal(await ready.getByRole('progressbar',{name:'Ready FICTION-STOCK-READY'}).evaluate(el=>el.value/el.max),1);
+  assert.equal(await ready.getByRole('progressbar',{name:'Collected FICTION-STOCK-READY'}).evaluate(el=>el.value),0);
   assert.match(await ready.innerText(),/Covered by stock/);assert.doesNotMatch(await ready.innerText(),/External complete|Already processed/);
   assert.match(await page.getByLabel('Filtered order summary').innerText(),/Stock ready \/ completed\s+1 \/ 0/);
   await page.getByRole('button',{name:'Advanced filters',exact:true}).click();await page.getByRole('combobox',{name:/^Production/}).selectOption('stock-ready');

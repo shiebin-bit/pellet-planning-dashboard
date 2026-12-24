@@ -143,7 +143,7 @@ export async function importSourceBatch(client: pg.PoolClient, state: AppState, 
   return next;
 }
 
-export async function setPlanningControl(client: pg.PoolClient, state: AppState, sourceOrderId: string, action: PlanningControlAction, reason: string, stockAccounted: boolean | undefined, nowIso: string): Promise<AppState> {
+export async function setPlanningControl(client: pg.PoolClient, state: AppState, sourceOrderId: string, action: PlanningControlAction, reason: string, stockAccounted: boolean | undefined, nowIso: string, deferReservations=false): Promise<AppState> {
   if (!reason.trim()) throw new ApiError(400, 'PLANNING_CONTROL_REASON_REQUIRED', 'A reason is required.');
   const current = await client.query<{ planning_control: PlanningControl; historical_status: 'pending'|'done'|'out' }>(
     'SELECT planning_control,historical_status FROM inventory_orders WHERE source_order_id=$1 FOR UPDATE', [sourceOrderId]);
@@ -160,7 +160,7 @@ export async function setPlanningControl(client: pg.PoolClient, state: AppState,
     [sourceOrderId, after, reason.trim(), nowIso, status, false]);
   await client.query(`INSERT INTO planning_control_events(id,workspace_id,source_order_id,action,before_control,after_control,reason,occurred_at) VALUES($1,1,$2,$3,$4,$5,$6,$7::timestamptz)`,
     [`control-${randomUUID()}`, sourceOrderId, action, before, after, reason.trim(), nowIso]);
-  await recalculateReservations(client, nowIso);
+  if(!deferReservations)await recalculateReservations(client, nowIso);
   return appendEvent(state, nowIso, 'data.planning-control.changed', `Updated planning control: ${reason.trim()}`);
 }
 

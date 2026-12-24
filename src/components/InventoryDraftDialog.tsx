@@ -30,9 +30,27 @@ export function AutoPlanningButton() {
   const [open, setOpen] = useState(false);
   return <>{canEdit&&<><button className="button secondary" disabled={storageMode !== 'database' || mutationLocked} onClick={() => setOpen(true)}><CalendarRange size={16}/>Generate planning</button>{open && createPortal(<InventoryDraftDialog onClose={() => setOpen(false)}/>,document.body)}</>}</>;
 }
-export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
+export function InventoryDraftDialog({ onClose,initialOrders }: { onClose: () => void;initialOrders?:import('../domain/inventoryTypes').InventoryOrderProgress[] }) {
   const { state, mutationLocked, hasConflict, toast, refresh, navigate } = useWorkspace();
-  const draft = usePlanningDraft(onClose);
+  const draft = usePlanningDraft(onClose,initialOrders);
+  const excluded=useRef(new Set<string>());
+  function changeIssueDates(dates:string[]){
+    const ids=draft.ui.sourceOrderIds;
+    if(!ids){draft.changeUi({issueDates:dates});return;}
+    const selected=new Set(ids);
+    const previous=new Set(draft.ui.issueDates);
+    const wanted=new Set(dates);
+    const next:string[]=[];
+    for(const row of draft.eligibleOrders){
+      if(!row.planningEligible)continue;
+      if(previous.has(row.dueDate)){
+        if(selected.has(row.sourceOrderId))excluded.current.delete(row.sourceOrderId);
+        else excluded.current.add(row.sourceOrderId);
+      }
+      if(wanted.has(row.dueDate)&&!excluded.current.has(row.sourceOrderId))next.push(row.sourceOrderId);
+    }
+    draft.changeUi({issueDates:dates,sourceOrderIds:next});
+  }
   const { ui: { from, to, issueDates, sourceOrderIds, planningMode, includeStockReplenishment, combineSameProduct }, preview, jobs, setJobs, error, busy } = draft;
   const [step, setStep] = useState<1 | 2 | 3>(draft.pending ? 3 : 1);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -148,11 +166,12 @@ export function InventoryDraftDialog({ onClose }: { onClose: () => void }) {
     {!comparing && !allocationJob && !draft.eligibleOrdersLoading && !draft.eligibleOrdersStale && !draft.eligibleOrdersError && <DraftOrderReviewNotice orders={reviewOrders} disabled={generationLocked} onReview={reviewExcludedOrders}/>}
     {!allocationJob && step !== 1 && productionSummary && <DraftProductionSummary summary={productionSummary}/>}
     {allocationJob && preview && <DraftAllocationEditor job={allocationJob} preview={preview} disabled={editingLocked} onAllocation={updateAllocation} onExtra={quantity => update(allocationJob.draftId, {quantity})}/>}
+    {initialOrders&&draft.pending&&<p className="notice warning">Resolve the earlier pending save first. Your new selection has not been applied.</p>}
     <div hidden={!!allocationJob}>
     {comparing && draft.comparison && <ComparePlans plans={draft.comparison} orders={draft.eligibleOrders} disabled={generationUnavailable} choose={plan=>{resetTransient();void draft.generate(plan);}}/>}
     <section hidden={step !== 1 || comparing} aria-label="Choose planning orders">
     <fieldset className="draft-fields" disabled={generationLocked}><div className="inventory-toolbar"><label className="field">Plan from<DateInput aria-label="Plan from" min={localDate()} value={from} onChange={e => draft.changeUi({from:e.target.value})}/></label><label className="field">Plan through<DateInput aria-label="Plan through" min={from} value={to} onChange={e => draft.changeUi({to:e.target.value})}/></label></div>
-    <InventoryOrderPicker orders={draft.eligibleOrders} issueDates={issueDates} sourceOrderIds={sourceOrderIds} disabled={generationLocked} loading={draft.eligibleOrdersLoading} stale={draft.eligibleOrdersStale} error={draft.eligibleOrdersError} onIssueDatesChange={dates => draft.changeUi({issueDates:dates,sourceOrderIds:undefined})} onSourceOrderIdsChange={ids => draft.changeUi({sourceOrderIds:ids})} onRefresh={() => void draft.refreshEligibleOrders()}/>
+    <InventoryOrderPicker orders={draft.eligibleOrders} issueDates={issueDates} sourceOrderIds={sourceOrderIds} disabled={generationLocked} loading={draft.eligibleOrdersLoading} stale={draft.eligibleOrdersStale} error={draft.eligibleOrdersError} onIssueDatesChange={changeIssueDates} onSourceOrderIdsChange={ids => {if(!ids)excluded.current.clear();draft.changeUi({sourceOrderIds:ids});}} onRefresh={() => void draft.refreshEligibleOrders()}/>
     {draft.criteriaMigrationRequired && <p className="notice warning" role="alert">This saved draft used the older due-date cutoff. Its concrete cards remain safe to review and confirm, but choose Goods Issue Dates, or explicitly choose None, before regeneration.</p>}
     <div className="draft-planning-options"><fieldset><legend>Planning mode</legend><label><input type="radio" name="planning-mode" value="orders-first" checked={planningMode==='orders-first'} onChange={() => draft.changeUi({planningMode:'orders-first'})}/><span><strong>Orders first</strong><small>Finish selected orders earlier. Keep batches whole unless splitting saves at least 30 minutes; favour preferred PMs when finish times are close.</small></span></label><label><input type="radio" name="planning-mode" value="preference" checked={planningMode==='preference'} onChange={() => draft.changeUi({planningMode:'preference'})}/><span><strong>Preference first</strong><small>Keep preferred PM assignments unless capacity requires a diversion.</small></span></label><label><input type="radio" name="planning-mode" value="balanced" checked={planningMode==='balanced'} onChange={() => draft.changeUi({planningMode:'balanced'})}/><span><strong>Balance capacity</strong><small>Prefer the earliest finish across PMs, with the preferred PM as a soft preference.</small></span></label></fieldset>
       <div><label className="draft-combine-option"><input type="checkbox" checked={includeStockReplenishment} onChange={e => draft.changeUi({includeStockReplenishment:e.target.checked})}/>Include stock replenishment</label><label className="draft-combine-option"><input type="checkbox" checked={combineSameProduct} onChange={e => draft.changeUi({combineSameProduct:e.target.checked})}/>Combine same-product orders with the same Goods Issue Date</label></div></div>

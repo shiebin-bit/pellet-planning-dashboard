@@ -107,6 +107,10 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.listSourceOrders(query));
   }));
 
+  app.get("/api/data/selection", asyncRoute(async (request,response)=>{
+    response.json(await options.store.selectOrderIds(new URL(request.originalUrl,"http://localhost").searchParams));
+  }));
+
   app.get("/api/data/imports", asyncRoute(async (_request, response) => {
     response.json(await options.store.listSourceImports());
   }));

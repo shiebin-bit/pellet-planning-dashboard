@@ -450,6 +450,16 @@ export async function setOrderNotes(
   };
 }
 
+/** Reuse the exact table filters across every page, in one database snapshot. */
+export async function selectOrderIds(pool:pg.Pool,query:URLSearchParams){
+  const {values,where,dynamicWhere}=sourceListFilters(query);
+  const result=await pool.query<{revision:number; ids:string[]}>(`WITH ${sourceListRowsCte(where,malaysiaDate())}
+    SELECT revision::integer,ARRAY(SELECT id FROM base WHERE planning_control='active' AND delivery_status<>'delivered'
+      ${dynamicWhere.map(condition=>' AND ('+condition+')').join('')} ORDER BY delivery_date,id LIMIT 2001) AS ids FROM workspace WHERE id=1`,values);
+  if(result.rows[0].ids.length>2000)throw new ApiError(400,'SELECTION_LIMIT','Narrow the filters to 2,000 active orders or fewer.');
+  return result.rows[0];
+}
+
 export async function listSourceOrders(
   pool: pg.Pool | pg.PoolClient,
   query: URLSearchParams,
@@ -470,7 +480,7 @@ export async function listSourceOrders(
          count(*) FILTER (WHERE production_status = 'stock-ready')::integer AS stock_ready,
          count(*) FILTER (WHERE production_status IN ('completed', 'external-complete'))::integer AS completed,
          count(*) FILTER (WHERE delivery_status = 'delivered')::integer AS delivered,
-         count(*) FILTER (WHERE delivery_status <> 'delivered' AND current_days_outstanding > 0)::integer AS overdue
+         count(*) FILTER (WHERE ${pickupOverdueSql()})::integer AS overdue
        FROM filtered
      )
      SELECT stats.*, LEAST(${pageParameter}::integer, GREATEST(1, CEIL(stats.total / 50.0)::integer)) AS page,
@@ -542,8 +552,8 @@ function sourceListFilters(query: URLSearchParams): {
   const productionStatus = query.get("productionStatus");
   if (productionStatus) { values.push(productionStatus); dynamicWhere.push(`production_status = $${values.length}`); }
   const overdue = query.get("overdue");
-  const pickupOverdue = "delivery_status <> 'delivered' AND current_days_outstanding > 0";
-  const productionOverdue = "production_status NOT IN ('completed', 'external-complete', 'stock-ready') AND current_delivery_lead_days < 0";
+  const pickupOverdue = pickupOverdueSql();
+  const productionOverdue = `delivery_status <> 'delivered' AND COALESCE(planning_control,'active')='active' AND source_quantity>0 AND NOT ${readyForPickupSql()} AND current_delivery_lead_days < 0`;
   if (overdue === "true" || overdue === "pickup") dynamicWhere.push(`(${pickupOverdue})`);
   if (overdue === "production") dynamicWhere.push(`(${productionOverdue})`);
   if (overdue === "false") dynamicWhere.push(`NOT (COALESCE((${pickupOverdue}), false) OR COALESCE((${productionOverdue}), false))`);
@@ -555,15 +565,20 @@ function sourceListFilters(query: URLSearchParams): {
     )`);
   }
   if (view === "ready-pickup") {
-    dynamicWhere.push(`delivery_status <> 'delivered' AND source_quantity > 0 AND (
-      (is_inventory_tracked AND remaining_to_collect_scaled > 0 AND reserved_scaled >= remaining_to_collect_scaled) OR
-      (NOT is_inventory_tracked AND production_status IN ('completed', 'external-complete'))
-    )`);
+    dynamicWhere.push(readyForPickupSql());
   }
   if (view === "needs-review") dynamicWhere.push("needs_review");
   const requestedPage = Number(query.get("page") ?? 1);
   return { values, where, dynamicWhere, requestedPage };
 }
+
+function readyForPickupSql(){
+  return `(delivery_status <> 'delivered' AND COALESCE(planning_control,'active')='active' AND source_quantity > 0 AND (
+    (is_inventory_tracked AND remaining_to_collect_scaled > 0 AND reserved_scaled >= remaining_to_collect_scaled) OR
+    (NOT is_inventory_tracked AND production_status IN ('completed','external-complete'))
+  ))`;
+}
+function pickupOverdueSql(){return readyForPickupSql()+' AND current_days_outstanding > 1';}
 
 function sourceListRowsCte(where: string[], today: string): string {
   return `${inventoryProgressCtes()}, base AS (

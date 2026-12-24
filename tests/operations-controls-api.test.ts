@@ -30,6 +30,53 @@ const url=process.env.TEST_DATABASE_URL;
  async function baseline(){const context=await get('/api/data/import-context');await ok({type:'inventory.importStockReports',reports:[{fileName:'fictional-controls.xlsm',sheetName:'daily',digest:hash('controls'),asOfDate:context.asOfDate,stockRows:[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});return context;}
  function input(context:any,doNo:string,quantity:number,useExistingStock:boolean){return{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash(doNo),asOfDate:context.asOfDate,useExistingStock,rows:[{doNo,materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional farm',quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]};}
 
+ it('updates one physical batch, guards execution and never changes unrelated orders',async()=>{
+  const ctx=await baseline();
+  await ok({type:'data.importBatch',inputs:['A','B','C'].map((doNo,i)=>input(ctx,doNo,[10,20,30][i],false))});
+  const ids=(await get('/api/data/selection?view=needs-production')).ids;
+  assert.equal(ids.length,3);
+  const orders=(await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
+  const [a,b,c]=orders.map((o:any)=>o.sourceOrderId);
+  const planned=await ok({type:'job.createFromSources',input:{orders:orders.map((o:any)=>({sourceOrderId:o.sourceOrderId,sourceOrderVersion:1,plannedQuantity:o.ordered})),date:ctx.asOfDate,lineId:'PM1',bin:'',remarks:''}});
+  const jobId=planned.state.jobs[0].id;
+  await ok({type:'data.batchOrderAction',sourceOrderIds:ids,action:'verify',reason:'Telephone confirmation'});
+  const cancelled=await ok({type:'data.setPlanningControl',sourceOrderId:b,action:'cancel',reason:'Withdrawn',batchAction:'remove'});
+  assert.equal(cancelled.state.jobs[0].quantityMt,40);
+  assert.deepEqual(cancelled.state.jobs[0].sourceAllocations.map((r:any)=>r.sourceOrderId),[a,c]);
+  const hold={type:'data.batchOrderAction',sourceOrderIds:[a,b],action:'hold',reason:'Confirm pickup',batchAction:'stock'};
+  assert.equal((await command(hold)).status,409);
+  const held=await ok({...hold,sourceOrderIds:[a]});
+  assert.equal(held.state.jobs[0].quantityMt,40);
+  assert.deepEqual(held.state.jobs[0].sourceAllocations.map((r:any)=>r.sourceOrderId),[c]);
+  const started=await ok({type:'job.start',jobId});
+  const stop={type:'data.setPlanningControl',sourceOrderId:c,action:'hold',reason:'Customer hold',batchAction:'remove'};
+  assert.equal((await command(stop)).status,400);
+  const protectedJob=(await ok({...stop,acknowledgeProtected:true})).state.jobs[0];
+  assert.deepEqual(protectedJob,started.state.jobs[0]);
+  assert.equal((await get('/api/data/selection')).ids.length,0);
+ });
+ it('removes empty cards, converts whole cards and distinguishes ready pickup from production delays',async()=>{
+  const ctx=await baseline();
+  await ok({type:'data.importBatch',inputs:[input(ctx,'READY',10,true),input(ctx,'SHORT',10,false),input(ctx,'MORE',10,false)]});
+  const orders=(await get('/api/inventory/orders')).orders;
+  const yesterday=new Date(Date.parse(ctx.asOfDate+'T12:00Z')-86400000).toISOString().slice(0,10);
+  for(const row of orders)await ok({type:'data.verifyOrder',sourceOrderId:row.sourceOrderId,issueDate:ctx.asOfDate,reason:'Due today'});
+  assert.equal((await get('/api/data')).stats.overdue,0);
+  for(const row of orders)await ok({type:'data.verifyOrder',sourceOrderId:row.sourceOrderId,issueDate:yesterday,reason:'Original Issue Date'});
+  assert.equal((await get('/api/data')).stats.overdue,1);
+  assert.deepEqual((await get('/api/data?overdue=pickup')).items.map((row:any)=>row.doNo),['READY']);
+  assert.equal((await get('/api/data?overdue=production')).total,2);
+  for(const row of orders.filter((o:any)=>o.doNo!=='READY')){
+    const sourceOrderId=row.sourceOrderId;
+    const sourceOrderVersion=(await get('/api/data/'+sourceOrderId)).version;
+    const card=(await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion,plannedQuantity:10}],date:ctx.asOfDate,lineId:'PM1',bin:'',remarks:''}})).state.jobs.find((job:any)=>job.sourceOrderId===sourceOrderId||job.sourceAllocations?.some((r:any)=>r.sourceOrderId===sourceOrderId));
+    const stock=row.doNo==='SHORT';
+    const result=await ok({type:'data.setPlanningControl',sourceOrderId,action:'cancel',batchAction:stock?'stock':'remove',reason:'Withdrawn'});
+    const updated=result.state.jobs.find((j:any)=>j.id===card.id);
+    if(stock){assert.equal(updated.productionPurpose,'mts');assert.equal(updated.sourceOrderId,undefined);assert.equal(updated.quantityMt,10);}
+    else assert.equal(updated.status,'cancelled');
+  }
+ });
  it('quick edits roll back as a batch and preserve revisions, versions, notes and locked PMs',async()=>{
   const ctx=await baseline();
   await ok({type:'data.importBatch',inputs:[input(ctx,'FIRST',100,true),input(ctx,'LINKED',20,false)]});

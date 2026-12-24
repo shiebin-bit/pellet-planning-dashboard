@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.34**
+**Updated for Millplan 0.5.35**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -253,6 +253,23 @@ When SAP catches up, an identical DO and material reuse the existing order. For 
 
 Open an order and select **Verify order**. Record the confirmation reason. If the customer requested a different Issue Date, enter it here. Use **Review affected planning** to check scheduled cards. Use **Change planning status** for holds, cancellations and releases. The latest action, account, time and reason appear in the details. Verification alone does not release a hold or mark production complete.
 
+### Select orders across pages
+
+With a stock baseline in place, an Admin can work on several active orders at once.
+
+1. In **Orders**, filter by customer, product or Goods Issue Date. Tick an order beside its DO. The heading checkbox selects eligible rows on this page.
+2. Choose **Select all matching active** to include active, uncollected orders on every matching page, up to 2,000. Check the total in the bottom bar. Changing pages keeps the selection. Changing filters or receiving a new workspace revision clears it.
+3. Review **selected** and **to plan**. Orders covered by stock or existing schedules may still need verification. Only eligible shortages count towards the Bags and bulk MT shown. Estimated machine time uses the average PM rate for each product and excludes stops and changeovers. Several PMs may work at once.
+4. Choose one action below, or use **Clear selection**.
+
+| Action | What to check before saving |
+| --- | --- |
+| **Generate selected** | The draft opens with only the eligible selected DOs and their Issue Dates. Stock replenishment starts off. Review any unfinished work separately. Check capacity in the draft before confirming. |
+| **Verify** | Expand **Review selected orders**, confirm the same reason applies to every DO and choose **Confirm verification**. Each order keeps its Issue Date and receives the same verification note, user and time. |
+| **Hold** | Review affected batches, choose how to handle their quantities and enter a shared reason. **Confirm hold** applies the whole group together. |
+
+If a previous draft save is unresolved, finish checking that save first and select the new orders again. If a selection is too large, narrow the filters. The draft accepts up to 366 distinct Issue Dates.
+
 ### Quick edit
 
 1. Filter **Orders** and open **Quick edit**. The editor shows the current page only, up to 50 orders. On narrow screens, each order has its own block.
@@ -274,7 +291,7 @@ Use **Saved filters → Save / manage filters** to save up to 20 named combinati
 
 If you change the current conditions, **Modified · not saved** appears. Update the selected scheme to keep those changes, or choose **Reapply saved filter** to restore its saved conditions.
 
-**Fixed dates** preserves the current exact Issue Dates. **Relative (MYT)** recalculates the inclusive date range using Malaysia's current date: offsets `1` to `1` mean tomorrow; `1` to `3` mean the next three days; `-1` to `0` mean yesterday through today. An active relative range updates when the day changes. Manually editing either date switches back to fixed dates; other filters remain editable. Saved filters belong to this account on this browser/computer, survive sign-out and do not sync across computers or enter workspace backups. They only change the displayed list; Generate planning still requires its own explicit order selection.
+**Fixed dates** preserves the current exact Issue Dates. **Relative (MYT)** recalculates the inclusive date range using Malaysia's current date: offsets `1` to `1` mean tomorrow; `1` to `3` mean the next three days; `-1` to `0` mean yesterday through today. An active relative range updates when the day changes. Manually editing either date switches back to fixed dates; other filters remain editable. Saved filters belong to this account on this browser/computer, survive sign-out and do not sync across computers or enter workspace backups. Applying a filter changes the list. Use the checkboxes and **Generate selected** to send specific orders to a draft.
 
 Open the DO number to inspect the customer, full material, order quantity, inventory progress, associated production, import history and daily production/collection journal. Maintain Medication and FMR / OMED manually after checking the required variant.
 
@@ -297,13 +314,17 @@ These notes are separate from **Remark (Excel)**, which retains the imported sou
 | **Historically complete** | An earlier completion status is retained; it does not create a new production receipt |
 | **Delivered / OUT** | Collection is complete |
 
-Production and collection are separate. Stock-ready goods may still be uncollected. An order fully covered by stock or production should not be generated again simply because the customer has not collected it.
+Read the two bars in the **Production** column together. **Ready** counts units already collected plus the stock currently reserved for the remaining order, capped at the ordered quantity. **Collected** counts customer pickups only. Select the **to plan** quantity to see reserved stock, recorded production, collections and scheduled output still to be received. Production receipts already included in reserved stock must be counted only once.
 
-Delivery lead days indicates time remaining before the production deadline. **Days of outstanding** follows the workbook convention: the due date is day 1, the next day is day 2; earlier dates may be negative. Counting stops after full collection.
+For example, a customer ordered 100 Bags, collected 30 and has 70 reserved. **Ready** shows 100% and **Collected** shows 30%. The remaining 70 Bags are ready for pickup. No extra production is needed. **Scheduled** means capacity is booked. **Partially ready** means part of the order is covered. **Partially collected** can appear alongside either status.
+
+**Production overdue** applies to active orders past the Issue Date with uncovered units. **Pickup overdue** applies only after the Issue Date when the entire remaining balance is available and the customer has not taken all of it. The number is days past the Issue Date, even if goods became ready later. Held, cancelled and delivered orders are excluded.
+
+Order details retain **Outstanding day (Excel)**. The Issue Date is day 1 and the next day is day 2. On day 1 the order is due today. On day 2 a ready, uncollected order is one day overdue. The original imported pickup count is shown separately.
 
 ### Hold, cancel or correct a historical status
 
-In order details, use **Planning control**, choose the appropriate action and enter a reason.
+Open the DO, select **Change planning status**, choose the action and enter a reason.
 
 - **Hold** blocks new automatic planning while keeping stock reserved.
 - **Cancel** blocks new planning and releases reservations; earlier production records remain.
@@ -311,7 +332,17 @@ In order details, use **Planning control**, choose the appropriate action and en
 - Historical **DONE** records that production was already ready without inventing output or timestamps.
 - Historical **OUT** is for a correction where the stock was already deducted. Use **Record collection** for a new physical collection.
 
-Check associated production cards separately when holding or cancelling an order; do not assume that previously confirmed production has been removed.
+When an order has open production cards, review **Planning impact** before confirming. Check each PM, product, date and affected DO. The estimated time saving covers production only.
+
+| Choice | Result on an editable card |
+| --- | --- |
+| **Remove from planning** | Subtract the selected order shares. Other DOs and any pre-existing extra quantity remain. A card with no quantity left is cancelled. Later flexible work can move forward within scheduling constraints. |
+| **Convert to stock** | Keep the same physical quantity and remove the selected DO links. Unallocated output enters stock when it is recorded. A fully converted card becomes stock replenishment. |
+| **Review later** | Leave the card as planned. The board flags the affected DO. Start stays blocked while a held or cancelled DO remains linked. |
+
+For example, a 5220 batch has three orders for 300, 200 and 500 Bags. Cancelling the middle DO and choosing **Remove from planning** leaves 800 Bags for the other two orders. **Convert to stock** keeps 1,000 Bags with 200 intended for stock.
+
+Started, locked, flagged or previously recorded cards require acknowledgement and stay unchanged. Review them with the line operator. Completed production, receipts and actual times are preserved. To resolve a deferred card, open the flagged DO on the board, select **Change planning status**, choose the same hold or cancellation and handle the pending quantity. Use **Release for planning** only if the order is valid again. Releasing an order does not recreate a removed card.
 
 ### Record a customer collection
 
@@ -376,7 +407,7 @@ Millplan remembers your last generated planning strategy, same-product grouping 
 
 1. Open **Generate planning** from Orders or Planning board. The dialog has three steps: **Choose orders / Adjust draft / Confirm planning**.
 2. Choose **Plan from** and **Plan through** for the production dates. Separately, open **Goods Issue Date** and tick the order dates you want to include. Dates do not have to be consecutive: for example, on 2 December you can produce orders with Issue Dates of 3 and 5 December.
-3. Review the matching orders. Include all matching orders or select individual DOs; check each remaining quantity and any order notes. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
+3. Review the matching orders and their notes. Adding another Issue Date includes its eligible orders and keeps your earlier exclusions. Removing and reselecting a date in this dialog also remembers individual exclusions. Choose **All matching** to reset the selection. No selected Issue Dates means no new order demand. In-progress work and carryovers are listed separately and are still considered.
 4. **Orders first** is the default for new drafts: finish orders earlier, keep batches whole unless splitting finishes on an earlier calendar date or saves at least 30 minutes, and favour a preferred PM within 30 minutes of the fastest whole-card finish. Alternatively, choose **Preference first** to favour the saved PM rules, or **Balance capacity** to favour the earliest same-day finish across available PMs, using preferences to break ties. Choose whether to replenish MTS safety stock, and whether to combine compatible same-product orders with the same Issue Date. Generate the preview.
    Select **Compare plans** to see Orders first, Preference first and Balance capacity side by side. All use the same selected orders, stock options, release time and available PMs. Utilisation includes confirmed production across all selected days. Changeovers and last finish refer to the proposed work. Partially or fully unplanned orders count once under **Unplanned orders**. **Late orders** counts fully scheduled order lines finishing after the Goods Issue Date. Stock replenishment is excluded from these order counts. Check batch counts as an earlier finish may require more splits.
 
@@ -446,6 +477,14 @@ Product search can fill the description from the catalog. Default packaging is a
 Before saving, check the calculated duration and any carry-over warning. Stock-linked output must retain the correct inventory product and variant; a free-text manual card is not a substitute for a verified stock item.
 
 ## 8. Move, combine, split and copy cards
+
+### Zoom and pan the Timeline
+
+Use **4h** or **8h** for a closer look at part of a long shift. The **−** and **+** buttons change the zoom percentage. Drag empty space horizontally or swipe on a touch screen. The PM labels stay in place. Dragging a production card still moves the card.
+
+- **Now** centres the current time when it falls within the displayed plan. It is disabled for other periods.
+- **Fit shift** returns to the selected shift at 100%. **Full plan** appears when work continues beyond the shift.
+- Millplan remembers the zoom level on this device. These controls only change the view. Production hours, quantities and assignments stay unchanged.
 
 ### Lock a batch before rearranging the shift
 

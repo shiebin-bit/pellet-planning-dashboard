@@ -1356,6 +1356,58 @@ function cloneSourceAllocation(allocation: ReturnType<typeof getJobSourceAllocat
   return { ...allocation, sourceSnapshot: { ...allocation.sourceSnapshot } };
 }
 
+/** Preview and save use identical native-unit arithmetic, including any unallocated overrun. */
+export function orderBatchImpact(state:AppState, ids:readonly string[], evidence:ReadonlySet<string>=new Set()) {
+  const selected=new Set(ids);
+  return state.jobs.flatMap(job=>{
+    if(job.status==='cancelled'||job.status==='completed')return [];
+    const rows=getJobSourceAllocations(job);
+    const affected=rows.filter(row=>selected.has(row.sourceOrderId));
+    if(!affected.length)return [];
+    const remaining=rows.filter(row=>!selected.has(row.sourceOrderId));
+    const unit=job.mode==='bags'?'Bags':'MT';
+    const original=job.mode==='bags'?job.bagCount!:job.quantityMt;
+    const scale=(amount:number)=>quantityToScaled(unit,amount,'Order quantity');
+    const amount=affected.reduce((n,row)=>n+scale(row.plannedQuantity),0);
+    const next=scaledToQuantity(unit,scale(original)-amount);
+    if(next<0)throw new Error('Order quantities exceed the batch total.');
+    const mt=original?Number((job.quantityMt*next/original).toFixed(9)):0;
+    const minutes=(job.quantityMt-mt)*60/getRate(state.settings,job.lineId,job.productCode);
+    const protectedCard=!isTransferableOrderBatch(job)||!!(job.positionLocked||job.issue||job.continuationPlan||evidence.has(job.id));
+    return [{job,unit,original,next,mt,minutes,protectedCard,remaining,affected}];
+  });
+}
+
+export function applyOrderBatchImpact(state:AppState, ids:string[], options:import('./dailyImport').ImpactOptions, nowIso:string, evidence:ReadonlySet<string>){
+  const impacts=orderBatchImpact(state,ids,evidence);
+  if(impacts.some(item=>item.protectedCard)&&!options.acknowledgeProtected)throw new Error('Confirm that protected and started production will remain unchanged.');
+  if(!options.batchAction||options.batchAction==='review')return state;
+  const remove=options.batchAction==='remove';
+  const changes=new Map<string,Job>();
+  const compact=new Map<string,Set<LineId>>();
+  for(const {job,next,mt,remaining,protectedCard} of impacts){
+    if(protectedCard)continue;
+    if(remove){
+      const lines=compact.get(job.date)??new Set<LineId>();
+      lines.add(job.lineId);
+      compact.set(job.date,lines);
+    }
+    if(remove&&!next){
+      changes.set(job.id,{...job,status:'cancelled',updatedAt:nowIso});
+      continue;
+    }
+    const {sourceOrderId:_id,sourceOrderVersion:_version,sourceSnapshot:_snapshot,sourceAllocations:_rows,...base}=job;
+    if(!remaining.length&&!job.inventoryItemId)throw new Error('Stock conversion requires a linked inventory item. Review this card separately.');
+    changes.set(job.id,{...base,
+      ...(remaining.length?{sourceAllocations:remaining,orderNo:allocationOrderNo(remaining)}:{orderNo:'Stock replenishment',productionPurpose:'mts' as const}),
+      ...(remove?{quantityMt:mt,bagCount:job.mode==='bags'?next:null}:{}),updatedAt:nowIso});
+  }
+  let jobs=state.jobs.map(job=>changes.get(job.id)??job);
+  const fixed=new Set(state.jobs.filter(job=>job.positionLocked||job.issue||evidence.has(job.id)).map(job=>job.id));
+  for(const [date,lines] of compact)jobs=compactCalendarManagedReleaseFloors(jobs,state.settings,date,lines,nowIso,fixed);
+  return {...state,jobs};
+}
+
 function allocationOrderNo(allocations: ReturnType<typeof getJobSourceAllocations>): string {
   return allocations[0].sourceSnapshot.doNo + (allocations.length > 1 ? ` +${allocations.length - 1}` : "");
 }

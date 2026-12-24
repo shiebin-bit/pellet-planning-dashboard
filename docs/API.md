@@ -139,6 +139,13 @@ Working hours remain editable through `settings.update`, including after legacy 
 
 Current database portable exports use **V10**; the embedded planning `AppState` and offline planning exports remain **V2**. These are independent format numbers. Restore accepts supported V1–V9 legacy files, with warnings for missing sections; V1 planning is normalized with an empty catalog. A planning-only restore does not contain source orders or inventory and replaces those business sections with empty data. Portable restore retains a recovery copy but does not replace authentication tables. Full database dumps are a separate recovery format.
 
+## Order selection and planning impact (0.5.35)
+
+- `GET /api/data/selection` uses the same filters as `GET /api/data` without pagination. It returns `{revision, ids}` for up to 2,000 active, undelivered inventory orders. Recheck planning eligibility before draft generation.
+- `data.batchOrderAction` accepts distinct `sourceOrderIds`, `action` (verify or hold) and a required `reason`. Verification keeps Issue Dates. All selected rows must still be active. The transaction, workspace revision and command ID cover the entire group.
+- Holds and single-order `data.setPlanningControl` holds/cancellations accept `batchAction` (remove, stock or review). Omission preserves links for older clients. Cards with execution evidence, locks or issues require `acknowledgeProtected: true` and remain unchanged. Remove subtracts only the affected native-unit shares. Stock keeps the physical total without posting inventory.
+- Both pickup filters and counts require active, uncollected orders with full remaining coverage after the Issue Date. The Excel outstanding counter retains day-one semantics.
+
 ## Inventory and order command reference
 
 These commands use the same revision, receipt, Admin and transaction boundaries. Refer to [inventory command types](../src/domain/inventoryTypes.ts), [daily-import types](../src/domain/dailyImport.ts) and [command parser](../src/domain/commands.ts) for complete required fields and strict validation.

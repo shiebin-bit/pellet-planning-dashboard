@@ -164,6 +164,20 @@ const sources = job => job.sourceAllocations || (job.sourceOrderId?[{sourceOrder
   await page.screenshot({path:path.join(output,'mobile-production-list-320.png')});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.getByRole('group',{name:'Planning view',exact:true}).getByRole('button',{name:'Timeline',exact:true}).click();await page.locator('.hplan-board').waitFor();assert.equal(await page.locator('.hplan-track').count(),4);
   await page.setViewportSize({width:1366,height:768});assert.equal(await page.locator('.hplan-track').count(),4);assert.deepEqual(errors,[]);
+  await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('button',{name:'Orders',exact:true}).click();
+  await page.getByRole('button',{name:'QA-BATCH-A2',exact:true}).click();
+  const control=page.locator('.order-planning-control');
+  await control.getByText('Change planning status').click();
+  await control.locator('select').selectOption('cancel');
+  await control.getByLabel(/Remove from planning/).check();
+  assert.match(await control.innerText(),/29 MT → 14 MT/);
+  await control.locator('textarea').fill('Fictional order withdrawn');
+  await control.getByText('Confirm status change').click();
+  await control.getByText('Cancelled - not available for planning').waitFor();
+  const revised=(await json('/api/workspace')).state.jobs.find(j=>j.id===batchJobs[0].id);
+  assert.equal(revised.quantityMt,14);
+  assert.equal(revised.sourceAllocations[0].sourceSnapshot.doNo,'QA-BATCH-A1');
+  console.log('PASS Removing one order from a pending batch preserves the other order and revises the physical quantity');
   console.log('PASS Mobile list preserves sequence, native quantities and grouped order detail/move access; original timeline and desktop lanes remain available');
  }catch(error){if(page)await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});throw error;}
  finally{if(browser)await browser.close();await command({type:'workspace.restore',backup});}

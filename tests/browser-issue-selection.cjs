@@ -98,6 +98,12 @@ async function command(value) {
     assert.equal((await saved).status(), 200);
     assert.equal((await json('/api/data/' + first.sourceOrderId)).manualNotes, note);
     await orderDialog.getByRole('button', { name: 'Close order details', exact: true }).click();
+    await page.getByRole('checkbox',{name:'Select order '+references[0],exact:true}).check();
+    await page.getByText('Generate selected',{exact:true}).click();
+    const selectionDialog=page.getByRole('dialog',{name:'Generate planning draft',exact:true});
+    await selectionDialog.getByText(/1 of 2 orders selected/).waitFor();
+    await page.keyboard.press('Escape');
+    await selectionDialog.waitFor({state:'hidden'});
     await page.getByRole('button', { name: 'Planning board', exact: true }).click();
     await page.getByRole('button', { name: 'Generate planning', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Generate planning draft', exact: true });
@@ -110,7 +116,11 @@ async function command(value) {
     assert.equal(await dialog.getByLabel(`Issue date ${dates[1]}`, { exact: true }).isChecked(), false);
     assert.equal(await dialog.getByRole('checkbox', { name: 'Select order ' + references[2], exact: true }).count(), 0);
     assert.ok((await dialog.getByTestId('inventory-issue-date-picker').innerText()).includes(note));
-    await dialog.getByRole('checkbox', { name: 'Select order ' + references[1], exact: true }).uncheck();
+    const excluded=dialog.getByRole('checkbox', { name: 'Select order ' + references[1], exact: true });
+    await excluded.uncheck();
+    await dialog.getByLabel(`Issue date ${dates[1]}`, { exact: true }).check();
+    assert.equal(await excluded.isChecked(),false);
+    await dialog.getByLabel(`Issue date ${dates[1]}`, { exact: true }).uncheck();
     assert.equal(await dialog.getByRole('button', { name: /^Confirm \d+ proposals$/ }).count(), 0, 'Selection never submits production');
     const productCell = dialog.getByRole('region', { name: 'Planning-eligible orders' }).locator('tbody tr').first().locator('td').nth(2);
     assert.match(await productCell.locator('.product-identity-title').innerText(), /5220.*50kg Bags/);

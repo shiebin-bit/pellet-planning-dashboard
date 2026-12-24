@@ -26,6 +26,8 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+**Millplan 0.5.35** adds order selection across pages, a planning impact preview for holds and cancellations, and Timeline zoom with pinned PM labels. Orders now separate readiness from customer pickup. See the [English user manual](docs/USER_MANUAL.md#5-orders-and-customer-collection) for worked examples.
+
 **Millplan 0.5.34** adds daily planning version comparison and guarded restore, a live attention bell, shift submission and acknowledgement, and performance charts with dedicated Excel and print-to-PDF reports. The [English user manual](docs/USER_MANUAL.md) covers all four workflows.
 
 **Millplan 0.5.32** lets planners fill an open PM slot without moving existing batches, review outstanding demand after a short run, edit pasted Excel rows in place and compare proposed schedule changes on a timeline. See the [User Manual](docs/USER_MANUAL.md) for the daily workflow.

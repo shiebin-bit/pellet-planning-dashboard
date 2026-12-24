@@ -1,7 +1,7 @@
 import {recordVersions,versionReview} from './versions';
 import {signShift,transfers,transferItems} from './handover';
 import { freeSlots } from '../src/domain/gaps';
-import { getBoard } from '../src/domain/engine';
+import { applyOrderBatchImpact, getBoard } from '../src/domain/engine';
 import { optimise } from '../src/domain/reoptimise';
 import { createHash, randomUUID } from "node:crypto";
 import {draftPlanningFloor} from '../src/domain/draftTiming';
@@ -28,7 +28,7 @@ import {
   createJobFromSource,
   createJobFromSources,
   getSourceOrder,
-  listSourceOrders,
+  listSourceOrders, selectOrderIds,
   setDeliveryStatus,
   setOrderNotes,
 } from "./sourceData";
@@ -167,6 +167,7 @@ export class WorkspaceStore {
   }
 
   async previewSourceImport(input: SourceImportInput, _context?: SourceImportPreviewContext) { return previewNextDaySourceImport(this.pool, input); }
+  async selectOrderIds(query:URLSearchParams){return selectOrderIds(this.pool,query);}
   async listSourceOrders(query: URLSearchParams) { return listSourceOrders(this.pool, query); }
   async getSourceOrder(id: string) { return getSourceOrder(this.pool, id); }
   async listSourceImportReviews(query: URLSearchParams) { return listSourceImportReviews(this.pool, query); }
@@ -557,10 +558,32 @@ export class WorkspaceStore {
           case "data.importBatch":
             nextState = await importNextDaySourceBatch(client, current.state, command.inputs, nowIso, command.decisions);
             break;
-          case "data.setPlanningControl":
-            nextState = await setPlanningControl(client, current.state, command.sourceOrderId, command.action, command.reason, command.stockAccounted, nowIso);
-            if(actor) await verifyOrder(client,command.sourceOrderId,command.action,command.reason,actor.username,nowIso);
+          case "data.batchOrderAction":
+          case "data.setPlanningControl": {
+            const batch=command.type==='data.batchOrderAction';
+            const ids=batch?command.sourceOrderIds:[command.sourceOrderId];
+            if(batch){
+              if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
+              const active=await client.query(`SELECT io.source_order_id FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id
+                WHERE io.source_order_id=ANY($1::text[]) AND io.planning_control='active' AND io.historical_status<>'out'
+                AND o.delivery_status<>'delivered' FOR UPDATE OF io,o`,[ids]);
+              if(active.rowCount!==ids.length)throw new ApiError(409,'ORDER_SELECTION_CHANGED','Select active, uncollected orders and try again.');
+            }
+            nextState=current.state;
+            if(command.action==='hold'||command.action==='cancel'){
+              const evidence=await client.query<{job_id:string}>(`SELECT DISTINCT job_id FROM inventory_ledger WHERE job_id IS NOT NULL
+                UNION SELECT job_id FROM production_progress_samples UNION SELECT job_id FROM production_progress_resets`);
+              nextState=applyOrderBatchImpact(nextState,ids,command,nowIso,new Set(evidence.rows.map(row=>row.job_id)));
+            }
+            for(const id of ids){
+              if(command.action!=='verify')nextState=await setPlanningControl(client,nextState,id,command.action,command.reason,batch?undefined:command.stockAccounted,nowIso,true);
+              if(actor)await verifyOrder(client,id,command.action==='verify'?'Confirmed':command.action,command.reason,actor.username,nowIso,null,true);
+            }
+            if(command.action!=='verify')await recalculateReservations(client,nowIso);
+            if(batch||command.batchAction)nextState=appendOrderEvent(nextState,nowIso,'data.verified',
+              (actor?.username??'Planner')+' · '+command.action+' · '+ids.length+' order(s)'+(command.batchAction?' · planning: '+command.batchAction:'')+' · '+command.reason);
             break;
+          }
           case "data.applySourceCorrection":
           case "data.dismissSourceCorrection": {
             const result = await executeSourceImportReview(client, current.state, command, nowIso);

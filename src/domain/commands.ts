@@ -192,6 +192,7 @@ export function executeCommand(
     case "data.import":
     case "data.setDeliveryStatus":
     case "data.createManualOrder":
+    case "data.batchOrderAction":
     case "data.verifyOrder":
     case "data.setOrderNotes":
     case "data.applySourceCorrection":
@@ -230,6 +231,7 @@ export function parseCommand(value: unknown): Command {
     case 'data.createManualOrder':
     case 'data.quickEdit':
     case 'data.reviewSchedule':
+    case 'data.batchOrderAction':
     case 'data.verifyOrder':
     case 'data.importBatch':
     case 'data.setPlanningControl':

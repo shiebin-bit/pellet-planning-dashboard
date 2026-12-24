@@ -10,12 +10,14 @@ import { productLabel } from '../lib/productLabel';
 import { DetailDialog } from './DetailDialog';
 import './OrderEdits.css';
 
+const blockedContext=createContext<ReadonlyMap<string,string>>(new Map());
+export const useBlockedOrders=()=>useContext(blockedContext);
 const dateContext=createContext<IssueDates>(new Map());
 export const useIssueDates=()=>useContext(dateContext);
 export function PlanningDates({children}:{children:ReactNode}){
   const {state,storageMode,page,selectedId,revision,refresh}=useWorkspace();
   const needed=storageMode==='database'&&(page==='planning'||!!selectedId)&&state.jobs.some(j=>(j.status==='pending'||j.status==='running')&&getJobSourceAllocations(j).length);
-  const [snapshot,setSnapshot]=useState<{revision:number;dates:IssueDates}>();
+  const [snapshot,setSnapshot]=useState<{revision:number;dates:IssueDates;blocked:Map<string,string>}>();
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -25,14 +27,14 @@ export function PlanningDates({children}:{children:ReactNode}){
     readInventoryOrders().then(data=>{
       if(!active)return;
       if(data.revision!==revision){setError(true);void refresh();return;}
-      setSnapshot({revision:data.revision,dates:new Map(data.orders.map(o=>[o.sourceOrderId,o.dueDate]))});
+      setSnapshot({revision:data.revision,blocked:new Map(data.orders.filter(o=>o.planningControl==='hold'||o.planningControl==='cancel').map(o=>[o.sourceOrderId,o.planningControl==='hold'?'On hold':'Cancelled'])),dates:new Map(data.orders.map(o=>[o.sourceOrderId,o.dueDate]))});
     }).catch(()=>{if(active)setError(true);});
     return ()=>{active=false;};
   },[needed,revision,retry,refresh]);
   const dates=useMemo(()=>needed&&snapshot?.revision===revision?snapshot.dates:new Map<string,string>(),[snapshot,revision,needed]);
   return <dateContext.Provider value={dates}>
     {error&&needed&&page==='planning'&&<p className="notice warning" role="alert">Current order dates unavailable. Cards show saved dates. <button className="text-link" onClick={()=>setRetry(n=>n+1)}>Retry dates</button></p>}
-    {children}
+    <blockedContext.Provider value={needed&&snapshot?.revision===revision?snapshot.blocked:new Map()}>{children}</blockedContext.Provider>
   </dateContext.Provider>;
 }
 

@@ -34,7 +34,9 @@ export interface DailyImportPreview {
 }
 
 export type OrderEdit = {sourceOrderId:string; notes?:string; issueDate?:string; medication?:string; fmrOmed?:string};
+export type ImpactOptions = { batchAction?: 'remove'|'stock'|'review'; acknowledgeProtected?:boolean };
 export type DailyImportCommand =
+  | ({ type:'data.batchOrderAction'; sourceOrderIds:string[]; action:'verify'|'hold'; reason:string } & ImpactOptions)
   | {type:'data.quickEdit'; revision:number; changes:OrderEdit[]; reason:string}
   | {type:'data.reviewSchedule'; revision:number; jobId:string; date:string; lineId:'PM1'|'PM2'|'PM3'|'PM4'}
   | { type: 'inventory.importStockReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
@@ -43,7 +45,7 @@ export type DailyImportCommand =
   | { type:'data.pasteOrders'; rows:Extract<DailyImportCommand,{type:'data.createManualOrder'}>[] }
   | { type: 'data.createManualOrder'; origin: 'WhatsApp'|'Manual'; doNo: string; customer: string; itemId: string; quantity: number; issueDate: string; notes: string; useExistingStock: boolean; medication: string; fmrOmed: string }
   | { type: 'data.verifyOrder'; sourceOrderId: string; issueDate: string | null; reason: string }
-  | { type: 'data.setPlanningControl'; sourceOrderId: string; action: PlanningControlAction; reason: string; stockAccounted?: boolean };
+  | ({ type: 'data.setPlanningControl'; sourceOrderId: string; action: PlanningControlAction; reason: string; stockAccounted?: boolean } & ImpactOptions);
 
 export interface SourceOrderObservation {
   id: string;
@@ -141,14 +143,29 @@ export function parseDailyImportCommand(value: unknown): DailyImportCommand {
     exact(root,['type','sourceOrderId','issueDate','reason'],'command');
     return {type,sourceOrderId:trimmed(root.sourceOrderId,'order',200),issueDate:root.issueDate===null?null:date(root.issueDate,'Issue Date'),reason:trimmed(root.reason,'reason',1000)};
   }
-  if (type === 'data.setPlanningControl') {
-    const allowed = ['type', 'sourceOrderId', 'action', 'reason', 'stockAccounted'];
+  if (type === 'data.setPlanningControl' || type === 'data.batchOrderAction') {
+    const options:ImpactOptions={};
+    if(root.batchAction!==undefined){
+      if(root.batchAction!=='remove'&&root.batchAction!=='stock'&&root.batchAction!=='review')throw new Error('Invalid planning impact choice.');
+      options.batchAction=root.batchAction;
+    }
+    if(root.acknowledgeProtected!==undefined)options.acknowledgeProtected=bool(root.acknowledgeProtected,'acknowledgeProtected');
+    if(Object.keys(options).length && root.action!=='hold' && root.action!=='cancel')throw new Error('Only hold and cancellation can change planned batches.');
+    if(type==='data.batchOrderAction'){
+      rejectUnknown(root,['type','sourceOrderIds','action','reason','batchAction','acknowledgeProtected'],'command');
+      if(root.action!=='verify'&&root.action!=='hold')throw new Error('Choose Verify or Hold.');
+      if(!Array.isArray(root.sourceOrderIds)||!root.sourceOrderIds.length||root.sourceOrderIds.length>2000)throw new Error('Select 1–2,000 orders.');
+      const sourceOrderIds=root.sourceOrderIds.map(id=>trimmed(id,'order',200));
+      if(new Set(sourceOrderIds).size!==sourceOrderIds.length)throw new Error('Orders cannot be repeated.');
+      return {type,action:root.action,sourceOrderIds,reason:trimmed(root.reason,'reason',1000),...options};
+    }
+    const allowed = ['type', 'sourceOrderId', 'action', 'reason', 'stockAccounted','batchAction','acknowledgeProtected'];
     rejectUnknown(root, allowed, 'command');
     for (const key of ['type', 'sourceOrderId', 'action', 'reason']) if (!(key in root)) throw new Error(`command.${key} is required.`);
     const action = root.action;
     if (!['release', 'hold', 'cancel', 'historicalDone', 'historicalOut'].includes(String(action))) throw new Error('command.action is invalid.');
     if (root.stockAccounted !== undefined && typeof root.stockAccounted !== 'boolean') throw new Error('command.stockAccounted must be boolean.');
-    return { type, sourceOrderId: trimmed(root.sourceOrderId, 'command.sourceOrderId', 200), action: action as PlanningControlAction,
+    return { type, ...options, sourceOrderId: trimmed(root.sourceOrderId, 'command.sourceOrderId', 200), action: action as PlanningControlAction,
       reason: trimmed(root.reason, 'command.reason', 1_000), ...(root.stockAccounted === undefined ? {} : { stockAccounted: root.stockAccounted }) };
   }
   throw new Error(`Unsupported daily import command ${type}.`);

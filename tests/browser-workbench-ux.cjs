@@ -28,6 +28,16 @@ async function bounds(locator,viewport){const b=await locator.boundingBox();asse
   const context=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Asia/Kuala_Lumpur',reducedMotion:'reduce'});
   page=await context.newPage();page.setDefaultTimeout(10000);const errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/api/commands',route=>{writes.push(route.request().method());return route.abort();});
   await page.goto(base+'/#/planning');await page.locator('.hplan-board').waitFor();
+  const zoom=page.getByRole('group',{name:'Timeline zoom'});
+  await zoom.getByText('4h',{exact:true}).click();
+  const viewport=page.locator('.timeline-viewport');
+  const offset=()=>page.locator('.hplan-line-label').first().evaluate(el=>el.getBoundingClientRect().left);
+  const left=await offset();
+  assert.ok(await viewport.evaluate(el=>el.scrollWidth>el.clientWidth));
+  await viewport.evaluate(el=>{el.scrollLeft=250;});
+  assert.ok(Math.abs(left-await offset())<2);
+  await zoom.getByText('Fit shift').click();
+  assert.equal(await viewport.evaluate(el=>el.scrollLeft),0);
   const more=page.locator('.planning-more'),trigger=more.locator('summary');
   assert.equal(await page.getByRole('button',{name:'Copy planning',exact:true}).count(),0,'Secondary actions start collapsed');
   await trigger.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'Copy planning',exact:true}).waitFor();await bounds(page.locator('.planning-more-panel'),{width:1366,height:768});
