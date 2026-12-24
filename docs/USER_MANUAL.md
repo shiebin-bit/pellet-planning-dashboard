@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.36**
+**Updated for Millplan 0.5.37**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -482,7 +482,7 @@ Before saving, check the calculated duration and any carry-over warning. Stock-l
 
 ### Zoom and pan the Timeline
 
-Use **4h** or **8h** for a closer look at part of a long shift. The **−** and **+** buttons change the zoom percentage. Drag empty space horizontally or swipe on a touch screen. The PM labels stay in place. Dragging a production card still moves the card.
+Use **4h** or **8h** under the Planning board heading for a closer look at part of a long shift. The **−** and **+** buttons change the zoom percentage. Drag empty space horizontally or swipe on a touch screen. The PM labels stay in place. Dragging a production card still moves the card.
 
 - **Now** centres the current time when it falls within the displayed plan. It is disabled for other periods.
 - **Fit shift** returns to the selected shift at 100%. **Full plan** appears when work continues beyond the shift.

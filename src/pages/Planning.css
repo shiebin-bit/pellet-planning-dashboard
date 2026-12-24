@@ -56,6 +56,10 @@
   box-shadow: none;
 }
 .timeline-tools {display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0 0 8px;color:var(--muted);font-size:13px}
+.planning-title .timeline-tools {margin:6px 0 0}
+.planning-title .timeline-tools button {min-height:28px;padding:3px 8px}
+.planning-title .timeline-tools small {display:none}
+@media(min-width:901px){.hplan-page .hplan-heading:has(.timeline-tools){margin-bottom:10px}}
 .timeline-tools button {display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:4px 9px;min-height:31px;border:1px solid var(--border);border-radius:4px;background:var(--surface);font-weight:600;color:var(--text)}
 .timeline-tools button:is([aria-pressed=true],:hover):not(:disabled){color:var(--action);background:var(--action-soft);border-color:var(--action)}
 .timeline-tools button:disabled {opacity:.5}

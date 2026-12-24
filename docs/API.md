@@ -139,7 +139,7 @@ Working hours remain editable through `settings.update`, including after legacy 
 
 Current database portable exports use **V10**; the embedded planning `AppState` and offline planning exports remain **V2**. These are independent format numbers. Restore accepts supported V1–V9 legacy files, with warnings for missing sections; V1 planning is normalized with an empty catalog. A planning-only restore does not contain source orders or inventory and replaces those business sections with empty data. Portable restore retains a recovery copy but does not replace authentication tables. Full database dumps are a separate recovery format.
 
-## Order selection and planning impact (0.5.36)
+## Order selection and planning impact (0.5.37)
 
 - `GET /api/data/selection` uses the same filters as `GET /api/data` without pagination. It returns `{revision, ids}` for up to 2,000 active, undelivered inventory orders. Recheck planning eligibility before draft generation.
 - `data.batchOrderAction` accepts distinct `sourceOrderIds`, `action` (verify or hold) and a required `reason`. Verification keeps Issue Dates. All selected rows must still be active. The transaction, workspace revision and command ID cover the entire group.

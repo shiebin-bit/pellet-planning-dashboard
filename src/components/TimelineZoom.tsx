@@ -63,7 +63,7 @@ export function useTimelineZoom(start:number,hours:number,now:number,shown:boole
     const p=pan.current;
     if(p&&p.id===e.pointerId)e.currentTarget.scrollLeft=p.left+p.x-e.clientX;
   }
-  const controls=<div className="timeline-tools" role="group" aria-label="Timeline zoom">
+  const controls=<div className="timeline-tools" role="group" aria-label="Timeline zoom" title="Drag empty space to pan. Drag an order to move it, or drag the header to move the batch.">
     <button type="button" aria-label="Zoom out" disabled={scale<=1} onClick={()=>zoom(scale/1.5)}><Minus size={15}/></button>
     <output aria-label="Zoom level">{Math.round(scale*100)}%</output>
     <button type="button" aria-label="Zoom in" disabled={scale>=maximum} onClick={()=>zoom(scale*1.5)}><Plus size={15}/></button>
