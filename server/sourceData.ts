@@ -573,12 +573,13 @@ function sourceListFilters(query: URLSearchParams): {
 }
 
 function readyForPickupSql(){
-  return `(delivery_status <> 'delivered' AND COALESCE(planning_control,'active')='active' AND source_quantity > 0 AND (
-    (is_inventory_tracked AND remaining_to_collect_scaled > 0 AND reserved_scaled >= remaining_to_collect_scaled) OR
+  // Legacy DONE records stay discoverable without a baseline, even while awaiting verification.
+  return `(delivery_status <> 'delivered' AND COALESCE(planning_control,'active') NOT IN ('cancel','hold') AND source_quantity > 0 AND (
+    (is_inventory_tracked AND planning_control='active' AND remaining_to_collect_scaled > 0 AND reserved_scaled >= remaining_to_collect_scaled) OR
     (NOT is_inventory_tracked AND production_status IN ('completed','external-complete'))
   ))`;
 }
-function pickupOverdueSql(){return readyForPickupSql()+' AND current_days_outstanding > 1';}
+function pickupOverdueSql(){return readyForPickupSql()+" AND COALESCE(planning_control,'active')='active' AND current_days_outstanding > 1";}
 
 function sourceListRowsCte(where: string[], today: string): string {
   return `${inventoryProgressCtes()}, base AS (

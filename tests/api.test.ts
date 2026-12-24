@@ -781,6 +781,7 @@ integration("PostgreSQL workspace API", () => {
     const ready = await (await fetch(`${baseUrl}/api/data?view=ready-pickup`)).json() as SourceOrderPage;
     assert.equal(ready.total, 1);
     assert.equal(ready.items[0].doNo, "DO-L-002");
+    assert.equal(ready.stats.overdue,0,"A legacy DONE row awaiting review is not a late pickup.");
     const review = await (await fetch(`${baseUrl}/api/data?view=needs-review`)).json() as SourceOrderPage;
     assert.equal(review.total, 1);
     assert.equal(review.items[0].doNo, "DO-L-003");

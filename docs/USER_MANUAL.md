@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.35**
+**Updated for Millplan 0.5.36**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -319,6 +319,8 @@ Read the two bars in the **Production** column together. **Ready** counts units 
 For example, a customer ordered 100 Bags, collected 30 and has 70 reserved. **Ready** shows 100% and **Collected** shows 30%. The remaining 70 Bags are ready for pickup. No extra production is needed. **Scheduled** means capacity is booked. **Partially ready** means part of the order is covered. **Partially collected** can appear alongside either status.
 
 **Production overdue** applies to active orders past the Issue Date with uncovered units. **Pickup overdue** applies only after the Issue Date when the entire remaining balance is available and the customer has not taken all of it. The number is days past the Issue Date, even if goods became ready later. Held, cancelled and delivered orders are excluded.
+
+Before a stock baseline exists, **Ready for pickup** also lists historical DONE records for checking. Confirm stock availability before dispatch. Orders awaiting status review do not trigger a pickup overdue warning.
 
 Order details retain **Outstanding day (Excel)**. The Issue Date is day 1 and the next day is day 2. On day 1 the order is due today. On day 2 a ready, uncollected order is one day overdue. The original imported pickup count is shown separately.
 
