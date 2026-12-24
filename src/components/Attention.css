@@ -5,7 +5,14 @@
 .attention-items small{display:block;color:var(--muted);margin-top:4px;font-size:13px}
 .attention-items h3{margin:18px 0 4px;font-size:15px;color:#8d4016}
 .attention-items svg{flex:none}
-@media(min-width:901px) and (max-width:1410px){.topbar .planning-tools .save-indicator{display:none}.topbar .page-toolbar{gap:7px}}
+@media(min-width:1101px) and (max-width:1410px){
+  .topbar .planning-tools{flex-wrap:wrap;gap:6px}
+  .topbar .planning-tools .save-indicator{margin-right:0}
+  .topbar .planning-tools .button{padding-inline:10px}
+  .topbar .planning-tools .account-control{margin-left:0}
+  .topbar .planning-tools .account-control>span{max-width:90px}
+}
+@media(min-width:1101px) and (max-width:1300px){.topbar .planning-tools .account-control>span{display:none}}
 @media(min-width:901px) and (max-width:1120px){.topbar .planning-tools{flex-wrap:wrap}}
 @media(max-width:365px){.page-is-history .context-tools .history-report-button{padding-inline:5px;font-size:11px}.page-is-history .context-tools .history-report-button svg{display:none}.planning-tools .add-production-button.button{padding-inline:4px;gap:4px;font-size:12px;min-width:0}.planning-tools .add-production-button svg{display:none}}
 @media(max-width:600px){.attention-bell.icon-button{width:31px;min-width:31px}}
