@@ -1,3 +1,4 @@
+import {ShiftSignOff} from '../components/ShiftOperations';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Plus, Wrench, X } from 'lucide-react';
 import type { HandoverCategory, HandoverNote } from '../domain/handover';
@@ -44,6 +45,7 @@ export function HandoverPage() {
     <div className="page-heading"><div><h1>Shift handover</h1><p>Leave clear instructions for the next shift. Open items stay visible across days.</p></div><div className="brief-actions"><button className="button secondary" disabled={storageMode!=='database'} onClick={()=>setBrief(scope==='day'?day:localDate())}>Generate handover summary</button>{canEdit && <button className="button primary" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => setCreating(true)}><Plus size={17}/>Add handover note</button>}</div></div>
     {brief&&<ShiftBrief date={brief} close={()=>setBrief('')}/>}
     {storageMode !== 'database' ? <div className="notice warning">Handover notes require the PostgreSQL workspace.</div> : <>
+      <ShiftSignOff date={scope==='day'?day:localDate()}/>
       <div className="handover-toolbar panel">
         <div className="order-views" role="group" aria-label="Handover view"><button aria-pressed={scope === 'open'} onClick={() => { setScope('open'); setPage(1); }}>All open items</button><button aria-pressed={scope === 'day'} onClick={() => { setScope('day'); setPage(1); }}>By date</button></div>
         <div className="handover-filters">

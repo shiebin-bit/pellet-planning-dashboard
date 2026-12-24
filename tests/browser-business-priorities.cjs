@@ -49,6 +49,15 @@ const item = (materialCode,unit,strategy,targetQuantity,closing,medication='') =
     assert.match(await page.locator('.overview-freshness').innerText(),/Newest order Excel date[\s\S]*Latest order upload[\s\S]*File dated[\s\S]*Last verified stock count/);
     await page.screenshot({path:path.join(output,'overview-desktop.png'),fullPage:true});
 
+    await page.getByRole('button',{name:/Needs attention/}).click();
+    const attention=page.getByRole('dialog',{name:'Needs attention'});
+    await attention.getByText(/Orders still to plan/).waitFor();
+    await attention.getByRole('button',{name:'Next',exact:true}).click();
+    await attention.getByText('Page 2',{exact:true}).waitFor();
+    await attention.getByRole('button',{name:/below target/}).first().click();
+    await page.getByRole('button',{name:'Close stock details'}).click();
+    await openOverview();
+
     // Deliberately leave stale filters/page behind; a priority click must replace them.
     await nav('Orders').click();await page.getByLabel('Search order data').fill('NO-MATCH');
     await page.getByRole('heading',{name:'No matching orders',exact:true}).waitFor();

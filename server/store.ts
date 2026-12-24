@@ -1,3 +1,5 @@
+import {recordVersions,versionReview} from './versions';
+import {signShift,transfers,transferItems} from './handover';
 import { freeSlots } from '../src/domain/gaps';
 import { getBoard } from '../src/domain/engine';
 import { optimise } from '../src/domain/reoptimise';
@@ -138,10 +140,26 @@ export class WorkspaceStore {
     await this.pool.query("SELECT 1");
   }
 
+  async getAttention(){
+    const {counts,freshness,asOfDate,revision}=await getOperationsSummary(this.pool,true);
+    return {revision,asOfDate,freshness,counts:{shortThroughToday:counts.overdueToPlan,stockShortages:counts.stockShortages,pendingImportReviews:counts.pendingImportReviews}};
+  }
   async getOperationsSummary() { return getOperationsSummary(this.pool); }
   async previewDailyReports(reports: DailyReportInput[]) { return previewDailyReports(this.pool, reports); }
   async getSourceOrderObservations(id: string) { return listSourceOrderObservations(this.pool, id); }
   async getSapImportContext() { return readSapImportContext(this.pool); }
+  async shiftReview(date:string,versions=false,target?:number,base?:number){
+    const client=await this.pool.connect();
+    try{
+      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current=await loadWorkspace(client,false);
+      const result=versions?(await versionReview(client,current,date,target,base)).preview:
+        {revision:current.revision,items:await transferItems(client,current.state,date),transfers:await transfers(client,date)};
+      await client.query('COMMIT');
+      return result;
+    }catch(e){await client.query('ROLLBACK').catch(()=>undefined);throw e;}finally{client.release();}
+  }
+
   async listHandoverNotes(query:HandoverQuery) {
     const client=await this.pool.connect();
     try{await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');const current=await loadWorkspace(client,false);const result=await listHandoverNotes(client,current.revision,query);await client.query('COMMIT');return result;}
@@ -480,7 +498,7 @@ export class WorkspaceStore {
               UNION ALL SELECT 1 FROM source_imports WHERE workspace_id=1 UNION ALL SELECT 1 FROM inventory_orders WHERE workspace_id=1
               UNION ALL SELECT 1 FROM inventory_ledger WHERE workspace_id=1 UNION ALL SELECT 1 FROM inventory_imports WHERE workspace_id=1
               UNION ALL SELECT 1 FROM production_progress_samples WHERE workspace_id=1 UNION ALL SELECT 1 FROM production_progress_resets WHERE workspace_id=1
-              UNION ALL SELECT 1 FROM order_admission_batches WHERE workspace_id=1 UNION ALL SELECT 1 FROM handover_notes WHERE workspace_id=1) AS present`);
+              UNION ALL SELECT 1 FROM order_admission_batches WHERE workspace_id=1 UNION ALL SELECT 1 FROM handover_notes WHERE workspace_id=1 UNION ALL SELECT 1 FROM shift_transfers WHERE workspace_id=1) AS present`);
             const stateHasBusinessData=current.state.jobs.length>0||current.state.events.some(event=>event.type!=="workspace.businessDataCleared");
             if(!exists.rows[0]?.present&&!stateHasBusinessData)throw new ApiError(409,"BUSINESS_DATA_ALREADY_EMPTY","Business data is already empty. The existing recovery copy was retained.");
             previousSourceBackup=await exportSourceData(client);previousInventoryBackup=await exportInventoryData(client);
@@ -653,6 +671,19 @@ export class WorkspaceStore {
             nextState = result.state;
             break;
           }
+          case 'planning.restoreVersion':{
+            if(!actor)throw new ApiError(403,'ADMIN_REQUIRED','Administrator access is required.');
+            const {preview,next}=await versionReview(client,current,command.date,command.revision,undefined,nowIso);
+            if(!next)throw new ApiError(409,'RESTORE_BLOCKED',preview.blocked||'This plan cannot be restored.');
+            nextState=appendOrderEvent(next,nowIso,command.type,actor.username+' restored unstarted work for '+command.date+' from revision '+command.revision+'.');
+            break;
+          }
+          case 'handover.submit':
+          case 'handover.acknowledge':
+            if(!actor)throw new ApiError(403,'ADMIN_REQUIRED','Administrator access is required.');
+            await signShift(client,current.state,command,actor.username,nowIso);
+            nextState=appendOrderEvent(current.state,nowIso,command.type,actor.username+(command.type==='handover.submit'?' handed over '+command.date:' acknowledged handover '+command.transferId));
+            break;
           case "handover.create":
             if(!actor)throw new ApiError(403,"ADMIN_REQUIRED","Administrator access is required.");
             await createHandoverNote(client,command,actor,nowIso);
@@ -722,6 +753,7 @@ export class WorkspaceStore {
         if (error instanceof ApiError) throw error;
         throw new ApiError(400, "INVALID_COMMAND", error instanceof Error ? error.message : "Command is invalid.");
       }
+      await recordVersions(client,current.state,nextState,nextRevision,actor?.username??'System',command.type,nowIso);
       await persistWorkspace(client, {
         state: nextState,
         revision: nextRevision,

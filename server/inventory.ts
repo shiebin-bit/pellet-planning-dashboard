@@ -663,6 +663,14 @@ export async function getOrderProgress(pool: pg.Pool, state: AppState): Promise<
   const client = await pool.connect();
   try {
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const snapshot=await orderProgressInTransaction(client,state);
+    await client.query("COMMIT");
+    return snapshot;
+  } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+  finally { client.release(); }
+}
+
+export async function orderProgressInTransaction(client:pg.PoolClient,state:AppState){
     const revision = await workspaceRevision(client); const rows = await allOrders(client);
     const persistedJobs=await client.query<{payload:Job}>("SELECT payload FROM jobs WHERE workspace_id=1 ORDER BY ordinal");
     state={...state,jobs:persistedJobs.rows.map(row=>row.payload)};
@@ -689,10 +697,7 @@ export async function getOrderProgress(pool: pg.Pool, state: AppState): Promise<
         manualNotes: row.manual_notes,useExistingStock:row.use_existing_stock,
         planningControl: row.planning_control, ...(row.planning_control_reason ? { planningControlReason: row.planning_control_reason } : {}) });
     }
-    await client.query("COMMIT");
     return { revision, asOfDate: malaysiaDateAt(new Date().toISOString()), orders };
-  } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
-  finally { client.release(); }
 }
 
 export async function buildPlanningDemand(client: pg.PoolClient, state: AppState, request: InventoryDraftRequest, nowIso: string): Promise<InventoryPlanningDemandRow[]> {

@@ -1,0 +1,11 @@
+.attention-bell{position:relative;flex:none;overflow:visible}
+.attention-bell>span{position:absolute;right:-3px;top:-2px;background:#b54221;border-radius:12px;color:white;font-size:11px;min-width:17px;padding:2px 4px;line-height:14px;font-weight:700}
+.attention-items>button{display:flex;width:100%;align-items:center;text-align:left;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border);padding:13px 10px;font-size:15px;overflow-wrap:anywhere}
+.attention-items>button:hover{background:#f0f6f9}
+.attention-items small{display:block;color:var(--muted);margin-top:4px;font-size:13px}
+.attention-items h3{margin:18px 0 4px;font-size:15px;color:#8d4016}
+.attention-items svg{flex:none}
+@media(min-width:901px) and (max-width:1410px){.topbar .planning-tools .save-indicator{display:none}.topbar .page-toolbar{gap:7px}}
+@media(min-width:901px) and (max-width:1120px){.topbar .planning-tools{flex-wrap:wrap}}
+@media(max-width:365px){.page-is-history .context-tools .history-report-button{padding-inline:5px;font-size:11px}.page-is-history .context-tools .history-report-button svg{display:none}.planning-tools .add-production-button.button{padding-inline:4px;gap:4px;font-size:12px;min-width:0}.planning-tools .add-production-button svg{display:none}}
+@media(max-width:600px){.attention-bell.icon-button{width:31px;min-width:31px}}

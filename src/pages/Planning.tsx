@@ -1,3 +1,5 @@
+import {History as VersionIcon} from 'lucide-react';
+import {VersionDialog} from '../components/ShiftOperations';
 import { IssueReview, useIssueDates } from '../components/IssueReview';
 import { issueChanges } from '../domain/orderSchedule';
 import { BatchPurpose, purposeText } from '../components/BatchPurpose';
@@ -61,6 +63,7 @@ export function Planning() {
   const [activeOrderId,setActiveOrderId]=useState<string|null>(null);
   const [orderListId,setOrderListId]=useState<string|null>(null);
   const [movePreview, setMovePreview] = useState<MoveImpactInput | null>(null);
+  const [versions,setVersions]=useState(false);
   const [optimising,setOptimising]=useState(false);
   const [combineOpen, setCombineOpen] = useState(false);
   const [clearDate, setClearDate] = useState<string | null>(null);
@@ -159,6 +162,7 @@ export function Planning() {
   return <div className={`page planning-page hplan-page ${activeId?'is-dragging':''}`}>
     <span className="sr-only">Current time {fullDateTime(now)} MYT.{now < board.start || now >= windowEnd ? ' Outside the displayed planning range.' : ''}</span>
     {canEdit && movePreview && <MoveImpactDialog input={movePreview} onClose={() => setMovePreview(null)} onSaved={() => setMovePreview(null)}/>}
+    {canEdit&&versions&&<VersionDialog date={board.date} close={()=>setVersions(false)}/>}
     {canEdit&&optimising&&<ReoptimiseDialog date={board.date} close={()=>setOptimising(false)}/>}
     {canEdit && combineOpen && <CombinePlanningDialog onClose={() => setCombineOpen(false)}/>}
     {canEdit && clearDate && <ClearDayPlanningDialog date={clearDate} onClose={() => setClearDate(null)}/>}
@@ -177,6 +181,7 @@ export function Planning() {
             <button type="button" disabled={mutationLocked || hasConflict} onClick={() => moreAction(openCopy)}><Copy size={16}/>Copy planning</button>
             <button type="button" disabled={storageMode !== 'database' || mutationLocked || hasConflict} onClick={() => moreAction(() => setCombineOpen(true))}><Combine size={16}/>Combine cards</button>
             <button type="button" disabled={storageMode!=='database'||mutationLocked||hasConflict} onClick={()=>moreAction(()=>setOptimising(true))}><Combine size={16}/>Re-optimise</button>
+            <button type="button" disabled={storageMode!=='database'||mutationLocked||hasConflict} onClick={()=>moreAction(()=>setVersions(true))}><VersionIcon size={16}/>Planning versions</button>
             <button type="button" className="planning-more-undo" disabled={!canUndo} onClick={() => moreAction(undo)}><Undo2 size={16}/>Undo</button>
             <button type="button" className="planning-more-delete" disabled={storageMode !== 'database' || mutationLocked || hasConflict || !state.jobs.some(job => job.date === board.date && job.status === 'pending' && !job.positionLocked)} title={storageMode !== 'database' ? 'Connect to the database workspace to clear planning.' : undefined} onClick={() => moreAction(() => setClearDate(board.date))}><Trash2 size={16}/>Delete day's planning</button>
           </div>

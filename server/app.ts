@@ -93,6 +93,9 @@ export function createApp(options: AppOptions): express.Express {
       : workspace);
   }));
 
+  app.get('/api/attention',asyncRoute(async(_request,response)=>{
+    response.set('Cache-Control','no-store').json(await options.store.getAttention());
+  }));
   app.get("/api/operations-summary", asyncRoute(async (request, response) => {
     const query = new URL(request.originalUrl, "http://localhost").searchParams;
     for (const [name] of query) throw badRequest(`Operations summary filter ${name} is not supported.`);
@@ -173,6 +176,11 @@ export function createApp(options: AppOptions): express.Express {
     response.json(await options.store.getInventoryOrderJournal(id));
   }));
 
+  app.get('/api/handover/transfers',asyncRoute(async(request,response)=>{
+    const day=request.query.date;
+    if(typeof day!=='string'||!validDate(day))throw badRequest('Select a valid handover date.');
+    response.set('Cache-Control','no-store').json(await options.store.shiftReview(day));
+  }));
   app.get("/api/handover", asyncRoute(async (request, response) => {
     const query=new URL(request.originalUrl,"http://localhost").searchParams;
     for(const [name] of query)if(!["shiftDate","status","lineId","page","search"].includes(name))throw badRequest(`Handover filter ${name} is not supported.`);
@@ -233,6 +241,16 @@ export function createApp(options: AppOptions): express.Express {
 
   // Everything below this point can calculate or persist business changes.
   app.use("/api", requireAdmin);
+  app.get('/api/planning/versions',asyncRoute(async(request,response)=>{
+    const day=request.query.date;
+    if(typeof day!=='string'||!validDate(day))throw badRequest('Select a valid planning date.');
+    function rev(n:unknown){
+      if(n===undefined)return;
+      if(typeof n!=='string'||!/^\d+$/.test(n)||!Number.isSafeInteger(Number(n)))throw badRequest('Invalid revision.');
+      return Number(n);
+    }
+    response.set('Cache-Control','no-store').json(await options.store.shiftReview(day,true,rev(request.query.target),rev(request.query.base)));
+  }));
   app.get('/api/planning/reoptimise',asyncRoute(async(request,response)=>{
     const date=request.query.date;
     if(typeof date!=='string'||!validDate(date))throw badRequest('Select a valid planning date.');

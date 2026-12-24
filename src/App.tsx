@@ -5,6 +5,7 @@ import { AuthGate, AccountControl } from './components/AuthGate';
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, ClipboardCheck, Monitor, Warehouse, LayoutDashboard, CalendarRange, Plus, History, Settings2, Download, Menu, X, ChevronDown, FileSpreadsheet, Printer, Check, HardDrive, PanelLeftClose, Undo2 } from 'lucide-react';
 import { ListNavigationProvider } from './lib/listNavigation';
+import {Attention} from './components/Attention';
 import { WorkspaceProvider, useWorkspace } from './lib/workspace';
 import type { Page } from './lib/workspace';
 import { dateLabel, localDate } from './lib/format';
@@ -43,6 +44,7 @@ export function App() { return <AuthProvider><AuthGate><WorkspaceProvider><ListN
 
 function Dashboard() {
   const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked,canEdit } = useWorkspace();
+  const [listKey,resetList]=useState(0);
   const [mobileNav, setMobileNav] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [exportsOpen, setExportsOpen] = useState(false);
@@ -123,6 +125,7 @@ function Dashboard() {
           </div>}
           {page==='history'&&<button className="button primary history-report-button" disabled={mutationLocked} onClick={()=>setReportOpen(true)}><CalendarRange size={16}/><span>Date range report</span></button>}
           {planningTools&&canEdit&&<button className="button primary add-production-button" disabled={mutationLocked||hasConflict} onClick={()=>openInput()}><Plus size={17} /><span>Add production</span></button>}
+        {storageMode==='database'&&<Attention resetPage={()=>resetList(i=>i+1)}/>}
         <AccountControl/></div>
       </header>
       <main id="main-content">
@@ -130,8 +133,8 @@ function Dashboard() {
         {hasConflict&&!editor&&!selectedId&&page!=='settings'&&<div className="notice warning" role="alert">Another planner updated this workspace. Review the latest data before making another change. <button type="button" className="text-link" onClick={resolveConflict}>Reload latest workspace</button></div>}
         {page === 'overview' && <Overview />}
         {page === 'planning' && <Planning />}
-        {page === 'data' && <DataPage />}
-        {page === 'stock' && <StockPage />}
+        {page === 'data' && <DataPage key={listKey}/>}
+        {page === 'stock' && <StockPage key={listKey}/>}
         {page === 'history' && <HistoryPage onPrint={report=>setPrintJob({report})}/>}
         {page === 'handover' && <HandoverPage/>}
         {page === 'settings' && canEdit && <SettingsPage />}

@@ -55,13 +55,43 @@ export async function resolveHandoverNote(client:pg.PoolClient,id:string,actor:C
   throw new ApiError(409,'HANDOVER_ALREADY_RESOLVED','This handover note was already resolved.');
 }
 
+export async function transfers(client:pg.Pool|pg.PoolClient,date?:string){
+  const result=await client.query<import('../src/domain/handover').Transfer>(`SELECT id,shift_date::text AS date,
+    submitted_at AS "submittedAt",submitted_by AS "submittedBy",items,acknowledged_at AS "acknowledgedAt",acknowledged_by AS "acknowledgedBy"
+    FROM shift_transfers WHERE workspace_id=1 AND ($1::date IS NULL OR shift_date=$1 OR acknowledged_at IS NULL)
+    ORDER BY submitted_at DESC`,[date??null]);
+  return result.rows.map(r=>({...r,submittedAt:new Date(r.submittedAt).toISOString(),acknowledgedAt:r.acknowledgedAt?new Date(r.acknowledgedAt).toISOString():null}));
+}
+
+export async function transferItems(client:pg.PoolClient,state:import('../src/domain/types').AppState,date:string){
+  const notes=await client.query<{id:string;note:string;line_id:string}>(`SELECT id,note,line_id FROM handover_notes WHERE workspace_id=1
+    AND resolved_at IS NULL AND shift_date<=$1 ORDER BY shift_date,created_at`,[date]);
+  const cards=state.jobs.filter(j=>j.date<=date&&(j.status==='running'||j.status==='pending')).sort((a,b)=>a.date.localeCompare(b.date)||a.lineId.localeCompare(b.lineId)||a.sequence-b.sequence);
+  return [...cards.map(j=>({kind:'card' as const,id:j.id,label:[j.date,j.lineId,productLabel(j),j.orderNo,
+    j.mode==='bags'?j.bagCount+' Bags':j.quantityMt+' MT',j.status,j.issue?.reason,j.pauseIntervals?.find(p=>!p.resumedAt)?.reason,j.binNeedsReview?'Check bin':''].filter(Boolean).join(' · ').slice(0,3000)})),
+    ...notes.rows.map(n=>({kind:'note' as const,id:n.id,label:(n.line_id||'All PMs')+' · '+n.note}))];
+}
+
+export async function signShift(client:pg.PoolClient,state:import('../src/domain/types').AppState,action:{date:string}|{transferId:string},username:string,now:string){
+  if('date' in action){
+    const items=await transferItems(client,state,action.date);
+    const saved=await client.query('INSERT INTO shift_transfers(id,workspace_id,shift_date,submitted_at,submitted_by,items) VALUES ($1,1,$2,$3,$4,$5::jsonb) ON CONFLICT DO NOTHING',[randomUUID(),action.date,now,username,JSON.stringify(items)]);
+    if(!saved.rowCount)throw new ApiError(409,'SHIFT_PENDING','Acknowledge the outstanding handover for this date first.');
+  }else{
+    const saved=await client.query('UPDATE shift_transfers SET acknowledged_at=$2,acknowledged_by=$3 WHERE workspace_id=1 AND id=$1 AND acknowledged_at IS NULL',[action.transferId,now,username]);
+    if(!saved.rowCount)throw new ApiError(409,'SHIFT_CHANGED','This handover has already been acknowledged or removed.');
+  }
+}
+
 export async function exportHandoverData(client:pg.Pool|pg.PoolClient):Promise<PortableHandoverData>{
   const result=await client.query<HandoverRow>('SELECT id,shift_date::text,category,note,line_id,job_id,source_order_id,job_label_snapshot,order_label_snapshot,created_at,created_by_username,resolved_at,resolved_by_username FROM handover_notes WHERE workspace_id=1 ORDER BY shift_date,created_at,id');
-  return{notes:result.rows.map(note)};
+  const history=await transfers(client);
+  return{notes:result.rows.map(note),...(history.length?{transfers:history}:{})};
 }
-export async function clearHandoverData(client:pg.PoolClient){await client.query('DELETE FROM handover_notes WHERE workspace_id=1');}
+export async function clearHandoverData(client:pg.PoolClient){await client.query('DELETE FROM shift_transfers WHERE workspace_id=1');await client.query('DELETE FROM handover_notes WHERE workspace_id=1');}
 export async function restoreHandoverData(client:pg.PoolClient,value:PortableHandoverData){
   const data=validatePortableHandoverData(value);
+  for(const t of data.transfers??[])await client.query('INSERT INTO shift_transfers(id,workspace_id,shift_date,submitted_at,submitted_by,items,acknowledged_at,acknowledged_by) VALUES ($1,1,$2,$3,$4,$5::jsonb,$6,$7)',[t.id,t.date,t.submittedAt,t.submittedBy,JSON.stringify(t.items),t.acknowledgedAt,t.acknowledgedBy]);
   for(let offset=0;offset<data.notes.length;offset+=1000){const rows=data.notes.slice(offset,offset+1000);await client.query(`INSERT INTO handover_notes(id,workspace_id,shift_date,category,note,line_id,job_id,source_order_id,job_label_snapshot,order_label_snapshot,created_at,created_by_username,resolved_at,resolved_by_username) SELECT id,1,shift_date::date,category,note,line_id,job_id,source_order_id,job_label_snapshot,order_label_snapshot,created_at::timestamptz,created_by_username,resolved_at::timestamptz,resolved_by_username FROM jsonb_to_recordset($1::jsonb) x(id text,shift_date text,category text,note text,line_id text,job_id text,source_order_id text,job_label_snapshot text,order_label_snapshot text,created_at text,created_by_username text,resolved_at text,resolved_by_username text)`,[JSON.stringify(rows.map(row=>({id:row.id,shift_date:row.shiftDate,category:row.category,note:row.note,line_id:row.lineId,job_id:row.jobId,source_order_id:row.sourceOrderId,job_label_snapshot:row.jobLabelSnapshot,order_label_snapshot:row.orderLabelSnapshot,created_at:row.createdAt,created_by_username:row.createdByUsername,resolved_at:row.resolvedAt,resolved_by_username:row.resolvedByUsername})))]);}
 }
 

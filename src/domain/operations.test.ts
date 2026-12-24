@@ -5,6 +5,7 @@ import {getBoard,createJob,moveJob,getScheduledJobs,cancelJob,setPositionLock,st
 import {validateWorkspaceBackup} from './backup';
 import {optimise} from './reoptimise';
 import {parsePaste} from './pasteOrders';
+import {dailyPerformance,pareto} from './productionCharts';
 import {performanceReport} from './performance';
 import type {Job} from './types';
 
@@ -24,6 +25,15 @@ it('fills only a free interval without crossing downtime or moving the next lock
   expect(getScheduledJobs({...opening,jobs:inserted.jobs}).find(j=>j.id===pinned.jobs[2].id)?.segments).toEqual(pinned.jobs[2].lockedSegments);
   expect(place({...state.jobs[0],quantityMt:11})).toBeNull();
   expect(freeSlots(opening.settings,date,getBoard(opening,date).lines[0],board.end)).toEqual([]);
+});
+
+it('keeps unrecorded output distinct from zero and ranks downtime by minutes',()=>{
+  const state=sample();
+  const days=dailyPerformance(state,'2026-12-31',date);
+  expect(days.map(d=>d.actual)).toEqual([null,null]);
+  expect(days[1].utilisation[0]).toBeCloseTo(3/12);
+  const stops=pareto([{reason:'Brief',minutes:20,count:10},{reason:'Long',minutes:80,count:1}]);
+  expect(stops.map(r=>[r.reason,r.cumulative])).toEqual([['Long',.8],['Brief',1]]);
 });
 
 function sample(){

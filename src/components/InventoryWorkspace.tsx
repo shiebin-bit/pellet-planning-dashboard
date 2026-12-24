@@ -38,6 +38,14 @@ export function StockBrowser({ policiesOnly = false }: { policiesOnly?: boolean 
   const [low, setLow] = useListState(listKey+'.low',false);
   const [page, setPage] = useListState(listKey+'.page',1);
   const [selected, setSelected] = useState<InventoryItemSnapshot | null>(null);
+  const [alertCode,clearAlert]=useListState(policiesOnly?null:'stock.alertCode','');
+  useEffect(()=>{
+    if(alertCode&&loaded){
+      const item=items.find(i=>i.materialCode===alertCode);
+      if(item)setSelected(item);
+      clearAlert('');
+    }
+  },[loaded,items,alertCode]);
   const [reserved,setReserved]=useState<{item:InventoryItemSnapshot;medication:string;fmrOmed:string}|null>(null);
   const [selectedVariant, setSelectedVariant] = useState({medication: '', fmrOmed: ''});
   const [reload, setReload] = useState(0);

@@ -16,7 +16,7 @@ interface ImportFreshnessRow {
   newest_excel_as_of_date: string | null;
 }
 
-export async function getOperationsSummary(pool: pg.Pool): Promise<OperationsSummary> {
+export async function getOperationsSummary(pool: pg.Pool,includeToday=false): Promise<OperationsSummary> {
   const client = await pool.connect();
   let inTransaction = false;
   try {
@@ -35,7 +35,7 @@ export async function getOperationsSummary(pool: pg.Pool): Promise<OperationsSum
     const yesterday = addDays(context.as_of_date, -1);
     const overdueToPlan = await countSourceOrders(client, new URLSearchParams({
       view: "needs-production",
-      deliveryTo: yesterday,
+      deliveryTo: includeToday?context.as_of_date:yesterday,
     }), context.as_of_date);
     const dueSoon = await countSourceOrders(client, new URLSearchParams({
       deliveryStatus: "pending",

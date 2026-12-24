@@ -1,0 +1,41 @@
+.production-charts {margin-top:18px;display:grid;gap:14px;min-width:0}
+.chart-pair{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;min-width:0}
+.perf-figure{border:1px solid var(--border);border-radius:6px;padding:15px;min-width:0;overflow-wrap:anywhere}
+.perf-figure h3{margin:0 0 6px;font-size:16px}
+.perf-figure p{margin:0 0 12px;font-size:13px}
+.perf-figure small{display:block;font-size:12px;color:#536675;margin-top:6px}
+.perf-figure svg{display:block;width:100%;max-height:245px;overflow:visible;font-size:12px;fill:#425565;font-variant-numeric:tabular-nums}
+.perf-figure circle:focus {stroke:#17334b;stroke-width:3px}
+.plan-dot,.actual-dot{display:inline-block;width:9px;height:9px;background:#7693ac;border-radius:2px;margin-right:4px}
+.actual-dot{margin-left:14px;background:#126e61}
+.pm-pair{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;font-size:13px;gap:2px 6px;margin:7px 0}
+.pm-pair strong{grid-row:span 2}
+.pm-pair>div{display:grid;grid-template-columns:1fr 68px;align-items:center;text-align:right;gap:6px;font-variant-numeric:tabular-nums}
+.pm-pair i{height:9px;background:#7693ac;border-radius:0 3px 3px 0}
+.pm-pair div:last-child i{background:#126e61}
+.heat-chart>div,.pareto-scroll{overflow:auto;overscroll-behavior:contain;padding-bottom:4px}
+.heat-chart table{width:100%;border-collapse:separate;border-spacing:2px;font-size:12px;text-align:center}
+.heat-chart td,.heat-chart th{padding:7px 5px;white-space:nowrap;text-align:center}
+.heat-chart th:first-child{position:sticky;left:0;background:white}
+.heat-chart td{background:#eff3f5;border-radius:3px;font-variant-numeric:tabular-nums}
+.heat-chart td[data-level=high]{background:#135752;color:white}
+.heat-chart td[data-level=mid]{background:#298077;color:white}
+.heat-chart td[data-level=low]{background:#cbe8df}
+.heat-chart td[data-level=off]{background:#f9fafb;color:#57616b}
+.perf-print{display:none}
+@media(max-width:950px){.chart-pair{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.performance{padding-inline:12px}.perf-figure{padding:10px}.performance .perf-dates .field{min-width:0;flex:1 1 100%}.performance .perf-dates .button{flex:1 1 auto}.performance .perf-dates .field input{min-width:0;padding-inline:5px}.performance .perf-dates{gap:7px}.perf-dates .button{font-size:13px;padding:9px}}
+@media print {
+  body:has(>.perf-print)>:not(.perf-print){display:none!important}
+  body:has(>.perf-print),html:has(.perf-print){height:auto!important;overflow:visible!important}
+  .perf-print{display:block;font:10pt/1.35 Arial,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .perf-print .chart-pair{grid-template-columns:1.1fr 1fr}
+  .perf-print .heat-chart{display:block}.perf-print .heat-chart td,.perf-print .heat-chart th{padding:3px 0;font-size:7pt}.perf-print .heat-chart th:first-child{position:static}.perf-print .heat-chart>div{overflow:visible}
+  .perf-print .pareto-scroll svg{min-width:0!important}
+  .perf-print h1{font-size:17pt}
+  .perf-print h2,.perf-print h3{font-size:12pt;break-after:avoid}
+  .perf-print tr,.perf-print .perf-figure{break-inside:avoid}
+  .perf-print table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .perf-print th,.perf-print td{border-bottom:1px solid #cbd6de;padding:5px;text-align:left;overflow-wrap:anywhere}
+  .perf-print th{background:#f3f6f8}
+}

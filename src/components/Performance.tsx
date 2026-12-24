@@ -1,3 +1,5 @@
+import {ProductionCharts,downloadPerformance} from './ProductionCharts';
+import {dailyPerformance} from '../domain/productionCharts';
 import {useEffect,useMemo,useState} from 'react';
 import {useWorkspace} from '../lib/workspace';
 import {addDays,dateLabel,localDate,quantityLabel} from '../lib/format';
@@ -16,7 +18,16 @@ export function Performance(){
   const [coverage,setCoverage]=useState<Coverage|null>(null);
   const [failed,fail]=useState(false);
   const [attempt,retry]=useState(0);
-  const valid=!!from&&!!to&&from<=to;
+  const [printing,print]=useState(false),[exporting,save]=useState(false),[exportError,reportError]=useState('');
+  useEffect(()=>{
+    if(!printing)return;
+    const finish=()=>print(false);
+    window.addEventListener('afterprint',finish);
+    const frame=requestAnimationFrame(()=>window.print());
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('afterprint',finish);};
+  },[printing]);
+  const valid=/^\d{4}-\d\d-\d\d$/.test(from)&&/^\d{4}-\d\d-\d\d$/.test(to)&&from<=to&&from>='0100-01-01';
+  const daily=useMemo(()=>valid?dailyPerformance(state,from,to):[],[valid,state,from,to]);
   const {lines,reasons,products}=useMemo(()=>performanceReport(state.jobs,state.settings,from,to,today,Date.now()),[state,from,to,today]);
   useEffect(()=>{
     let live=true;
@@ -27,6 +38,8 @@ export function Performance(){
   },[storageMode,valid,revision,from,to,attempt]);
   const count=(kind:Coverage[number]['classification'])=>coverage?.filter(r=>r.classification===kind).reduce((n,r)=>n+r.count,0)??0;
   const onTime=count('onTime'),late=count('late'),short=count('short'),unknown=count('unknown');
+  const report={site:state.settings.siteName,from,to,summary:{lines,reasons,products},daily,
+    readiness:coverage?onTime+' confirmed on time · '+late+' late · '+short+' still short · '+unknown+' unverified':'Order readiness unavailable'};
   const max=Math.max(1,...lines.map(r=>Math.max(r.planned,r.actual??0)));
   const high=lines.reduce((h,l)=>l.trend.reduce((a,b)=>Math.max(a,b.rate??0),h),1);
   return <section className="performance">
@@ -34,8 +47,15 @@ export function Performance(){
       <label className="field">From<input type="date" value={from} onChange={e=>start(e.target.value)}/></label>
       <label className="field">Through<input type="date" value={to} onChange={e=>end(e.target.value)}/></label>
       {[7,30].map(days=><button key={days} className="button secondary" onClick={()=>{start(addDays(today,1-days));end(today);}}>Last {days} days</button>)}
+      <button className="button secondary" disabled={!valid||exporting||(storageMode==='database'&&!failed&&!coverage)} onClick={async()=>{
+        save(true);reportError('');
+        try{await downloadPerformance(report);}catch{reportError('Could not prepare the performance workbook. Please retry.');}finally{save(false);}
+      }}>Performance Excel</button>
+      <button className="button secondary" disabled={!valid||(storageMode==='database'&&!failed&&!coverage)} onClick={()=>print(true)}>Print / save performance PDF</button>
     </div>
+    {exportError&&<p role="alert">{exportError}</p>}
     {!valid?<p role="alert">Choose a valid date range.</p>:<>
+      <ProductionCharts report={report} printing={printing}/>
       <h2>Production by PM</h2>
       <p className="data-note">By planning date · <b className="planned-key">Planned</b> and <b className="actual-key">recorded actual</b> MT. Actuals use completed batches. Rates use net run hours. Pauses and runs shorter than one minute are excluded from speed calculations.</p>
       <div className="ops-scroll"><table className="ops-grid"><thead><tr><th>PM</th><th>Output</th><th>Plan MT</th><th>Actual MT</th><th>MT/hr</th><th>Stops (min)</th><th>Daily MT/hr</th></tr></thead>

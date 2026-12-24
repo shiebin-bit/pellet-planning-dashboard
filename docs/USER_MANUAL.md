@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.32**
+**Updated for Millplan 0.5.33**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -120,6 +120,16 @@ The short label is for readability. Order matching and inventory use the **compl
 ## 3. Overview
 
 **Live lines** shows PM1–PM4 first. Current production follows the actual Start, including an unfinished run from an earlier day. **Next batch** uses the date at the top of the page. Select **Today** for the current queue. A planned time alone cannot start a run.
+
+### Check the attention bell
+
+Select the bell beside your account to open **Needs attention**. It covers the live workspace in Malaysia time, even if you are viewing another planning date.
+
+- Select a production alert to open the batch. A card can show a reported issue, minutes past its planned finish while still running, or a destination bin to confirm. Multiple warnings for one batch appear together.
+- Select an order due today or earlier to check its remaining requirement. Use **Next** for additional pages. Select the SAP review alert to inspect the pending imports.
+- Select a low-stock product to inspect its standard stock balance and safety target. A separate reminder appears three days after the last recorded count or baseline. Check the physical stock before recording a count.
+
+Alerts refresh after saved changes and every minute while the app is visible. They clear when the underlying issue is resolved. If a refresh fails, select **Refresh** before relying on the count.
 
 ### Quick entry
 
@@ -452,6 +462,16 @@ Use **Planning board → Timeline** when you want to add one order without movin
 3. Check the proposed finish time and changeover. Select one order, enter a bin if known and choose **Add to gap**. Millplan checks the opening and the order again before saving. No other batch may change its scheduled time.
 4. If the opening has changed, close the dialog and select a current gap. If no order fits, use **Plan from Data** to plan a partial quantity. Fill gap only offers the full remaining requirement for an eligible order. It does not split orders or suggest stock replenishment.
 
+### Compare and restore planning versions
+
+An Admin can open **Planning board → More → Planning versions** for the selected date. Millplan keeps up to 30 versions per date on the local server, starting with the plan before the first change after this upgrade. Each entry identifies the action, time, account and number of active cards.
+
+1. Select two saved versions to inspect differences without changing anything. To prepare a restore, select **Current plan** on the left and the required version on the right.
+2. Check the **After restore** column under the current production rules. **Add** brings an eligible card back. **Cancel** removes a newer unstarted card from the active plan. **Change** can affect its PM, timing, quantity or details.
+3. Confirm the listed changes and select **Restore version**. A successful restore becomes another saved version. If the restore is blocked, review the affected orders, locks or other planning dates before trying again.
+
+Started, completed, locked and flagged cards and cards with inventory postings remain protected. Restoring a date leaves orders, receipts, stock balances and collections intact. It cannot retrieve an entire workspace. Clearing business data, resetting the demo or restoring a workspace backup starts a new planning history. Portable backups contain the saved plan but exclude the version list.
+
 ### Re-optimise existing production
 
 Choose the planning date, then **Planning board → More → Re-optimise**. Review the before and after times, PM changes, utilisation, late orders, changeovers and work beyond the shift. Late orders count distinct linked orders with a known Issue Date finishing beyond that date in Malaysia.
@@ -602,6 +622,17 @@ Select **Full screen** for a shared screen, **Exit full screen** or Escape to le
 
 Open **Shift handover** from the sidebar. **All open items** includes unresolved records from earlier days. Use **By date** for a handover date and Open/Handled/All status; filter by PM or search notes and saved references. Results use 50-item pages. Overview and Plant display show a compact open-item summary; open the full page to read every note.
 
+#### Submit and acknowledge a shift
+
+1. The outgoing Admin selects **Hand over** for today or chooses **By date** first. Check the date and review the list of unfinished production and unresolved notes through that date. The list includes earlier open work, even if the note list is filtered.
+2. Select **Confirm handover**. The submitted list and the sender's username and time are saved. Only one handover for that date can await receipt at a time.
+3. The incoming Admin signs in with their own account, selects **Review & acknowledge**, reads the submitted items and selects **Acknowledge**. Earlier unacknowledged shifts remain visible. The record shows the recipient and time.
+4. Use **View submitted items** to see what was handed over. Follow up on the live production cards and select **Mark handled** on resolved notes separately. Confirmation never marks production complete or changes inventory.
+
+Viewers can read submissions. Use individual Admin accounts to identify both people. The system records the signed-in username and also permits one account to perform both steps.
+
+#### Prepare a copy for the team
+
 Select **Generate handover summary** for today, or choose **By date** first. Planned MT refers to the planning day. Actual MT covers net production posted to stock on the calendar date, including partial receipts and corrections. Overnight work can therefore appear on different dates. Completed non-stock batches are listed separately. The summary separates recorded pauses from planned downtime. Running PMs, order shortfalls and stock alerts use the current workspace, even when reviewing an older date.
 
 Review the next day's orders and stock follow-ups. Long lists initially show six entries per section. Choose **Include all rows** for the full list. Add any temporary instructions and choose **Copy for WhatsApp** to copy text to the clipboard, or **Print / save as PDF** and choose the PDF printer. Check recipients before sharing. Millplan sends no messages. Closing the preview discards its extra notes.
@@ -629,6 +660,10 @@ In **Production records**, combine search, planning dates, PM and status filters
 
 Select **History → Performance** and choose the last 7 days, last 30 days or a date range. These dates are independent of the records and activity filters.
 
+- **Daily actual output** shows completed output in MT. Gaps in the line mean no actual was recorded. A recorded zero is shown at zero. **Planned vs actual** compares all four PMs.
+- **Planned utilisation** divides scheduled production minutes by available minutes after downtime. It excludes changeovers. A dash means no production time was available. The trend and colour grid show the last 30 days of longer selections.
+- **Downtime Pareto** ranks reasons by minutes lost, with a cumulative percentage line. For example, if one breakdown lasted 80 minutes and ten short stops totalled 20 minutes, the breakdown accounts for 80% of lost time.
+- Select **Performance Excel** for PM totals, daily output and utilisation, stop reasons, product rates and order readiness. Select **Print / save performance PDF** and choose a PDF printer to share the charts and tables. Both reports follow the Performance date range. For ranges beyond 366 days, the daily table skips empty dates before the last 30 days.
 - Production uses planning dates. Planned MT excludes cancelled work. Actual MT includes completed batches with recorded output. A dash means a measurement is unavailable.
 - Rates use total recorded MT divided by net hours of timed runs. They exclude pauses and net runs under one minute. Those short batches still contribute to actual MT. Hover over a daily bar for its rate.
 - Stop minutes combine elapsed unavailable periods with actual pauses. Overlapping minutes count once per PM. A stop affecting all four PMs counts for each line.

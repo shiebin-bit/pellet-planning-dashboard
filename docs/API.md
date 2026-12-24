@@ -33,6 +33,9 @@ The 12-hour `millplan_session` cookie is HttpOnly, SameSite=Strict and Secure ov
 | `GET /api/operations-summary` | Read-only repeatable-read `{revision,serverNow,asOfDate,dueSoonThrough,counts,freshness}`; rejects all query parameters |
 | `GET /api/inventory` | Finished-goods products, exact variant buckets and stock freshness |
 | `GET /api/performance/readiness?from=YYYY-MM-DD&to=YYYY-MM-DD` | Signed-in users. Counts by past Issue Date and evidence classification (onTime, late, short, unknown). |
+| `GET /api/attention` | Authenticated. Active orders still to plan through today, standard stock shortages, pending reviews and freshness dates. |
+| `GET /api/planning/versions?date=YYYY-MM-DD&target=N&base=M` | Admin. Omit base to preview eligibility against the current plan. Omit target to select the previous version. Historical comparisons are read-only. |
+| `GET /api/handover/transfers?date=YYYY-MM-DD` | Authenticated. Returns a live shift list, submissions for the selected day and all outstanding acknowledgements. |
 | `GET /api/planning/reoptimise?date=YYYY-MM-DD` | Admin. Read-only proposal using one database snapshot, with shift bounds, planned changes and their impact, metrics, revision, server timestamp and proposal digest. |
 | `GET /api/inventory/order-index` | Authenticated read-only snapshot of workspace revision and order identities, customers, issue dates, inventory variants and reserved quantities in native units |
 | `GET /api/inventory/orders` | Reservation, production, collection and net-to-plan progress |
@@ -100,6 +103,9 @@ Read the current revision first. Use a new command ID for a new action; retain t
 | `job.start` | `jobId`; start time is server-generated |
 | `job.positionLock` | `jobId`, `locked` boolean. A pending pin persists as positionLocked and validated lockedSegments. Start consumes the flag. |
 | `planning.fillGap` | `start` and `end` are the exact opening bounds in Unix milliseconds. `input` follows `job.createFromSources` with exactly one eligible order and its full net quantity. Validates the current clock, order version, reservations and all existing scheduled segments before saving. |
+| `planning.restoreVersion` | `date`, `revision` identify the saved target. The envelope still requires the current expected revision. Revalidates protected work, capacity, order eligibility, net increases and recorded stock links. |
+| `handover.submit` | `date`. The server captures unfinished batches and unresolved notes through the selected day, with the sender and timestamp. |
+| `handover.acknowledge` | `transferId`. Records the signed-in Admin and receipt time once. No automatic note resolution or production posting. |
 | `planning.reoptimise` | `date`, `asOf`, `signature` from preview. Recomputes the proposal at the given revision and rejects mismatches and previews older than ten minutes. |
 | `data.pasteOrders` | `rows` of 1–200 data.createManualOrder commands sharing source and stock preference. Validated and committed atomically. |
 | `job.startEarlier` | `jobId`, `actualStart` before server time and a required `reason`. Applies start and audited time correction atomically with the same order restrictions as Start. |
@@ -303,6 +309,10 @@ Database and automatic backups export V10. The automatic-backup service recogniz
 
 The one-time operational reset is local maintenance only, after backup and restore verification. No HTTP reset endpoint is introduced. Configuration/catalog/item policy survives; new stock must be imported before automatic generation. DataGrip's loopback port remains 5434.
 
+
+## Planning versions
+
+The database retains up to 30 versions per planning date. Versions are local operational history, cleared on workspace restore, demo reset or business-data deletion. Portable backups include the current plan and optional `handoverNotes.transfers` records. Older backups without transfers remain readable.
 
 ## Shift handover
 

@@ -70,6 +70,9 @@ export type Command =
   | { type: "job.move"; jobId: string; toLineId: LineId; beforeJobId?: string }
   | { type:'job.positionLock'; jobId:string; locked:boolean }
   | { type:'planning.fillGap'; input:CreateJobFromSourcesInput; start:number; end:number }
+  | { type:'planning.restoreVersion';date:string;revision:number }
+  | { type:'handover.submit';date:string }
+  | { type:'handover.acknowledge';transferId:string }
   | { type:'planning.reoptimise'; date:string; asOf:string; signature:string }
   | { type: "job.start"; jobId: string }
   | { type: "job.startEarlier"; jobId: string; actualStart: string; reason:string }
@@ -338,6 +341,15 @@ export function parseCommand(value: unknown): Command {
     case 'job.positionLock':
       exact(source,['type','jobId','locked'],'command');
       return {type,jobId:id(source.jobId,'jobId'),locked:boolean(source.locked,'locked')};
+    case 'planning.restoreVersion':
+      exact(source,['type','date','revision'],'command');
+      return {type,date:date(source.date,'date'),revision:integer(source.revision,'revision',0)};
+    case 'handover.submit':
+      exact(source,['type','date'],'command');
+      return {type,date:date(source.date,'date')};
+    case 'handover.acknowledge':
+      exact(source,['type','transferId'],'command');
+      return {type,transferId:id(source.transferId,'transferId')};
     case 'planning.reoptimise':
       exact(source,['type','date','asOf','signature'],'command');
       return {type,date:date(source.date,'date'),asOf:timestamp(source.asOf,'asOf'),signature:trimmedText(source.signature,'signature',64)};

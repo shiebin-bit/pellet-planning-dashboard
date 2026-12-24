@@ -19,7 +19,12 @@ export interface HandoverNote {
   resolvedByUsername: string | null;
 }
 
-export interface PortableHandoverData { notes: HandoverNote[] }
+export interface ShiftItem {kind:'card'|'note';id:string;label:string}
+export interface Transfer {
+  id:string;date:string;submittedAt:string;submittedBy:string;items:ShiftItem[];
+  acknowledgedAt:string|null;acknowledgedBy:string|null;
+}
+export interface PortableHandoverData { notes: HandoverNote[]; transfers?:Transfer[] }
 
 export interface HandoverListResponse {
   revision: number;
@@ -31,7 +36,7 @@ export interface HandoverListResponse {
 
 export function validatePortableHandoverData(value: unknown): PortableHandoverData {
   const root = record(value, 'backup.handoverNotes');
-  exact(root, ['notes'], 'backup.handoverNotes');
+  exact(root, 'transfers' in root?['notes','transfers']:['notes'], 'backup.handoverNotes');
   if (!Array.isArray(root.notes) || root.notes.length > 100_000) throw new Error('backup.handoverNotes.notes is invalid.');
   const ids = new Set<string>();
   const notes = root.notes.map((value, index) => {
@@ -63,7 +68,23 @@ export function validatePortableHandoverData(value: unknown): PortableHandoverDa
       resolvedByUsername,
     };
   });
-  return { notes };
+  if(!('transfers' in root))return {notes};
+  if(!Array.isArray(root.transfers)||root.transfers.length>100000)throw new Error('Invalid shift history.');
+  const transfers=root.transfers.map(value=>{
+    const t=record(value,'transfer');
+    exact(t,['id','date','submittedAt','submittedBy','items','acknowledgedAt','acknowledgedBy'],'transfer');
+    const submittedAt=timestamp(t.submittedAt,'submittedAt'),acknowledgedAt=nullableTimestamp(t.acknowledgedAt,'acknowledgedAt');
+    const acknowledgedBy=nullableText(t.acknowledgedBy,'acknowledgedBy',200);
+    if((acknowledgedAt===null)!==(acknowledgedBy===null)||(acknowledgedAt&&acknowledgedAt<submittedAt))throw new Error('Invalid shift acknowledgement.');
+    if(!Array.isArray(t.items)||t.items.length>100000)throw new Error('Invalid shift contents.');
+    const items=t.items.map((v):ShiftItem=>{
+      const r=record(v,'handover item');
+      if(r.kind!=='card'&&r.kind!=='note')throw new Error('Invalid handover item.');
+      return {kind:r.kind,id:requiredText(r.id,'handover item',200),label:requiredText(r.label,'handover description',3000)};
+    });
+    return {id:requiredText(t.id,'transfer.id',200),date:date(t.date,'transfer.date'),submittedAt,submittedBy:requiredText(t.submittedBy,'submittedBy',200),items,acknowledgedAt,acknowledgedBy};
+  });
+  return {notes,transfers};
 }
 
 function record(value: unknown, path: string): Record<string, unknown> {
