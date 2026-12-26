@@ -21,6 +21,9 @@
 .edit-scroll :disabled { background:var(--surface-raised); cursor:not-allowed; }
 .edit-scroll .edited { background:#fff4ca; box-shadow:inset 3px 0 #b77b15; }
 .edit-scroll .edited :is(input,textarea) { border-color:#b77b15; }
+.field-conflict{background:#fff4e7;border-left:3px solid #b4443a;padding:6px;display:grid;gap:6px}
+.edit-scroll .field-conflict button{text-align:left;min-height:26px}
+.edit-scroll td:has(.field-conflict){background:#ffe7d9}
 .order-edits footer { display:flex; gap:10px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
 .order-edits footer strong { margin-right:auto; }
 .hplan-card.date-revised { box-shadow:inset 0 -4px #b46b0c; }

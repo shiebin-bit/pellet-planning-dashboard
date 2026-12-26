@@ -77,6 +77,44 @@ const url=process.env.TEST_DATABASE_URL;
     else assert.equal(updated.status,'cancelled');
   }
  });
+ it('compares SAP scope, preserves missing orders and excludes duplicate file retries',async()=>{
+  const ctx=await baseline();
+  const future=(n:number)=>new Date(Date.parse(ctx.targetIssueDate+'T12:00Z')+86400000*n).toISOString().slice(0,10);
+  const file=(name:string,days:number[])=>({...input(ctx,name,5,true),rows:days.map(i=>({...input(ctx,'DO-'+i,5,true).rows[0],deliveryDate:future(i)}))});
+  const apply=(name:string,days:number[])=>ok({type:'data.importBatch',inputs:[file(name,days)]});
+  const rows=async()=> (await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
+  await apply('initial',[0,1,2,3]);
+  await apply('gap',[0,2]);await apply('gap',[0,2]);
+  let data=await rows();
+  assert.deepEqual(data.map((o:any)=>o.sapPresence.misses),[0,1,0,0]);
+  assert.equal(data[1].planningControl,'active');assert.equal(data[1].reserved,5);
+  await apply('next-gap',[0,2]);data=await rows();assert.equal(data[1].sapPresence.misses,2);
+  await ok({type:'data.batchOrderAction',sourceOrderIds:[data[1].sourceOrderId],action:'verify',reason:'Customer confirmed'});
+  const backup=await get('/api/backup');await ok({type:'workspace.restore',backup});
+  data=await rows();assert.ok(data[1].sapPresence.verifiedAt);
+  await apply('back',[1,2]);assert.equal((await rows())[1].sapPresence.misses,0);
+ });
+
+ it('collects several orders once, rejects wrong customers and overdraw, and reports corrections',async()=>{
+  const ctx=await baseline();
+  const inputA=input(ctx,'PICK-A',10,true),inputB=input(ctx,'PICK-B',10,true),other=input(ctx,'PICK-C',10,true);
+  other.rows[0].soldToParty='Different buyer';
+  await ok({type:'data.importBatch',inputs:[inputA,inputB,other]});
+  const orders=async()=> (await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
+  const [a,b,c]=(await orders()).map((o:any)=>o.sourceOrderId);
+  const batch={type:'delivery.collectBatch',rows:[{sourceOrderId:a,quantity:10},{sourceOrderId:b,quantity:3.125}],occurredOn:ctx.asOfDate,postingKey:randomUUID(),vehicle:'QA-01',remarks:'Gate 2'};
+  assert.equal((await command({...batch,rows:[batch.rows[0],{sourceOrderId:c,quantity:1}]})).status,409);
+  assert.equal((await command({...batch,rows:[batch.rows[0],{sourceOrderId:b,quantity:11}]})).status,400);
+  assert.equal((await orders())[0].delivered,0);
+  await ok(batch);await ok(batch);
+  assert.deepEqual((await orders()).map((o:any)=>o.delivered),[10,3.125,0]);
+  const report=()=>get('/api/inventory/collections?from='+ctx.asOfDate+'&to='+ctx.asOfDate);
+  const collected=await report();assert.equal(collected.length,2);assert.equal(collected[0].vehicle,'QA-01');
+  await ok({type:'delivery.reverse',movementId:collected[0].id,quantity:1,reason:'Returned',postingKey:randomUUID()});
+  await ok({type:'workspace.restore',backup:await get('/api/backup')});
+  const restored=await report();assert.equal(restored[0].remarks,'Gate 2');assert.equal(restored[0].reversed,1);
+ });
+
  it('quick edits roll back as a batch and preserve revisions, versions, notes and locked PMs',async()=>{
   const ctx=await baseline();
   await ok({type:'data.importBatch',inputs:[input(ctx,'FIRST',100,true),input(ctx,'LINKED',20,false)]});

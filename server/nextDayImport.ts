@@ -1,3 +1,4 @@
+import {compareSap,type SapEntry} from '../src/domain/sapPresence';
 import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { SourceImportInput, SourceImportPreview } from '../src/domain/sourceTypes';
@@ -36,6 +37,13 @@ export async function importNextDaySourceBatch(client:pg.PoolClient,state:AppSta
   validateNextDayInputs(inputs,context);
   const linked=await resolveMatches(client,inputs,decisions,nowIso);
   const next=await admitOrders(client,state,inputs,nowIso,context.targetIssueDate);
+  const orders=await client.query<SapEntry>(`SELECT o.id,o.do_no "doNo",o.material_code "materialCode",o.sap_presence presence,
+    (o.delivery_status<>'delivered' AND io.historical_status<>'out' AND io.planning_control='active') active
+    FROM source_orders o JOIN inventory_orders io ON io.source_order_id=o.id WHERE o.workspace_id=1`);
+  const {updates}=compareSap(inputs,orders.rows);
+  if(updates.size)await client.query(`UPDATE source_orders o SET sap_presence=u.presence
+    FROM jsonb_to_recordset($1::jsonb) AS u(id text,presence jsonb)
+    WHERE o.id=u.id AND o.sap_presence IS DISTINCT FROM u.presence`,[JSON.stringify([...updates].map(([id,presence])=>({id,presence})))]);
   return linked ? appendEvent(next,nowIso,'data.linked',linked+' manual order(s) linked to SAP.') : next;
 }
 

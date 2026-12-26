@@ -212,7 +212,7 @@ export interface PortableSourceData {
   orders: Array<{
     id: string; doNo: string; materialCode: string; latestVersion: number; latestImportId: string;
     deliveryStatus: DeliveryStatus; deliverySource: DeliverySource; deliveryRecordedAt: string | null;
-    deliveryReason: string | null; needsReview: boolean; manualNotes?: string; orderContext?: OrderContext; updatedAt: string;
+    deliveryReason: string | null; needsReview: boolean; manualNotes?: string; orderContext?: OrderContext; sapPresence?:import('./sapPresence').SapPresence; updatedAt: string;
   }>;
   versions: Array<{
     sourceOrderId: string; version: number; importId: string; fields: SourceOrderFields;

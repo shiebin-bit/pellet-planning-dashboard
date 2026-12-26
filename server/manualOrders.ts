@@ -68,7 +68,10 @@ export async function verifyOrder(client:pg.PoolClient,id:string,action:string,r
     if(!deferReservations)await recalculateReservations(client,now);
   }
   const context:OrderContext={...(order.order_context??{origin:'SAP'}),verified:{action,by,at:now,reason}};
-  await client.query('UPDATE source_orders SET order_context=$2::jsonb,updated_at=$3 WHERE id=$1',[id,JSON.stringify(context),now]);
+  await client.query(`UPDATE source_orders SET order_context=$2::jsonb,updated_at=$3,
+    sap_presence=CASE WHEN (sap_presence->>'misses')::int>0 AND $4='Confirmed'
+      THEN jsonb_set(sap_presence,'{verifiedAt}',to_jsonb($3::timestamptz)) ELSE sap_presence END
+    WHERE id=$1`,[id,JSON.stringify(context),now,action]);
   return action;
 }
 

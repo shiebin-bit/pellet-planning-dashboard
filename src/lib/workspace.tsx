@@ -48,8 +48,8 @@ interface Workspace {
   page: Page; navigate: (page: Page) => boolean;
   selectedId: string | null; selectedJob: ScheduledJob | null;
   openJob: (id: string, goToPlanning?: boolean) => void; closeJob: () => void;
-  editor: { jobId: string | null; lineId: LineId } | null;
-  openInput: (lineId?: LineId) => void; closeInput: () => void; editJob: (id: string) => void;
+  editor: { jobId: string | null; lineId: LineId; preset?:import('../domain/types').JobInput } | null;
+  openInput: (lineId?: LineId,preset?:import('../domain/types').JobInput) => void; closeInput: () => void; editJob: (id: string) => void;
   importOpen: boolean; openImport: () => void; closeImport: () => void;
   sourceDialog: { order: SourceOrderSummary | null } | null; openSource: (order?: SourceOrderSummary) => void; closeSource: () => void;
   copyDialog: { id: string; targetDate: string } | null;
@@ -362,7 +362,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     commitPrepared: async (request, message) => ({ confirmed: await commit(request.command, message, false, request), uncertain: uncertain.current !== null, ...commandFailure.current }),
     openJob: (id, goToPlanning = false) => { if (locked()) { blocked(); return; } if (goToPlanning && !navigate('planning')) return; setCopyDialog(null); setEditor(null); setSelectedId(id); },
     closeJob: () => { if (locked()) { blocked(); return; } setSelectedId(null); }, editor,
-    openInput: (lineId = 'PM1') => { if (!canEdit) return; if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before adding another task.', true); return; } setCopyDialog(null); setSelectedId(null); setEditor({ jobId: null, lineId }); },
+    openInput: (lineId = 'PM1',preset) => { if (!canEdit) return; if (locked()) { blocked(); return; } if (conflict.current) { notify('Reload the latest data before adding another task.', true); return; } setCopyDialog(null); setSelectedId(null); setEditor({ jobId: null, lineId,preset }); },
     closeInput: () => { if (locked()) { blocked(); return; } setEditor(null); },
     importOpen, openImport: () => { if (!canEdit) return; if (locked()) { blocked(); return; } setImportOpen(true); }, closeImport: () => { if (locked()) { blocked(); return; } setImportOpen(false); },
     sourceDialog, openSource: order => { if (!canEdit) return; if (locked()) { blocked(); return; } setSourceDialog({ order: order ?? null }); }, closeSource: () => { if (locked()) { blocked(); return; } setSourceDialog(null); },

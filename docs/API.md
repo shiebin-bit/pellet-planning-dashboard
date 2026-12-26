@@ -146,6 +146,14 @@ Current database portable exports use **V10**; the embedded planning `AppState` 
 - Holds and single-order `data.setPlanningControl` holds/cancellations accept `batchAction` (remove, stock or review). Omission preserves links for older clients. Cards with execution evidence, locks or issues require `acknowledgeProtected: true` and remain unchanged. Remove subtracts only the affected native-unit shares. Stock keeps the physical total without posting inventory.
 - Both pickup filters and counts require active, uncollected orders with full remaining coverage after the Issue Date. The Excel outstanding counter retains day-one semantics.
 
+## Stock forecast, SAP comparison and collections (0.5.38)
+
+- The inventory snapshot includes `postedByJob` in native units, net of corrections. The client combines it with order progress and scheduled jobs from the same workspace revision. Forecasts are read-only. Replenishment uses the normal production editor and `job.create`.
+- SAP import updates optional `sapPresence` in the same transaction as order admission. Matching uses DO and full material code. Each unit has an independent Issue Date range. `lastSeen`, `comparedOn`, `issueDate`, `unit`, `misses`, `fileKey` and optional `verifiedAt` are preserved in backups. Missing rows never cause automatic cancellation. Verify active orders with `data.batchOrderAction` and action `verify`.
+- `GET /api/inventory/collections?from=YYYY-MM-DD&to=YYYY-MM-DD` returns collection records by dispatch date with corrections applied. Both roles can read this report.
+- Admin command `delivery.collectBatch` accepts `occurredOn`, `postingKey`, `vehicle`, `remarks` and 1–500 distinct `rows` containing `sourceOrderId` and `quantity` in Bags or MT. All orders must be active, reserved and for the same sold-to party and ship-to destination. A validation failure rolls back the whole group. Retry an uncertain request with its original identifiers and payload.
+- Quick edit drafts are local to the account and profile. A refresh compares field values before submitting the existing revision-checked `data.quickEdit` command.
+
 ## Inventory and order command reference
 
 These commands use the same revision, receipt, Admin and transaction boundaries. Refer to [inventory command types](../src/domain/inventoryTypes.ts), [daily-import types](../src/domain/dailyImport.ts) and [command parser](../src/domain/commands.ts) for complete required fields and strict validation.

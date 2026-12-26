@@ -150,6 +150,11 @@ export function createApp(options: AppOptions): express.Express {
     response.set("Cache-Control","no-store").json(await options.store.getOrderIndex());
   }));
 
+  app.get('/api/inventory/collections',asyncRoute(async(request,response)=>{
+    const {from,to}=request.query;
+    if(typeof from!=='string'||typeof to!=='string'||!validDate(from)||!validDate(to)||from>to)throw badRequest('Select a valid date range.');
+    response.set('Cache-Control','no-store').json(await options.store.collectionReport(from,to));
+  }));
   app.get("/api/inventory/orders", asyncRoute(async (_request, response) => {
     response.json(await options.store.getInventoryOrders());
   }));

@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.37**
+**Updated for Millplan 0.5.38**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -215,6 +215,18 @@ The server rechecks the date when saving. If midnight changes the eligible day a
 
 ### 4.4 Duplicate orders and changed SAP values
 
+#### Check which orders disappeared from SAP
+
+1. In the SAP import preview, compare the new, unchanged and changed rows. Expand **Missing from latest files** and check possible matches to manual or WhatsApp orders before confirming the import.
+2. After import, open **Orders → SAP follow-up**. Search by DO, customer or product. Select **Missing 2+ times** to focus on repeated absences. Check **Last seen** against the date of the latest comparison.
+3. Confirm with dispatch or the customer that each selected DO is still required. An Admin can select several confirmed orders, enter a reason and choose **Verify selected**. Use **Include verified** to see them again. If a customer has cancelled, use the separate cancellation workflow to review the impact on planning.
+
+Millplan tracks a DO and its full material code from the first accepted SAP file that contains it after upgrading. Bags and Bulk are compared separately. Only active orders whose last SAP Issue Date falls between the earliest and latest eligible dates in the corresponding new export can be flagged. An export filtered to one customer or product can still omit valid orders within those dates.
+
+Repeating the same comparison on the same day does not add a miss. Seeing the order again resets the count. A later comparable absence can require a new check. A missing row never cancels the order or removes a production card.
+
+#### Review a changed order
+
 An order is identified by **DO number + complete Material code**. Re-importing an existing identity does not overwrite its quantity, date, status, manual fields, production or collection records. A missing row in a later workbook does not delete the order or mark it OUT.
 
 Differences can enter **Import review queue**:
@@ -275,7 +287,15 @@ If a previous draft save is unresolved, finish checking that save first and sele
 1. Filter **Orders** and open **Quick edit**. The editor shows the current page only, up to 50 orders. On narrow screens, each order has its own block.
 2. Use **Tab** to move between fields or **Enter** to move down the same column. Changed cells are highlighted. **Remark** updates internal order notes and leaves the original SAP status intact.
 3. When changing a **Goods Issue Date**, give a reason for the group of changes. This records verification of the new dates. Medication and FMR / OMED are locked for orders with linked production, stock movements or pending review. Cancelled or delivered orders allow notes only.
-4. Check the changed order count and select **Save changes**. All edits are saved together. If the workspace changed, copy any unsaved values you need and reopen the editor against the latest orders.
+4. Compare each edited field with its original value. Use **Ctrl+Z** to undo or **Ctrl+Y** to redo an edit. Select **Save changes** to submit all edits together.
+
+#### Resume a Quick edit draft
+
+- **Keep draft & close** leaves changes on this computer. After closing or reloading, return to **Orders → Quick edit** with the same account and select **Restore draft**. The editor checks the latest values before you save.
+- If someone else saved changes, select **Check latest values**. Your edits to other fields stay in place. For each field marked **Changed elsewhere**, compare both values and choose **Keep mine** or **Use latest**. A field that has become locked requires **Use latest**.
+- Save after resolving all conflicts. To remove an unwanted draft, choose **Discard draft** at recovery or **Cancel** in the editor and confirm. Saving also removes the local draft.
+
+The draft is stored in the current browser or desktop profile. It is separate from database backups. Clearing local application data can remove it. If local storage is unavailable, save your changes before closing the editor.
 
 ### Review affected planning
 
@@ -346,6 +366,17 @@ For example, a 5220 batch has three orders for 300, 200 and 500 Bags. Cancelling
 
 Started, locked, flagged or previously recorded cards require acknowledgement and stay unchanged. Review them with the line operator. Completed production, receipts and actual times are preserved. To resolve a deferred card, open the flagged DO on the board, select **Change planning status**, choose the same hold or cancellation and handle the pending quantity. Use **Release for planning** only if the order is valid again. Releasing an order does not recreate a removed card.
 
+### Collect several orders in one visit
+
+1. Open **Orders → Collection**. An Admin can search by customer, DO or product and select one customer and delivery destination. Check the destination even if two customer names look alike.
+2. Enter the amount leaving the plant for each DO. Leave the other rows blank. **Collect all available** fills the reserved quantities for the group. Reduce any partial pickups before continuing.
+3. Check the collection date and enter the vehicle number and remarks if available. Select **Review collection**. Check the DOs, quantities and separate Bags and MT totals, then choose **Confirm collection**.
+4. If one amount exceeds the latest reservation, the entire group remains unposted. Check the latest ready quantities and enter the correct amounts before trying again.
+
+For example, if two DOs have 300 and 500 Bags ready and the truck takes 300 and 200, enter those two amounts. Stock decreases by 500 Bags. The second DO still has 300 Bags ready.
+
+Open **Collection records** to find single and grouped pickups by dispatch date, customer, DO or vehicle. The list reflects corrections made to date. Choose **Excel** or **Print / PDF** to export the filtered list. Viewers can inspect and export these records.
+
 ### Record a customer collection
 
 1. Open the order and find its stock/progress section.
@@ -382,6 +413,24 @@ Select **Manage stock** on a stock row to open its Medication / FMR variant. **O
 **Selected variant only** filters the loaded product movements; clear it to view all loaded variants. The list displays up to 100 entries from the latest 500 product movements. The complete ledger remains in database backups. Expand **Production policy** for product-wide settings and use **Save stock policy** for edits. Admin can also edit policies directly in Settings.
 
 When scrolling Orders, Stock or Daily stock horizontally, the DO / product identity stays visible. On narrow screens, action columns scroll with the other data to leave room beside the pinned identity.
+
+### Forecast stock and plan replenishment
+
+1. Open **Stock → Forecast** after importing a baseline. Choose **7**, **14** or **30 days**. Use **At risk only** or search for a product and select the correct packaging, Medication and FMR / OMED.
+2. Compare the first day below target with the lowest projected closing balance. Each day starts with the previous closing balance. Today's opening includes reserved stock still at the plant.
+3. Check the assumptions below before choosing **Plan replenishment**. The form proposes the first risk date, a preferred PM and the quantity needed to cover the largest gap. Adjust the date, PM or quantity and check capacity before choosing **Add to planning**. Review the resulting finish time on the board.
+
+**Planned** counts the unposted balance of pending and running cards on their planned finish date. Past-due cards without a current finish, paused cards and cards with an issue require review. **Expected pickup** uses the Goods Issue Date. Outstanding quantities from earlier dates are assumed to leave today. A forecast changes neither stock nor order status. Only recorded movements change the ledger.
+
+For example, a standard MTS product has 500 Bags on hand and a safety target of 150 Bags.
+
+| Day | Opening | Planned | Expected pickup | Projected closing | Gap to target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 24 Dec | 500 | 300 | 400 | 400 | 0 |
+| 25 Dec | 400 | 200 | 500 | 100 | 50 |
+| 26 Dec | 100 | 0 | 300 | −200 | 350 |
+
+The first risk is 25 Dec. Producing 350 additional Bags in time would cover the 200-Bag shortage and leave 150 Bags. A negative projection is a warning. Actual stock is unchanged. The standard MTS target applies once to the unmedicated product without an FMR / OMED variant. Other variants are checked against zero.
 
 ### Daily stock and physical counts
 
@@ -780,7 +829,7 @@ Configure extra output as a fixed quantity or percentage where needed; no settin
 
 ### Download a backup
 
-Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Workspaces with manual order sources or verification use **V11**. Other database backups remain **V10**. Both formats include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Browser-local planning drafts are separate.
+Open **Settings → Backup & recovery → Download backup**. Save the JSON in an approved location with its date. Workspaces with manual order sources or verification use **V11**. Other database backups remain **V10**. Both formats include production, orders, inventory movements, collections, catalog, settings, reviews, accepted batches, continuation plans and shift handover history. Backups include SAP comparison history when available. Planning and Quick edit drafts stay in the local application profile.
 
 Automatic backup status shows recent success, the next attempt and failures. The desktop application creates a copy every **24 hours** and retains **14** managed successful snapshots; the maintainer can change these settings. The host must be running. Keep a protected copy outside the host disk as well.
 

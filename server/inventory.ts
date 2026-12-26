@@ -50,7 +50,7 @@ interface ItemRow {
 }
 
 interface OrderRow {
-  latest_version:number; customer:string;
+  latest_version:number; customer:string; sold:string; sap_presence?:import('../src/domain/sapPresence').SapPresence;
   source_order_id: string; item_id: string; do_no: string; material_code: string; description: string;
   unit: InventoryUnit; due_date: string | Date; ordered_quantity_scaled: string; medication: string; fmr_omed: string;
   historical_status: "pending" | "done" | "out"; needs_review: boolean;
@@ -334,6 +334,31 @@ export async function executeInventoryCommand(
     case "production.recordReceipt": return recordProductionReceipt(client, state, command, nowIso, progressContext);
     case "production.correct": return correctProduction(client, state, command, nowIso, progressContext);
     case "production.correctJobTotal": return correctJobProductionTotal(client, state, command, nowIso, progressContext);
+    case 'delivery.collectBatch': {
+      if(await replayPosting(client,command.postingKey,command))return state;
+      const people=await client.query<{id:string;customer:string;sold:string;do_no:string}>(`
+        SELECT o.id,o.do_no,COALESCE(NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty') customer,
+          v.fields->>'soldToParty' sold FROM source_orders o
+        JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version
+        JOIN inventory_orders io ON io.source_order_id=o.id
+        WHERE o.workspace_id=1 AND o.id=ANY($1::text[]) AND io.planning_control='active'
+          AND io.historical_status<>'out' AND o.delivery_status<>'delivered' FOR UPDATE OF o,io`,[command.rows.map(r=>r.sourceOrderId)]);
+      const party=people.rows[0];
+      if(!party?.customer?.trim()||people.rowCount!==command.rows.length||people.rows.some(p=>p.customer!==party.customer||p.sold!==party.sold))
+        throw new ApiError(409,'INVALID_COLLECTION_GROUP','Select active orders for one customer and delivery destination.');
+      await recalculateReservations(client,nowIso);
+      const commandFingerprint=hashCanonical(command);
+      let next=state;
+      for(const [index,row] of command.rows.entries()){
+        const postingKey=index?command.postingKey+':'+index:command.postingKey;
+        if(index&&(await client.query('SELECT 1 FROM inventory_ledger WHERE posting_key=$1',[postingKey])).rowCount)
+          throw new ApiError(409,'POSTING_KEY_CONFLICT','This collection reference has already been used.');
+        next=await recordDelivery(client,next,{type:'delivery.record',...row,postingKey,occurredOn:command.occurredOn},nowIso,
+          {vehicle:command.vehicle,remarks:command.remarks,customer:party.customer,commandFingerprint});
+      }
+      await recalculateReservations(client,nowIso);
+      return next;
+    }
     case "delivery.record": return recordDelivery(client, state, command, nowIso);
     case "delivery.reverse": return reverseDelivery(client, state, command, nowIso);
     case "data.updateManualFields": return updateManualFields(client, state, command, nowIso);
@@ -421,9 +446,10 @@ async function reconcileJobProduction(client:pg.PoolClient,job:Job,item:ItemRow,
   await recalculateReservations(client,nowIso);
 }
 
-async function recordDelivery(client: pg.PoolClient, state: AppState, command: Extract<InventoryCommand, { type: "delivery.record" }>, nowIso: string): Promise<AppState> {
-  if (await replayPosting(client, command.postingKey, command)) return state;
-  await recalculateReservations(client, nowIso);
+async function recordDelivery(client: pg.PoolClient, state: AppState, command: Extract<InventoryCommand, { type: "delivery.record" }>, nowIso: string,
+  batch?:{vehicle:string;remarks:string;customer:string;commandFingerprint:string}): Promise<AppState> {
+  if (!batch&&await replayPosting(client, command.postingKey, command)) return state;
+  if(!batch)await recalculateReservations(client, nowIso);
   const order = await orderById(client, command.sourceOrderId, true);
   if (order.historical_status === "out") throw new ApiError(400, "ORDER_HISTORICALLY_OUT", "This order was already fully delivered before inventory tracking began.");
   const quantity = quantityToScaled(order.unit, command.quantity, "delivery quantity");
@@ -434,9 +460,9 @@ async function recordDelivery(client: pg.PoolClient, state: AppState, command: E
   await assertNonnegativeAfter(client, order.item_id, order.medication, order.fmr_omed, -quantity);
   const movement = await insertMovement(client, { itemId: order.item_id, medication: order.medication, fmrOmed: order.fmr_omed,
     movementType: "dispatch", quantityDeltaScaled: -quantity, occurredOn: command.occurredOn ?? malaysiaDateAt(nowIso), recordedAt: nowIso,
-    postingKey: command.postingKey, sourceOrderId: order.source_order_id, note: `Delivery for ${order.do_no}.`, metadata: { commandFingerprint: hashCanonical(command) } });
+    postingKey: command.postingKey, sourceOrderId: order.source_order_id, note: `Delivery for ${order.do_no}.`, metadata: { commandFingerprint: hashCanonical(command),doNo:order.do_no,...batch } });
   await synchronizeDeliveryStatus(client, order.source_order_id, nowIso);
-  await recalculateReservations(client, nowIso);
+  if(!batch)await recalculateReservations(client, nowIso);
   return appendEvent(state, nowIso, "delivery.recorded", `Recorded delivery for ${order.do_no} (${movement.id}).`);
 }
 
@@ -607,8 +633,16 @@ export async function getInventorySnapshot(pool: pg.Pool): Promise<InventorySnap
       }).sort((a, b) => `${a.medication}\0${a.fmrOmed}`.localeCompare(`${b.medication}\0${b.fmrOmed}`));
       return { ...itemView(item), buckets, totalOnHand: sum(buckets.map(row => row.onHand)), totalReserved: sum(buckets.map(row => row.reserved)), totalAvailable: sum(buckets.map(row => row.available)) };
     });
+    const receipts=await client.query<{job_id:string;total:string;unit:InventoryUnit}>(`
+      SELECT l.job_id,sum(l.quantity_delta_scaled)::text total,i.unit FROM inventory_ledger l
+      JOIN inventory_items i ON i.id=l.item_id JOIN jobs j ON j.id=l.job_id
+      LEFT JOIN inventory_ledger original ON original.id=l.reverses_movement_id
+      WHERE l.workspace_id=1 AND j.status IN ('pending','running') AND
+        (l.movement_type='production' OR (l.movement_type='reversal' AND original.movement_type='production'))
+      GROUP BY l.job_id,i.unit`);
+    const postedByJob=Object.fromEntries(receipts.rows.map(r=>[r.job_id,scaledToQuantity(r.unit,numeric(r.total))]));
     await client.query("COMMIT");
-    return { revision, asOfDate: malaysiaDateAt(new Date().toISOString()), baselineDate: countDates.baselineDate,
+    return { revision, postedByJob, asOfDate: malaysiaDateAt(new Date().toISOString()), baselineDate: countDates.baselineDate,
       lastCountDate: countDates.lastCountDate, items: result };
   } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
   finally { client.release(); }
@@ -688,7 +722,7 @@ export async function orderProgressInTransaction(client:pg.PoolClient,state:AppS
       const netToPlan = Math.max(0, need - Math.max(0, scheduled));
       const needsReview = row.needs_review || row.planning_control === "review" || (row.historical_status === "done" && reserved < Math.max(0, ordered-delivered));
       orders.push({ sourceOrderId: row.source_order_id, itemId: row.item_id, doNo: row.do_no, materialCode: row.material_code,
-        version:row.latest_version,customer:row.customer,bagWeightKg:item.bag_weight_kg,
+        version:row.latest_version,customer:row.customer,soldTo:row.sold,...(row.sap_presence?{sapPresence:row.sap_presence}:{}),bagWeightKg:item.bag_weight_kg,
         description: row.description, dueDate: dbDate(row.due_date), unit: row.unit, medication: row.medication, fmrOmed: row.fmr_omed,
         ordered: scaledToQuantity(row.unit, ordered), produced: scaledToQuantity(row.unit, produced), delivered: scaledToQuantity(row.unit, delivered),
         reserved: scaledToQuantity(row.unit, reserved), orderNeed: scaledToQuantity(row.unit, need), scheduledUnreceived: scaledToQuantity(row.unit, Math.max(0, scheduled)),
@@ -756,6 +790,22 @@ export async function buildPlanningDemand(client: pg.PoolClient, state: AppState
       strategy:"mts",purpose:"mts",sourceOrderId:null,orderNo:null,dueDate:request.toDate,notBefore:scheduleFloor(state.settings,request.fromDate,nowIso),quantity:scaledToQuantity(item.unit,need),medication:"",fmrOmed:""});
   }
   return result;
+}
+
+export async function collectionReport(pool:pg.Pool,from:string,to:string):Promise<import('../src/domain/inventoryTypes').CollectionEntry[]>{
+  const result=await pool.query(`SELECT l.id,l.occurred_on::text date,
+    COALESCE(l.metadata->>'customer',NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty','') customer,
+    COALESCE(l.metadata->>'doNo',o.do_no) AS "doNo",
+    COALESCE(l.metadata->'snapshot'->>'description',i.description) product,
+    COALESCE(l.metadata->'snapshot'->>'materialCode',i.material_code) material,i.unit,
+    COALESCE(l.metadata->>'vehicle','') vehicle,COALESCE(l.metadata->>'remarks','') remarks,
+    -l.quantity_delta_scaled quantity,
+    COALESCE((SELECT sum(r.quantity_delta_scaled) FROM inventory_ledger r WHERE r.reverses_movement_id=l.id),0) reversed
+    FROM inventory_ledger l JOIN inventory_items i ON i.id=l.item_id JOIN source_orders o ON o.id=l.source_order_id
+    JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version
+    WHERE l.workspace_id=1 AND l.movement_type='dispatch' AND l.occurred_on BETWEEN $1::date AND $2::date
+    ORDER BY l.occurred_on DESC,l.recorded_at DESC,o.do_no,l.id`,[from,to]);
+  return result.rows.map(row=>({...row,quantity:scaledToQuantity(row.unit,numeric(row.quantity)),reversed:scaledToQuantity(row.unit,numeric(row.reversed))}));
 }
 
 export async function listLedger(pool: pg.Pool, limit = 500, itemId?: string): Promise<InventoryLedgerEntry[]> {
@@ -949,7 +999,7 @@ async function findItemByMaterial(client: pg.PoolClient, materialCode: string, l
   return result.rows[0] ?? null;
 }
 async function allItems(client: pg.PoolClient): Promise<ItemRow[]> { return (await client.query<ItemRow>("SELECT * FROM inventory_items WHERE workspace_id=1 ORDER BY material_code")).rows; }
-async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*,o.do_no,o.manual_notes,o.latest_version,COALESCE(NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty') AS customer,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
+async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*,o.do_no,o.manual_notes,o.latest_version,o.sap_presence,v.fields->>'soldToParty' sold,COALESCE(NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty') AS customer,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
 async function orderById(client: pg.PoolClient, id: string, lock: boolean): Promise<OrderRow> { const result = await client.query<OrderRow>(`SELECT io.*,o.do_no,i.material_code,i.description,i.unit,b.target_date admission_target_date FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 AND io.source_order_id=$1${lock ? " FOR UPDATE OF io" : ""}`, [id]); if (!result.rowCount) throw new ApiError(400,"INVENTORY_ORDER_NOT_FOUND","Inventory order not found."); return result.rows[0]; }
 
 export interface MovementInput { itemId:string; medication:string; fmrOmed:string; movementType:string; quantityDeltaScaled:number; occurredOn:string; recordedAt:string; postingKey:string; sourceOrderId?:string|null; jobId?:string|null; reversesMovementId?:string|null; importId?:string|null; note?:string|null; metadata?:unknown }

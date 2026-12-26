@@ -12,6 +12,8 @@ import { parseSapSelection } from '../lib/sapPair';
 import { hasSapOrderWorksheets, parseMappedSapNextDayWorkbook, type SapNextDayCounts } from '../lib/feedWorkbook';
 import type { DailyReportInput } from '../domain/dailyImport';
 import { FeedImportDialog } from './FeedImportDialog';
+import {compareSap,type SapEntry} from '../domain/sapPresence';
+import {readInventoryOrders} from '../lib/inventoryApi';
 import { ImportChanges } from './ImportChanges';
 
 function columnName(index: number): string { let value = ''; while (index) { index--; value = String.fromCharCode(65 + index % 26) + value; index = Math.floor(index / 26); } return value; }
@@ -35,6 +37,7 @@ export function ImportDialog() {
   async function updateContext() { try { const value = await readSapImportContext(); setContext(value); setContextError(''); return value; } catch (reason) { setContextError(reason instanceof Error ? reason.message : 'The server import date could not be checked.'); return null; } }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [comparison,setComparison]=useState<{revision:number;missing:SapEntry[];tracked:number}>();
   const [preview, setPreview] = useState<SourceImportPreview | null>(null);
   const [choices,setChoices]=useState<Record<string,string>>({});
   const candidates=preview?.rows.filter(row=>row.manualMatches?.length)??[];
@@ -102,7 +105,12 @@ export function ImportDialog() {
       const latest = await updateContext();
       if (!latest) return;
       if (latest.targetIssueDate !== context!.targetIssueDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); return; }
-      const previews = await Promise.all(values.map(value => previewSourceImport(value)));
+      const [previews,snapshot]=await Promise.all([Promise.all(values.map(value=>previewSourceImport(value))),readInventoryOrders()]);
+      if(snapshot.revision!==latest.revision)throw Error('Orders changed while comparing. Review the files again.');
+      const tracked=snapshot.orders.filter(o=>o.sapPresence).map(o=>({id:o.sourceOrderId,doNo:o.doNo,materialCode:o.materialCode,presence:o.sapPresence,
+        active:o.planningControl==='active'&&o.historicalStatus!=='out'&&o.delivered<o.ordered}));
+      const {missing}=compareSap(values,tracked);
+      setComparison({revision:snapshot.revision,missing,tracked:tracked.length});
       setPreview(previews.reduce((total, value) => ({added: total.added + value.added, skipped: total.skipped + value.skipped, unchanged: total.unchanged + value.unchanged, changed: total.changed + value.changed, rows: [...total.rows, ...value.rows]}), {added: 0, skipped: 0, unchanged: 0, changed: 0, rows: []}));
       setChoices({}); setInputs(values); setConfirmed(false); setPage(1);
     }
@@ -116,6 +124,7 @@ export function ImportDialog() {
       const latest = await updateContext();
       if (!latest) return;
       if (latest.asOfDate !== inputs[0].asOfDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); return; }
+      if(latest.revision!==comparison?.revision){resetPreview();setError('Orders changed. Preview the selected files again.');return;}
       if (await commit({ type: 'data.importBatch', inputs, ...(decisions.length?{decisions}:{}) }, `Imported ${preview.added-linked.length} new orders. ${linked.length} linked. Existing orders were retained.`)) { closeImport(); navigate('data'); }
       else { setFailed(true); const refreshed = await updateContext(); if (refreshed && refreshed.asOfDate !== inputs[0].asOfDate) { resetPreview(); setError('The import day changed. Your file is preserved. Review the future orders before importing.'); } }
     } finally { setBusy(false); }
@@ -145,6 +154,10 @@ export function ImportDialog() {
     {busy && <p role="status">{book ? 'Comparing the import with PostgreSQL…' : 'Reading the workbook…'}</p>}
     {(error || parsed.error) && <p className="data-error" role="alert">{error || parsed.error}</p>}
     {invalid.length > 0 && !preview && <div className="data-error" role="alert"><strong>{invalid.length} rows need correction.</strong> Nothing will be imported until every row is valid.</div>}
+    {preview&&comparison&&<details className="sap-comparison"><summary>Missing from latest files · {comparison.missing.length} · Possible manual matches · {candidates.length}</summary>
+      <p>{comparison.tracked?'Only active orders inside each packaging group’s overlapping Issue Date range are checked.':'This import starts SAP tracking.'} Missing orders stay active. Verify them in Orders → SAP follow-up.</p>
+      <div className="daily-scroll">{comparison.missing.map(row=><p key={row.id}><strong>{row.doNo}</strong> · {row.materialCode} · Issue {row.presence?.issueDate} · last seen {row.presence?.lastSeen} · missing {row.presence?.misses} time(s)</p>)}</div>
+    </details>}
     {candidates.length>0&&<section className="manual-matches" aria-label="Possible manual orders">
       <strong>Possible manual orders ({candidates.length})</strong>
       <p>Link the same request to keep its original production and reservations. Review any differences in the import queue. Choose separate for a different request.</p>

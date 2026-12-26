@@ -39,7 +39,7 @@ import {
   jobProductionTotalsBySource,
   validateInventoryJobs,
   executeInventoryCommand,
-  getInventorySnapshot,
+  getInventorySnapshot, collectionReport,
   getProductionSummary,
   getOrderProgress, getOrderIndex,
   listDailyStock,
@@ -237,6 +237,7 @@ export class WorkspaceStore {
   }
 
   async getOrderIndex() {return getOrderIndex(this.pool);}
+  async collectionReport(from:string,to:string){return collectionReport(this.pool,from,to);}
   async getInventoryOrders() {
     const current = await this.getWorkspace();
     return getOrderProgress(this.pool, current.state);
@@ -728,6 +729,7 @@ export class WorkspaceStore {
           case "production.recordReceipt":
           case "production.correct":
           case "production.correctJobTotal":
+          case "delivery.collectBatch":
           case "delivery.record":
           case "delivery.reverse":
           case "planning.commitDraft":

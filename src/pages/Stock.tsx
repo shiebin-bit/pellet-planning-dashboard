@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import {StockForecast} from '../components/StockForecast';
 import { Upload } from 'lucide-react';
 import { AutoPlanningButton } from '../components/InventoryDraftDialog';
 import { DailyStockBrowser, StockBrowser } from '../components/InventoryWorkspace';
@@ -9,11 +10,12 @@ import { useListState } from '../lib/listNavigation';
 const tabs = [
   { id: 'stock', label: 'Stock' },
   { id: 'daily', label: 'Daily stock' },
+  { id:'forecast',label:'Forecast' },
 ] as const;
 
 export function StockPage() {
   const { storageMode, openImport, mutationLocked, hasConflict, canEdit } = useWorkspace();
-  const [tab, setTab] = useListState<'stock' | 'daily'>('stock.tab','stock');
+  const [tab, setTab] = useListState<'stock' | 'daily'|'forecast'>('stock.tab','stock');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   return <div className="page data-page stock-page">
@@ -37,7 +39,7 @@ export function StockPage() {
           }}>{label}</button>)}
       </div>
       <div role="tabpanel" id={`stock-panel-${tab}`} aria-labelledby={`stock-tab-${tab}`} tabIndex={0}>
-        {tab === 'stock' ? <StockBrowser/> : <DailyStockBrowser/>}
+        {tab === 'stock' ? <StockBrowser/> : tab==='forecast'?<StockForecast/>:<DailyStockBrowser/>}
       </div>
     </> : <div className="notice warning">Stock requires the PostgreSQL workspace. Manual planning remains available offline.</div>}
   </div>;

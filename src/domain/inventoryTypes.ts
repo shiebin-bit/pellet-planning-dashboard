@@ -184,6 +184,7 @@ export type InventoryCommand =
   | { type: "production.recordReceipt"; jobId: string; totalActualQuantity: number; occurredOn?: string }
   | { type: "production.correct"; movementId: string; correctedTotalQuantity: number; reason: string; postingKey: string; occurredOn?: string }
   | { type: "production.correctJobTotal"; jobId: string; correctedTotalQuantity: number; reason: string; postingKey: string; occurredOn?: string }
+  | { type:'delivery.collectBatch'; rows:{sourceOrderId:string;quantity:number}[]; occurredOn:string; postingKey:string;vehicle:string;remarks:string }
   | { type: "delivery.record"; sourceOrderId: string; quantity: number; postingKey: string; occurredOn?: string }
   | { type: "delivery.reverse"; movementId: string; quantity: number; reason: string; postingKey: string; occurredOn?: string }
   | { type: "planning.commitDraft"; previewRevision: number; jobs: InventoryDraftJob[]; carryovers?: DraftCarryover[] }
@@ -203,6 +204,7 @@ export interface InventoryItemSnapshot extends InventoryItemConfiguration {
 }
 
 export interface InventorySnapshot {
+  postedByJob?: Record<string,number>; // Native units, net of reversals.
   revision: number;
   asOfDate: string;
   baselineDate: string | null;
@@ -223,6 +225,8 @@ export interface InventoryProductionSummary {
 }
 
 export interface InventoryOrderProgress extends InventoryBucketKey {
+  soldTo?:string;
+  sapPresence?:import('./sapPresence').SapPresence;
   version?:number;
   bagWeightKg?:25|50|null;
   customer?:string;
@@ -255,6 +259,10 @@ export interface InventoryOrderProgressSnapshot {
   orders: InventoryOrderProgress[];
 }
 
+export interface CollectionEntry {
+  id:string; date:string; customer:string; doNo:string; product:string; material:string;
+  vehicle:string;remarks:string;unit:InventoryUnit;quantity:number;reversed:number;
+}
 export interface InventoryLedgerEntry extends InventoryBucketKey {
   id: string;
   itemId: string;
@@ -387,6 +395,16 @@ export function parseInventoryCommand(value: unknown): InventoryCommand {
     case "production.correctJobTotal":
       exactOptional(source, ["type", "jobId", "correctedTotalQuantity", "reason", "postingKey"], ["occurredOn"], "command");
       return withOccurredOn({ type, jobId: reference(source.jobId, "command.jobId"), correctedTotalQuantity: nonnegative(source.correctedTotalQuantity, "command.correctedTotalQuantity"), reason: trimmed(source.reason, "command.reason", 1_000), postingKey: reference(source.postingKey, "command.postingKey") }, source);
+    case 'delivery.collectBatch': {
+      exact(source,['type','rows','occurredOn','vehicle','remarks','postingKey'],'command');
+      const rows=array(source.rows,'command.rows',500).map(raw=>{
+        const row=object(raw,'collection');exact(row,['sourceOrderId','quantity'],'collection');
+        return {sourceOrderId:reference(row.sourceOrderId,'order'),quantity:positive(row.quantity,'quantity')};
+      });
+      if(!rows.length||new Set(rows.map(row=>row.sourceOrderId)).size!==rows.length)throw Error('Select 1–500 distinct orders.');
+      return {type,rows,occurredOn:date(source.occurredOn,'date'),vehicle:string(source.vehicle,'vehicle',80).trim(),
+        remarks:string(source.remarks,'remarks',500).trim(),postingKey:trimmed(source.postingKey,'postingKey',120)};
+    }
     case "delivery.record":
       exactOptional(source, ["type", "sourceOrderId", "quantity", "postingKey"], ["occurredOn"], "command");
       return withOccurredOn({ type, sourceOrderId: reference(source.sourceOrderId, "command.sourceOrderId"), quantity: positive(source.quantity, "command.quantity"), postingKey: reference(source.postingKey, "command.postingKey") }, source);
