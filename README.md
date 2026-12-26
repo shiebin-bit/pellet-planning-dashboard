@@ -26,7 +26,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-**Millplan 0.5.38** adds a 7, 14 or 30-day [stock forecast](docs/USER_MANUAL.md#forecast-stock-and-plan-replenishment), [SAP follow-up](docs/USER_MANUAL.md#check-which-orders-disappeared-from-sap), [multi-order collections](docs/USER_MANUAL.md#collect-several-orders-in-one-visit) with Excel and PDF reports, and [Quick edit recovery](docs/USER_MANUAL.md#resume-a-quick-edit-draft) with field-level conflict review.
+**Millplan 0.5.39** adds a 7, 14 or 30-day [stock forecast](docs/USER_MANUAL.md#forecast-stock-and-plan-replenishment), [SAP follow-up](docs/USER_MANUAL.md#check-which-orders-disappeared-from-sap), [multi-order collections](docs/USER_MANUAL.md#collect-several-orders-in-one-visit) with Excel and PDF reports, and [Quick edit recovery](docs/USER_MANUAL.md#resume-a-quick-edit-draft) with field-level conflict review.
 
 **Millplan 0.5.37** adds order selection across pages, a planning impact preview for holds and cancellations, and Timeline zoom with pinned PM labels. Orders now separate readiness from customer pickup. See the [English user manual](docs/USER_MANUAL.md#5-orders-and-customer-collection) for worked examples.
 

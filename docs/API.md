@@ -146,7 +146,7 @@ Current database portable exports use **V10**; the embedded planning `AppState` 
 - Holds and single-order `data.setPlanningControl` holds/cancellations accept `batchAction` (remove, stock or review). Omission preserves links for older clients. Cards with execution evidence, locks or issues require `acknowledgeProtected: true` and remain unchanged. Remove subtracts only the affected native-unit shares. Stock keeps the physical total without posting inventory.
 - Both pickup filters and counts require active, uncollected orders with full remaining coverage after the Issue Date. The Excel outstanding counter retains day-one semantics.
 
-## Stock forecast, SAP comparison and collections (0.5.38)
+## Stock forecast, SAP comparison and collections (0.5.39)
 
 - The inventory snapshot includes `postedByJob` in native units, net of corrections. The client combines it with order progress and scheduled jobs from the same workspace revision. Forecasts are read-only. Replenishment uses the normal production editor and `job.create`.
 - SAP import updates optional `sapPresence` in the same transaction as order admission. Matching uses DO and full material code. Each unit has an independent Issue Date range. `lastSeen`, `comparedOn`, `issueDate`, `unit`, `misses`, `fileKey` and optional `verifiedAt` are preserved in backups. Missing rows never cause automatic cancellation. Verify active orders with `data.batchOrderAction` and action `verify`.
