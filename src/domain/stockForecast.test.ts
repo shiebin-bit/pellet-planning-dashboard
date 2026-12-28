@@ -17,6 +17,27 @@ function card(id:string,n:number,bagCount:number){
   return {id,inventoryItemId:'feed',status:'pending',plannedEnd:Date.parse(day(n)+'T12:00:00+08:00'),bagCount} as ScheduledJob;
 }
 describe('Stock forecast',()=>{
+  it('distinguishes the physical shortage from the MTS target without changing stock',()=>{
+    const snapshot=stock();
+    snapshot.items[0].buckets[0].onHand=30;
+    snapshot.items[0].buckets[0].reserved=30;
+    snapshot.items[0].targetQuantity=20;
+    const orders=[pickup(24,100),pickup(24,12,{planningControl:'hold'}),pickup(24,11,{planningControl:'review'})];
+    const [mts]=forecastStock(snapshot,orders,[],1);
+    expect(mts.worst).toMatchObject({opening:30,collection:100,closing:-70,gap:90});
+    snapshot.items[0].strategy='mto';
+    const [mto]=forecastStock(snapshot,orders,[],1);
+    expect(mto.worst).toMatchObject({opening:30,closing:-70,gap:70});
+    expect(snapshot.items[0].buckets[0].onHand).toBe(30);
+  });
+  it('does not credit cancelled, paused, flagged or fully received jobs',()=>{
+    const jobs:ScheduledJob[]=[{...card('cancel',24,300),status:'cancelled'},
+      {...card('pause',24,300),pauseIntervals:[{pausedAt:'2026-12-24T03:00Z',resumedAt:null,reason:'test'}]},
+      {...card('issue',24,300),issue:{reason:'blocked',reportedAt:'2026-12-24T03:00Z'}},card('a',24,50)];
+    const [result]=forecastStock(stock(),[],jobs,1);
+    expect(result.worst.production).toBe(0);
+    expect(result.unconfirmed).toBe(2);
+  });
   it('counts physical opening and only unposted output, then covers the worst safety gap',()=>{
     const [result]=forecastStock(stock(),[pickup(24,400),pickup(25,500),pickup(26,300)],
       [card('a',24,350),card('b',25,200),card('old',23,100)],3);

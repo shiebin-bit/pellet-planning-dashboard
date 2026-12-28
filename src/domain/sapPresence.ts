@@ -1,5 +1,12 @@
 import type {SourceImportInput} from './sourceTypes';
 
+/** Check obvious spreadsheet errors without requiring a numeric or catalogued SAP code. */
+export function validSapMaterial(code:string):boolean {
+  const value=code.trim();
+  return value.length>0 && value.length<=80 &&
+    !/^(?:#(?:N\/A|REF!|VALUE!|DIV\/0!|NUM!|NAME\?|NULL!|CALC!|SPILL!)|true|false|-\d+(?:\.\d+)?|\d{4}-\d{2}-\d{2})$/i.test(value);
+}
+
 export interface SapPresence {
   lastSeen:string; issueDate:string; unit:'Bags'|'MT'; misses:number;
   comparedOn:string; fileKey:string; verifiedAt?:string;

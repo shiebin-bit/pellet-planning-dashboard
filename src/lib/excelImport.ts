@@ -1,4 +1,5 @@
 import type { Cell, CellValue, Worksheet } from 'exceljs';
+import { validSapMaterial } from '../domain/sapPresence';
 
 export const IMPORT_FIELDS = [
   ['doNo', 'DO no'], ['deliveryDate', 'Delivery date'], ['soldToParty', 'Sold to Party'],
@@ -64,6 +65,11 @@ export function identifierText(cell: Cell): string {
     if (mask !== 'General' && !/^0+$/.test(mask)) throw new Error('Unsupported numeric identifier format; save this identifier as text in Excel');
   }
   return cellText(cell);
+}
+export function sapMaterialText(cell: Cell): string {
+  const code = identifierText(cell);
+  if (!validSapMaterial(code)) throw new Error('Enter a valid SAP material code as text.');
+  return code;
 }
 export async function readImportBook(file: File): Promise<ImportBook> {
   if (!/\.xls[xm]$/i.test(file.name)) throw new Error('Choose an .xlsx or .xlsm workbook.');
@@ -151,7 +157,7 @@ export function parseImportRows(sheet: Worksheet, headerRow: number, mapping: Co
           if (!['mt', 'bags', 'bag'].includes(unit)) throw new Error('Only MT or Bags is supported');
           value = unit === 'mt' ? 'MT' : 'Bags';
         } else {
-          value = field === 'doNo' || field === 'materialCode' ? identifierText(cell) : cellText(cell);
+          value = field === 'materialCode' ? sapMaterialText(cell) : field === 'doNo' ? identifierText(cell) : cellText(cell);
           if ((field === 'doNo' || field === 'materialCode') && !value) throw new Error('Required');
           const limit = field === 'doNo' ? 120 : field === 'materialCode' ? 80 : field === 'description' ? 200 : 1000;
           if (value.length > limit) throw new Error('Maximum ' + limit + ' characters');

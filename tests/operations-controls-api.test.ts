@@ -77,6 +77,42 @@ const url=process.env.TEST_DATABASE_URL;
     else assert.equal(updated.status,'cancelled');
   }
  });
+ it('rejects malformed materials atomically and retains manual decisions when SAP changes',async()=>{
+  const ctx=await baseline();
+  const first=input(ctx,'QA-A',18,false),bad=input(ctx,'QA-B',2,true);
+  const before=await get('/api/backup');
+  for(const code of ['#N/A','-23','   ']){
+    bad.rows[0].materialCode=code;
+    assert.equal((await command({type:'data.importBatch',inputs:[first,bad]})).status,400);
+  }
+  const rejected=await get('/api/backup');
+  assert.deepEqual(rejected.sourceData,before.sourceData);
+  assert.deepEqual(rejected.inventory,before.inventory);
+  await ok({type:'data.importBatch',inputs:[first]});
+  const [order]=(await get('/api/inventory/orders')).orders;
+  const tomorrowPlus=(n:number)=>new Date(Date.parse(ctx.targetIssueDate+'T12:00Z')+n*86400000).toISOString().slice(0,10);
+  await ok({type:'data.quickEdit',revision:(await get('/api/workspace')).revision,reason:'Customer confirmation',
+    changes:[{sourceOrderId:order.sourceOrderId,notes:'Dispatch note',issueDate:tomorrowPlus(1),medication:'M1',fmrOmed:'F1'}]});
+  const saved=await get('/api/backup');
+  const update=input(ctx,'QA-A',88,true);
+  update.digest=hash('changed-observation');
+  Object.assign(update.rows[0],{deliveryDate:tomorrowPlus(2),remark:'OUT',shipToParty:'Changed farm'});
+  await ok({type:'data.importBatch',inputs:[update]});
+  const after=await get('/api/backup');
+  const {sapPresence:previous,...old}=saved.sourceData.orders[0];
+  const {sapPresence,...retained}=after.sourceData.orders[0];
+  assert.deepEqual(retained,old);
+  assert.equal(previous.issueDate,ctx.targetIssueDate);
+  assert.equal(sapPresence.issueDate,tomorrowPlus(2));
+  assert.equal(sapPresence.fileKey,ctx.asOfDate+'|'+update.digest);
+  assert.deepEqual(after.sourceData.versions,saved.sourceData.versions);
+  assert.deepEqual(after.inventory.ledger,saved.inventory.ledger);
+  assert.deepEqual(after.planning.jobs,saved.planning.jobs);
+  const [current]=(await get('/api/inventory/orders')).orders;
+  assert.deepEqual([current.manualNotes,current.dueDate,current.medication,current.fmrOmed,current.ordered,current.reserved],
+    ['Dispatch note',tomorrowPlus(1),'M1','F1',18,0]);
+ });
+
  it('compares SAP scope, preserves missing orders and excludes duplicate file retries',async()=>{
   const ctx=await baseline();
   const future=(n:number)=>new Date(Date.parse(ctx.targetIssueDate+'T12:00Z')+86400000*n).toISOString().slice(0,10);
@@ -103,6 +139,11 @@ const url=process.env.TEST_DATABASE_URL;
   const orders=async()=> (await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
   const [a,b,c]=(await orders()).map((o:any)=>o.sourceOrderId);
   const batch={type:'delivery.collectBatch',rows:[{sourceOrderId:a,quantity:10},{sourceOrderId:b,quantity:3.125}],occurredOn:ctx.asOfDate,postingKey:randomUUID(),vehicle:'QA-01',remarks:'Gate 2'};
+  const before=await get('/api/backup');
+  for(const row of [batch.rows[0],{sourceOrderId:b,quantity:0},{sourceOrderId:b,quantity:-1},{sourceOrderId:b,quantity:0.0001}]){
+    assert.equal((await command({...batch,rows:[batch.rows[0],row]})).status,400);
+  }
+  assert.deepEqual((await get('/api/backup')).inventory,before.inventory);
   assert.equal((await command({...batch,rows:[batch.rows[0],{sourceOrderId:c,quantity:1}]})).status,409);
   assert.equal((await command({...batch,rows:[batch.rows[0],{sourceOrderId:b,quantity:11}]})).status,400);
   assert.equal((await orders())[0].delivered,0);

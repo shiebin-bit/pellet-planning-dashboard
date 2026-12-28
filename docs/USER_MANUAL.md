@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.39**
+**Updated for Millplan 0.5.40**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -200,6 +200,8 @@ Baseline does not create orders or interpret DONE, OUT, HOLD or CANCEL in the lo
 **Combined-day stock reports:** Baseline import also accepts worksheet names such as `05.06th`. It reads the saved report date in **R14** and imports one report for that date; it does not create separate daily figures. For example, if R14 is 6 December, the report is dated 6 December. If its Closing differs from the current stock ledger, review the differences, select reconciliation and enter a reason before confirming. Re-importing the same report does not post its movements again.
 
 ### 4.3 SAP orders: future orders only
+
+**If Millplan flags a Material cell**, check the full code against SAP. Dates, TRUE or FALSE, negative numbers and Excel errors such as `#N/A` can block the import. Format the cell as Text, enter the original code again and repeat the preview. This preserves leading zeros and all digits. If you selected two files, correct the flagged workbook and select both files again. A rejected batch saves no orders.
 
 1. Select **SAP orders** and choose the SAP-export workbook. Direct SAP files named `export.xlsx` or similar can keep their original `Sheet1` name; the application recognises the SAP column headings. For separate bag and bulk exports, select both files together or drop them on the file area. The preview shows file counts and a combined breakdown by packaging. Identical orders with the same DO and full material code across files count once. Conflicting values block the pair and identify the rows to check. Import a single file if you need manual column mapping.
 2. Check the read-only earliest Issue Date. For example, importing on **27 November** accepts **28 November and all later** Goods Issue Dates.

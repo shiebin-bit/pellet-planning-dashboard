@@ -1,4 +1,4 @@
-import {compareSap,type SapEntry} from '../src/domain/sapPresence';
+import {compareSap,validSapMaterial,type SapEntry} from '../src/domain/sapPresence';
 import { createHash, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { SourceImportInput, SourceImportPreview } from '../src/domain/sourceTypes';
@@ -118,6 +118,7 @@ export function validateNextDayInputs(inputs:SourceImportInput[],context:{asOfDa
       count++;
       const date=row.deliveryDate, parsed=Date.parse(`${date}T00:00:00Z`);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==date||date<context.targetIssueDate)throw new ApiError(400,'SAP_ORDER_NOT_FUTURE',`Goods Issue Date must be ${context.targetIssueDate} or later. Today's and earlier orders cannot be imported.`);
+      if(!validSapMaterial(row.materialCode)) throw new ApiError(400,'SAP_INVALID_MATERIAL','Enter a valid SAP material code as text.');
       const key=`${row.doNo.trim().toUpperCase()}\0${row.materialCode.trim().toUpperCase()}`;
       if(identities.has(key))throw new ApiError(400,'SAP_ORDER_DUPLICATE','The same DO and material appears more than once across the selected worksheets.');
       identities.add(key);

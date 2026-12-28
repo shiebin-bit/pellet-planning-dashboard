@@ -16,6 +16,15 @@ function workbook(): ImportBook {
   return { sheets: b.worksheets, date1904: false, digest: 'a'.repeat(64) };
 }
 describe('daily stock workbook adapter', () => {
+  it('rejects non-code material cells in either SAP sheet before admitting the pair', () => {
+    for (const index of [0, 1]) {
+      for (const value of [true, new Date('2026-12-30T00:00Z'), -23, '#N/A', '   ', {error:'#REF!' as const}]) {
+        const book = workbook();
+        book.sheets[index].getCell('F2').value = value;
+        expect(() => parseSapOrderWorkbook(book, 'pair.xlsx', '2026-10-19')).toThrow(/Material/);
+      }
+    }
+  });
   it('reads a combined-day stock sheet once using R14 and rejects dates outside its range',()=>{
     const book=workbook(),daily=book.sheets[2];daily.name='05.06th';daily.getCell('R14').value=new Date('2026-12-06T00:00:00Z');
     daily.getCell('C135').value={formula:'DO_NOT_READ()'};daily.getCell('S135').value={error:'#VALUE!'};

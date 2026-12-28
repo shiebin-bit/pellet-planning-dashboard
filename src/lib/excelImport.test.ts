@@ -8,6 +8,19 @@ function fixture() {
   return { sheet, mapping: suggestMapping(sheet, 2) };
 }
 describe('Excel order import parsing', () => {
+  it('rejects invalid mapped Material cells without restricting valid text identifiers', () => {
+    const {sheet, mapping} = fixture();
+    for (const value of [true, new Date('2026-12-30T00:00Z'), -23, '#N/A', {formula:'FALSE()',result:false}]) {
+      sheet.getCell('E3').value = value;
+      expect(parseImportRows(sheet, 2, mapping, 'MDY')[0].errors.join()).toContain('Material code');
+    }
+    for (const code of ['000023', '7.9999000000025', 'QA-5220M']) {
+      sheet.getCell('E3').value = code;
+      const row = parseImportRows(sheet, 2, mapping, 'MDY')[0];
+      expect(row.errors).toEqual([]);
+      expect(row.data.materialCode).toBe(code);
+    }
+  });
   it('detects the header and preserves codes, blank optional values and signed day counts', () => {
     const { sheet, mapping } = fixture(); expect(suggestHeader(sheet)).toBe(2);
     const rows = parseImportRows(sheet, 2, mapping, 'MDY');

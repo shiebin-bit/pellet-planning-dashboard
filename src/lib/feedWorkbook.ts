@@ -1,5 +1,5 @@
 import type { SourceImportInput } from '../domain/sourceTypes';
-import { IMPORT_FIELDS, cellText, identifierText, parseDate, parseImportRows, type ColumnMapping, type DateOrder, type ImportedRow, type ImportBook } from './excelImport';
+import { IMPORT_FIELDS, cellText, identifierText, sapMaterialText, parseDate, parseImportRows, type ColumnMapping, type DateOrder, type ImportedRow, type ImportBook } from './excelImport';
 import type { DailyReportInput } from '../domain/dailyImport';
 import { quantityToScaled, scaledToQuantity } from '../domain/inventory';
 
@@ -78,8 +78,9 @@ export function parseSapNextDayWorkbook(book: ImportBook, fileName: string, asOf
       try{deliveryDate=parseDate(row.getCell(3),'MDY',book.date1904);}catch{counts.invalidDate++;exclude();continue;}
       if(deliveryDate<targetIssueDate){counts.old++;exclude();continue;}
       const doNo=identifierText(row.getCell(1));
-      const materialCode = identifierText(row.getCell(6));
-      if (!materialCode) throw new Error(`${sheet.name}!${n}: Material is required.`);
+      let materialCode: string;
+      try { materialCode = sapMaterialText(row.getCell(6)); }
+      catch (error) { throw new Error(`${sheet.name}!F${n}: Material: ${error instanceof Error ? error.message : 'Invalid code'}`); }
       const rawUnit = cellText(row.getCell(9)).toUpperCase();
       if (!['BAG','BAGS','MT'].includes(rawUnit)) throw new Error(`${sheet.name}!${n}: unsupported Sales Unit.`);
       const unit = rawUnit === 'MT' ? 'MT' : 'Bags';
