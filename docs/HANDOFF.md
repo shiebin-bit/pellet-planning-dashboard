@@ -74,4 +74,4 @@ Handover notes are relational business records with server-owned author/time and
 - CI verifies domain/API/browser behavior, dependency audit, packaged Windows startup/persistence and installer upgrades/shortcuts. A release needs the matching installer, blockmap and `latest.yml` from one verified build. Documentation-only changes do not require another installer version.
 - Target-PC endpoint policy, plant workflow fit, network/proxy deployment and representative-history performance still need acceptance in the company environment. Passing CI does not establish those results.
 
-For daily staff use: [one-page Quick Start](QUICK_START.md) and [English User Manual](USER_MANUAL.md).
+For daily staff use: [two-page Quick Start](QUICK_START.md) and [English User Manual](USER_MANUAL.md).

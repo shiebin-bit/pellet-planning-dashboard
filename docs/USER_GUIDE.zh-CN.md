@@ -1,8 +1,27 @@
 # Millplan 操作说明
 
+**v0.5.40 · 2026 年 12 月 29 日**　[英文速查表](Millplan_Quick_Start_EN.pdf) · [英文完整手册](USER_MANUAL.md)
+
+## 当班操作速查
+
+用个人账号登录并确认 PostgreSQL 工作区、日期和 PM。Admin 可维护账号、录入和恢复资料。Viewer 可查看生产、库存、订单和交班记录，能导出 Excel／PDF，不能更改业务资料、生成排程或下载数据库备份。
+
+1. **核库存。** 在 Import Excel → Baseline import 核对日期表上半部的 Opening、每日变动和 Closing。已有台账时先查清差额，再填写原因确认调整。下方订单、Remark 和药料字段均忽略。
+2. **收订单。** SAP orders 支持直接导出的 Bag 与 Bulk 文件（含 Sheet1）和含两张订单表的工作簿。按马来西亚日期只接收明天起的 Goods Issue Date。核对两类订单数量和排除原因。物料栏出现日期、布尔值、Excel 错误、负数或丢位时，回 SAP 核实完整编码后重新导出。不能用 5220 等简称推算编码。
+3. **复核差异。** 同 DO、同完整物料的旧单原为周五 100 袋，新文件变成周六 120 袋。SAP follow-up 更新的是最近观察情况，系统仍按周五 100 袋处理。经业务确认后，在 Import review queue 比较 Current 与 Imported candidate，选可修改的栏位并说明原因。Bag 和 Bulk 分开比较，只比较对应日期范围内的有效订单。缺失不等于取消。
+4. **查库存和需求。** 导入时默认勾选 Use existing stock to fulfil new orders。取消后该批新订单须单独生产，不用一般库存抵扣，旧单选择不变。Stock → Forecast 可查 7、14、30 天，按包装、Medication 和 FMR／OMED 核对首次短缺。预测按 Issue Date 估算取货，不写入台账。现货 30、订单 100 时，MTO 还需 70。若标准 MTS 另需安全库存 20，共需 90（无其他预留、排程和超产时）。
+5. **批量修改。** Orders → Quick edit 只编辑当前页。Ctrl+Z 撤销，Ctrl+Y 重做。Save changes 前核对变动。Keep draft & close 在本机保留，同一账号回来用 Restore draft。Cancel 后确认放弃会清除草稿。保存失败先查最新记录，按 Check latest values 逐项比较 Keep mine 与 Use latest，锁定栏位选后者。
+6. **排产。** Generate planning 分开选择排产日期和 Goods Issue Date，可选不连续日期、排除个别订单。检查 PM1–PM4、停机、未排数量和是否需要补库存。订单优先时，空闲 PM 仍可同步补货。调整后先 Review planning 再确认。旧草稿过期时重新生成，先核对有无已保存的卡片。
+7. **记录和取货。** 生产先分配给原订单，余量才进入可用库存。Record quantity 填本次数量，Mark as done 填最终累计量。已记 40 袋、最终 70 袋，填 70，系统只补 30。散装用 MT。按实际取货量分次记录，合并取货逐单核对客户、目的地和分摊。超时先查流水，避免重复入账。全部取完才是 OUT。
+8. **报表和交班。** 用 History 核对日期、产线和实际产量。Export → Date range report 导出。Shift handover 由上一班 Admin 选日期、核实未完工及未解决事项，按 Hand over 并确认。下一班用自己的账号 Review & acknowledge → Acknowledge。签收后仍须跟进，事项解决才选 Mark handled。跨夜时排程按计划日统计，实际入库按入账日统计。
+
+**版本与恢复。** Settings → Desktop 核对安装版本与 Check for updates。Planning board → More → Planning versions 每个计划日最多保留 30 个版本。恢复前检查影响范围。整库替换另用 Settings → Backup & recovery，先下载当前备份。JSON 恢复不替换账号密码，也不包含本地草稿。
+
+[查看本版排产界面](assets/board-0540.png) · [查看 Quick edit 修改示例](assets/quick-edit-0540.png)
+
 ## 启动和资料保存
 
-运行 Millplan Setup 安装包后，从桌面或开始菜单打开 Millplan。程序会自动启动本机 PostgreSQL 和排程界面，不需要另外安装 Node.js 或数据库。浏览器仍可在程序运行期间访问 `http://127.0.0.1:8080`。新电脑默认空白，先导入库存，再导入 SAP 订单。
+运行 Millplan Setup 安装包后，从桌面或开始菜单打开 Millplan。程序会自动启动本机 PostgreSQL 和排程界面，不需要另外安装 Node.js 或数据库。请从桌面应用进入，连接端口以当次启动为准。新电脑默认空白，先导入库存，再导入 SAP 订单。
 
 关闭窗口会保留在系统托盘；选择 Quit 才会关闭程序和数据库。数据和备份保存在 `%LOCALAPPDATA%\FFM\MillPlan`，正常更新及卸载不会删除。公司电脑使用安装包，不要复制包含私人资料及凭据的数据目录。离线 HTML 仍是独立的浏览器记录，不和 PostgreSQL 共用。
 
@@ -31,7 +50,7 @@ Overview 的 **Daily／Week capacity** 可切换当日时间轴和周一至周�
 2. 在 Planning board 按 Add production，或产线旁的 +，填写产线、产品、订单、bin 和数量。保存后等待数据库确认。
 3. 未开始的卡片可以直接拉到另一条产线。放在另一张卡片上会插入它前面，放在空白处则排在后面。放下后先查看 Review production move：显示移动前后时间、受影响卡片、产线使用率及订单交期风险；按 Confirm move 才保存，Cancel move 保留原排程。详情内的 Apply move 也先打开这个预览。若资料已更新，关闭预览、刷新后再移动。移动后确认新的 bin。Undo 只能撤销最近一次移动，其他修改会使它失效。
 4. 点卡片看完整资料。底部固定操作栏的 Start production 自动记录当前实际开始时间；详情上下滚动时按钮仍在画面内。运行后按 Record quantity 跳到分次产量输入框，填写后再按 Record production quantity 入账。Mark as done 打开最终累计产量表单，底部 Confirm done 完成生产。
-5. 完成时按 Mark as done，填写实际 MT 和备注，再按 Confirm done。结束时间由服务器自动记录。
+5. 完成时按 Mark as done，核对单位并填最终累计产量和备注，再按 Confirm done。结束时间由服务器自动记录。
 
 灰色＝未开始；蓝色＝生产中；黄色＝暂停；绿色＝已完成；红色＝有问题。黄色斜线是 changeover。已开始/完成的排程会锁定，避免移动后改掉实际记录。
 
@@ -81,23 +100,23 @@ Daily stock 的 **Enter physical count** 会立即打开盘点弹窗，载入所
 
 Settings → **Backup & recovery** → Download backup 下载整个 workspace JSON。Restore JSON backup 会先预览，再由 Replace workspace 确认替换；它不会合并资料。替换或数据库版 Reset demo 前的一份 workspace 可以下载恢复，但只保留最近一次。
 
-数据库新版备份为 version 7，包含排产、Orders、库存、完整流水、接收批次、续做计划及产线偏好；离线版为 version 2。旧版仍能读取，恢复预览会提示缺少的资料；旧订单没有接收批次时不会自动加入新需求队列。恢复前下载当前备份。
+数据库版使用 V10，含手动来源或人工核实资料时使用 V11。旧版恢复前检查缺失资料。没有接收批次的旧单不会自动加入新需求队列。
 
 旧离线资料：在原本浏览器、原本 HTML 路径打开 → 下载 JSON → 在数据库版导入。不会自动迁移。
 
-桌面数据库版会在服务端每24小时自动保存一份 version7 JSON，保留最近14份，存于本机私有数据目录下的 `backups/automatic/`。首次启用立即备份，重启后错过的备份会补做一份；浏览器关闭也会继续，电脑／程序停止期间暂停。Settings → Backup & recovery 可查看最近成功时间、下次备份和失败提示；按 Refresh 更新状态。自动 JSON 可用原有 Restore JSON backup 预览恢复。数据库完整备份仍由 `scripts/backup.ps1` 产生，用于包含数据库结构、请求去重及恢复副本的完整恢复；交接负责人应保留独立副本并验证恢复。
+桌面数据库版会在服务端每24小时自动保存一份工作区 JSON，保留最近14份，存于本机私有数据目录下的 `backups/automatic/`。首次启用立即备份，重启后错过的备份会补做一份；浏览器关闭也会继续，电脑／程序停止期间暂停。Settings → Backup & recovery 可查看最近成功时间、下次备份和失败提示；按 Refresh 更新状态。自动 JSON 可用原有 Restore JSON backup 预览恢复。数据库完整备份仍由 `scripts/backup.ps1` 产生，用于包含数据库结构、请求去重及恢复副本的完整恢复；交接负责人应保留独立副本并验证恢复。
 
 
 ## 从 Excel 导入订单（Orders）
 
 1. 打开 Orders → Import Excel → SAP orders，选择 `.xlsx`／`.xlsm` 文件（最多 5 MB、2,000 行）。
-2. 系统读取 bag order 和 bulk order，只接收 **Goods Issue Date＞马来西亚今天**。例如今天 27 号，接收 28 号及之后的所有日期；今天、更早及无效日期会显示排除数量。先筛日期，再检查符合订单的其他栏位，因此旧单的错误数量不会阻挡本次导入。
+2. 系统读取直接导出的 SAP 文件或 bag order 和 bulk order，只接收 **Goods Issue Date＞马来西亚今天**。例如今天 27 号，接收 28 号及之后的所有日期；今天、更早及无效日期会显示排除数量。先筛日期，再检查符合订单的其他栏位，因此旧单的错误数量不会阻挡本次导入。
 3. 日期由服务器决定，只能查看，不能自选。若使用手动列映射，日期栏必须对应 Goods Issue Date，同样接收隔天起所有未来日期。跨过午夜后需要重新预览，已选择的文件会保留。没有符合订单时不会保存空批次。
 4. 预览新订单和会跳过的已有订单。差异列出 Saved · retained（保留）与 Excel · skipped（跳过），只供核对，不会覆盖旧值。0、空白（Empty）和未提供（Not provided）分开显示。错误须全部修正才可保存；确认后只添加新订单，不自动排产。
 5. 在 Orders 搜寻 DO、客户、物料或描述。快捷视图为 All orders（全部）、Needs production（扣除预留库存及已有未完成排程后仍有缺口）、Ready for pickup（预留现货已覆盖剩余未取数量）及 Needs review（待核对）。没有库存基准的旧订单按关联卡片及生产状态判断。Advanced filters 可展开交期、单位、生产状态、交货状态、逾期及导入批次；快捷视图、搜索和高级筛选同时生效，Clear filters 全部清除。每页 50 条，顶部统计包含所有匹配订单。点击 DO 编号会弹出订单详情，关闭后回到原来的列表位置。主列表分为七栏，将交货日和生产期限放在一起，生产缺口单独突出，取货天数放在状态下。按 Breakdown 展开现货预留、累计生产、已取货及已排未入库数量。Bags 显示整数，MT 保留三位小数，避免小缺口被四舍五入隐藏。主列表会按栏宽换行；窄屏可用表格上方的 Left／Right 按钮左右查看，操作栏固定在右侧。
 6. 点 DO 查看完整字段、原始天数、来源版本、Medication、FMR / OMED 和导入历史。
 
-DO no + Material code 是订单唯一组合。已有订单无论 Excel 是否修改都跳过，原记录和版本保留。后续文件缺少某订单时，原记录仍会保留。编码中的前导零会保留；Excel 数字精度已经丢失的长编码无法恢复，应在 Excel 中用文本保存。公式需先在 Excel 计算并保存结果。
+DO no + Material code 是订单唯一组合。已有订单保留业务字段。SAP 观察日期及核对候选可更新，两者与已保存的订单分开。后续文件缺少某订单时，原记录仍会保留。编码中的前导零会保留；Excel 数字精度已经丢失的长编码无法恢复，应在 Excel 中用文本保存。公式需先在 Excel 计算并保存结果。
 
 ## 从订单排产
 
@@ -108,7 +127,7 @@ Orders 表格右侧的 Plan（完整操作名称为 Plan production）或 Planni
 ## 生产、取货和剩余天数
 
 - Start production 直接按服务器当前时间记录。Done 记录生产结束及实际产量；它不会自动确认客户取货。
-- Orders → Mark delivered 确认取货。有关联卡片时必须先完成生产。没有卡片的外部已生产订单可以确认交货，系统不会虚构生产时间。
+- 库存关联订单用 Record collection 记录实际取货。旧式外部交付记录请先核对订单详情和台账，不能重复扣货。
 - Excel Remark 为 DONE 表示已备齐，OUT 表示已取货；大小写和前后空格不影响识别。其他文字原样保存。矛盾状态显示 Needs review，保留卡片及实际记录。
 - Delivery lead days 是距离交货期限的天数。Days of outstanding 在到期当天为 1，次日为 2；全数取货后停止计数。
 - 日期按马来西亚自然日计算，周末也算。生产备齐与客户取货分开显示，交货后停止取货逾期警示。
@@ -133,7 +152,7 @@ Orders 分开显示订单量、现货预留、累计生产、已取货、仍需�
 
 Generate planning 为当天安排预留 **5–10 分钟**的草稿查看时间，弹窗显示 **Confirm before**。须在最早拟定开始时间之前确认；超过后草稿会保留，但需要 Regenerate draft 以剩余产能重算。保存不会偷偷把整条线往后推，导致超出班次。保存被明确拒绝时会显示具体原因及错误代码。若网络结果不确定，仍使用 Check previous save 核对原请求，避免重复建卡。
 
-每天导入按 DO no + 完整 Material code 识别订单。**只添加新订单，已有订单一律跳过，不覆盖。** 即使 SAP 仍显示旧数量、旧交期或旧 DONE／OUT 状态，Dashboard 的数量、交期、状态、手动资料、版本、原导入日期及生产／取货流水都保留。预览中的 Saved · retained 是保留值，Excel · skipped 是不会套用的差异。文件缺少某张订单不会删除或自动标记 OUT。更正已有订单不能靠重新导入；先核对后通过系统允许的人工操作处理。库存盘点对账仍须单独勾选并确认差异。
+每天导入按 DO no + 完整 Material code 识别订单。**只添加新订单，已有订单保留已存字段，差异另行审核。** 即使 SAP 仍显示旧数量、旧交期或旧 DONE／OUT 状态，Dashboard 的数量、交期、状态、手动资料、版本、原导入日期及生产／取货流水都保留。预览中的 Saved · retained 是保留值，Excel · skipped 是不会套用的差异。文件缺少某张订单不会删除或自动标记 OUT。更正已有订单不能靠重新导入；先核对后通过系统允许的人工操作处理。库存盘点对账仍须单独勾选并确认差异。
 
 Stock 的 Manage stock 会弹出管理窗口，关闭后保留列表位置；可以在窗口内修改政策或记录库存变动。Stock 可按产品、策略和 Medication／FMR 筛选，修改 25／50kg 袋重、安全库存及固定／百分比超产设置。袋装、散装独立核算。数字安全库存为 Make for stock；PER ADVICE 为 Make for order；空白政策须确认后才自动补库存。安全库存适用于标准版本，药物／FMR 版本按其独立订单排产。
 
@@ -147,7 +166,7 @@ Daily stock 可选日期查看 Opening、Production、Received、Return、Rework
 
 ## 自动排程与分批生产
 
-草稿默认勾选 **Combine same-product orders with the same due date**：同一交期、相同完整产品及库存组合的订单先组成生产批次，再分配产线，每张卡保留各订单数量。例如可排成 `5220（A＋B）→ 5811 → 较晚交期的 5220（C）`。不会把所有 5220 强制合并；取消勾选即可分开排卡。手动 Add same-product order 或 Combine cards 可自行选择要一起生产的兼容订单，并核对交货日期。相同完整产品及 Medication／FMR 连续生产不额外加换料时间；同样显示 5220 的不同 SAP 产品／包装仍可能需要换料。已有卡片不会自动重新合并。
+草稿默认勾选 **Combine same-product orders with the same Goods Issue Date**：同一交期、相同完整产品及库存组合的订单先组成生产批次，再分配产线，每张卡保留各订单数量。例如可排成 `5220（A＋B）→ 5811 → 较晚交期的 5220（C）`。不会把所有 5220 强制合并；取消勾选即可分开排卡。手动 Add same-product order 或 Combine cards 可自行选择要一起生产的兼容订单，并核对交货日期。相同完整产品及 Medication／FMR 连续生产不额外加换料时间；同样显示 5220 的不同 SAP 产品／包装仍可能需要换料。已有卡片不会自动重新合并。
 
 打开生产卡片后，顶部 **Orders in this batch** 显示订单数、批次总量，以及每张订单的 DO、计划数量、客户、交期和已生产数量。未开始的卡片若有可合并对象，会显示 **Combine with other cards**；当前卡片已勾选，再选择其他卡片，核对交期和总量后确认。一次最多 500 张订单，原卡片保留在 History。旧卡片未保存客户或交期时，从已保存订单补充显示，卡片原数量与来源快照保持不变。
 
@@ -163,7 +182,7 @@ Daily stock 可选日期查看 Opening、Production、Received、Return、Rework
 
 ## Settings 标签与卡片预览
 
-Settings 分为 Workspace、Production rules、Unavailable periods、Products、Stock policies（数据库版）及 Backup & recovery。切换这些标签保留输入草稿，页面上方会固定显示 Save settings 和未保存提示。MT/hr 决定一批货需要多少生产时间；每日工时决定一天可以排多少生产。例如每小时 10 MT，8 小时最多安排 80 MT，12 小时最多安排 120 MT，换料及停机另行扣除。Save settings 保存工作区、产能、产线偏好及停机列表；产品清单和库存政策各自保存，互不覆盖。如果其他标签有无效栏位，保存会自动打开对应标签并聚焦栏位。离开 Settings 页面前，如工作时间、产能或停机列表尚未保存，会询问是否放弃；取消可继续编辑，确认才离开。刷新或关闭浏览器也会使用浏览器的未保存提醒。产品及库存表单仍各自保存。
+Settings 的业务配置包括 Workspace、Production rules、Unavailable periods、Products、Stock policies（数据库版）及 Backup & recovery。切换这些标签保留输入草稿，页面上方会固定显示 Save settings 和未保存提示。MT/hr 决定一批货需要多少生产时间；每日工时决定一天可以排多少生产。例如每小时 10 MT，8 小时最多安排 80 MT，12 小时最多安排 120 MT，换料及停机另行扣除。Save settings 保存工作区、产能、产线偏好及停机列表；产品清单和库存政策各自保存，互不覆盖。如果其他标签有无效栏位，保存会自动打开对应标签并聚焦栏位。离开 Settings 页面前，如工作时间、产能或停机列表尚未保存，会询问是否放弃；取消可继续编辑，确认才离开。刷新或关闭浏览器也会使用浏览器的未保存提醒。产品及库存表单仍各自保存。
 
 排程卡片太窄时，鼠标悬停或用 Tab 聚焦可预览完整产品编号、说明、数量、订单、完整计划起止日期、状态及 bin。Escape 收起预览，Enter／点击打开完整详情；Space 开始键盘移动，方向键移动，Escape 取消移动。触屏继续点击查看详情，长按拖动。
 
@@ -191,7 +210,7 @@ Planning 的 Now 线表示当前马来西亚时间，只在所查看的时间范
 
 Excel 重复订单仍不会自动覆盖。差异保存于 Orders → **Import review queue**：打开记录，对照 Current 与 Imported candidate，勾选已核对字段，填写原因，再 Apply selected fields；不采用的差异可填写原因后 Dismiss review。DO、完整 Material code、单位和受保护字段不可覆盖。已有预留／排程／实际生产／取货时，不允许直接改订单数量。审核更正新增来源版本，历史卡片及库存流水保留原记录。
 
-数据库完整备份现在为 version 7，包含审核、实时进度、接收批次及续做记录；旧版本仍可恢复，缺少的资料在恢复前会提醒，并保留上一份完整工作区。离线备份仍为 version 2。
+备份包含审核、接收批次、续做计划、交班及已有的 SAP 比对历史。恢复前检查缺失资料并保留独立副本。
 
 ## 两种 Excel 导入与历史衔接
 
@@ -210,7 +229,7 @@ Stock、Daily stock和Stock policies都有All packaging／Bags／Bulk筛选，�
 
 保存后原卡片保留为取消，子卡片记录来源；拆卡不会入库。已有实际产量、已开始或锁定的卡片不能拆。拆后的同订单部分可在同日同线、完整产品／包装／药物版本一致时重新Combine，数量合回同一订单明细。旧卡片资料版本不同则需先核对。操作失败或冲突保留草稿，按现有Retry connection流程重试。
 
-V9 数据库备份包含订单手动备注和交班记录，并保留历史、拆卡来源、SAP 接收批次及顺序、续做容量和产线偏好。旧 V1–V8 仍可读取；恢复前会提示缺少的资料。恢复不含交班记录的旧备份会清空当前交班记录，并保留恢复前副本。缺少接收资料的旧订单不会自动加入新需求队列。恢复前下载完整备份。
+恢复不含交班记录的旧备份会清空现有交班记录。先下载完整备份，核对预览后再决定是否替换。
 
 ## 设置惯用 PM
 

@@ -7,7 +7,19 @@ This manual is for planners, production supervisors and staff who maintain order
 
 Button names in **bold** match the English interface. All examples are fictional. A field's displayed unit always takes precedence over the examples in this manual.
 
-For a printable daily reference, use the [one-page Quick Start](QUICK_START.md), available in Word and PDF.
+## Shift desk checks · 29 December 2026
+
+Start with the [two-page Quick Start](Millplan_Quick_Start_EN.pdf) or its [text edition](QUICK_START.md). Use the checks below when the order list differs from the export.
+
+| What you see | What to verify before releasing production |
+|---|---|
+| A material cell contains a date, Boolean, error, negative number or damaged identifier | Return to SAP for the original complete value. Export it as text where necessary. Changing the cell format cannot recover digits already rounded by Excel. Preview again and match the full material, packaging and unit. |
+| A saved DO has 100 Bags for Friday. Today's eligible SAP export shows 120 Bags for Saturday. | Check **SAP follow-up** for when SAP last showed the order. Then compare **Current** and **Imported candidate** in the review queue. The saved demand stays at 100 for Friday until an authorised change is applied. Last seen confirms observation only. |
+| No row in today's Bulk file | Check the export's coverage and filters. A Bags-only comparison cannot establish a missing Bulk order. Confirm with dispatch before cancelling or releasing a reservation. |
+| Quick edit closed or a save timed out | Reopen with the same account on the same device. Check the saved DO first. Restore the local draft if offered. Resolve each changed field before saving. If the field has become locked, use the latest value. |
+| A receipt or collection was interrupted | Check the card's recorded total, the order journal and stock movements. Re-enter only a confirmed missing quantity. Escalate an unexplained mismatch with the DO, PM, time and error message. |
+
+**Three different recovery tools.** A local draft holds unfinished edits. Planning versions show changes for a selected planning date. A workspace backup replaces operational data across dates. Download a current backup before any replacement and check the restore preview with the responsible Admin.
 
 ## Contents
 
@@ -291,6 +303,10 @@ If a previous draft save is unresolved, finish checking that save first and sele
 3. When changing a **Goods Issue Date**, give a reason for the group of changes. This records verification of the new dates. Medication and FMR / OMED are locked for orders with linked production, stock movements or pending review. Cancelled or delivered orders allow notes only.
 4. Compare each edited field with its original value. Use **Ctrl+Z** to undo or **Ctrl+Y** to redo an edit. Select **Save changes** to submit all edits together.
 
+![Quick edit with highlighted unsaved internal notes on fictional orders](assets/quick-edit-0540.png)
+
+The highlighted Remark cells show unsaved edits. Compare the changed count with the intended DOs before selecting **Save changes**.
+
 #### Resume a Quick edit draft
 
 - **Keep draft & close** leaves changes on this computer. After closing or reloading, return to **Orders → Quick edit** with the same account and select **Restore draft**. The editor checks the latest values before you save.
@@ -450,7 +466,9 @@ The baseline/latest count date is a reference point, not an automatic live stock
 
 ## 7. Create a production plan
 
-![Planning board with fictional demonstration records](assets/planning-board.png)
+![Four PMs after saving a fictional draft on the v0.5.40 Planning board](assets/board-0540.png)
+
+The boxes show saved production. Open a card to inspect its order allocations. The striped intervals are changeovers.
 
 *Illustration: a four-line planning board. The screenshot contains fictional records; the live workspace may use different settings.*
 

@@ -154,7 +154,7 @@ Combined-day stock sheets such as `05.06th` are imported once, using the date sa
 
 **Example:** with 30 available Bags against a 100-Bag order, the production shortage is **70 Bags**. With a 20-Bag MTS target, the total suggestion is **90 Bags** before any additional configured extra.
 
-Incremental production receipts use the card's native Bags/MT unit. **Mark as done** takes the final cumulative total in MT, including output already received; inventory-linked cards post only the difference. See the [manual's worked example](docs/USER_MANUAL.md#14-worked-example-and-glossary).
+Incremental production receipts use the card's native Bags/MT unit. **Mark as done** takes the final cumulative total in whole Bags for bagged feed or MT for bulk, including output already received; inventory-linked cards post only the difference. See the [manual's worked example](docs/USER_MANUAL.md#14-worked-example-and-glossary).
 
 ### Automatic Planning and PM Preferences
 
@@ -331,7 +331,7 @@ Coverage includes stock-only and future-date imports, duplicates and reviews, pr
 
 | Guide | Audience and purpose |
 | --- | --- |
-| **[One-page Quick Start — English](docs/QUICK_START.md)** | Daily workflow with printable [Word](docs/Millplan_Quick_Start_EN.docx) and [PDF](docs/Millplan_Quick_Start_EN.pdf) |
+| **[Two-page Quick Start — English](docs/QUICK_START.md)** | Daily workflow with printable [Word](docs/Millplan_Quick_Start_EN.docx) and [PDF](docs/Millplan_Quick_Start_EN.pdf) |
 | **[Maintainer handoff](docs/HANDOFF.md)** | Current deployment, backup-format boundaries and IT transfer checklist |
 | **[User Manual — English](docs/USER_MANUAL.md)** | Daily operators: feature explanations, step-by-step workflows, troubleshooting and worked example |
 | [Inventory workflow](docs/inventory-workflow.md) | Detailed stock, import, reservation and scheduling rules |
