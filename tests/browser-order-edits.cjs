@@ -89,6 +89,7 @@ async function command(value) {
     await btn('Confirm import').click();
     await modal.waitFor({state:'hidden'});
     await btn('QA-BAGS').waitFor();
+    await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json, command);
     const backup=await json('/api/backup');
     assert.equal(backup.sourceData.orders.length,2);
     const ref=backup.sourceData.orders.find(o=>o.doNo==='QA-BAGS');
