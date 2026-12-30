@@ -50,6 +50,7 @@ async function command(value) {
     const sap=(name,rows)=>command({type:'data.importBatch',inputs:[{fileName:name+'.xlsx',sheetName:'Orders',asOfDate:context.asOfDate,digest:hash(name),rows}]});
     const rows=[row(0,product,100),row(1,product,10),row(2,product,10),{...row(2,bulk,4.5),doNo:'BULK'}];
     await sap('initial',rows);
+    await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json, command);
     await sap('partial',[rows[0],rows[2]]);
     await page.goto(base+'/#/data');
     await btn('SAP follow-up').click();

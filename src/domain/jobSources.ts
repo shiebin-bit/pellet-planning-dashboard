@@ -42,7 +42,7 @@ export function mergeSourceAllocations(rows: JobSourceAllocation[]): JobSourceAl
 }
 function allocationSnapshotKey(row: JobSourceAllocation): string {
   const s=row.sourceSnapshot;
-  return JSON.stringify([row.sourceOrderVersion,s.doNo,s.materialCode,s.description,s.quantity,s.unit,s.deliveryDate??null,s.soldToParty??null,s.shipToParty??null]);
+  return JSON.stringify([row.sourceOrderVersion,s.doNo,s.materialCode,s.description,s.quantity,s.actualMt??null,s.unit,s.deliveryDate??null,s.soldToParty??null,s.shipToParty??null]);
 }
 
 /**

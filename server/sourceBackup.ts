@@ -45,12 +45,32 @@ export function validateCurrentBackup(value:unknown):PortableCurrentBackup {
       context.verified={by:text(check.by,'verified by',200),at:timestamp(check.at,'verified at'),
         action:text(check.action,'action',120),reason:text(check.reason,'reason',1000)};
     }
+    if(ctx.actualMt!==undefined){
+      const mt=ctx.actualMt;
+      if(origin!=='SAP'||(mt!==null&&(typeof mt!=='number'||mt<=0||!Number.isSafeInteger(Math.round(mt*1000))||Math.round(mt*1000)/1000!==mt)))throw new Error('Invalid SAP Bulk confirmation.');
+      context.actualMt=mt;
+    }
+    if(ctx.edits!==undefined)context.edits=array(ctx.edits,'order edits',100000).map(raw=>{
+      const e=record(raw,'order edit');exact(e,['by','at','reason','before','after'],'order edit');
+      return {by:text(e.by,'editor',200),at:timestamp(e.at,'edit time'),reason:text(e.reason,'edit reason',1000),
+        before:text(e.before,'previous details',32000),after:text(e.after,'updated details',32000)};
+    });
     exact(ctx,Object.keys(context),'order context');
     contexts.set(text(order.id,'order ID',200),context);
     return order;
   });
   const legacy=validatePortableBackupV10({...root,schemaVersion:10,sourceData:{...source,orders}});
-  for(const row of legacy.sourceData.orders) if(contexts.has(row.id)) row.orderContext=contexts.get(row.id);
+  const projections=new Map(legacy.inventory.orders.map(o=>[o.sourceOrderId,o]));
+  const latest=new Map(legacy.sourceData.versions.map(v=>[v.sourceOrderId+'|'+v.version,v.fields]));
+  for(const row of legacy.sourceData.orders) if(contexts.has(row.id)){
+    row.orderContext=contexts.get(row.id);
+    const actual=row.orderContext?.actualMt;
+    if(actual===undefined)continue;
+    const fields=latest.get(row.id+'|'+row.latestVersion);
+    const projection=projections.get(row.id);
+    if(!fields||fields.unit!=='MT'||(actual??0)>fields.quantity||!projection||projection.orderedQuantityScaled!==Math.round((actual??0)*1000))
+      throw new Error('Bulk confirmation and effective demand disagree.');
+  }
   return {...legacy,schemaVersion:11};
 }
 

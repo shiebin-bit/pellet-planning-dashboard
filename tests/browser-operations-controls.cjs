@@ -31,6 +31,10 @@ const mytInput=date=>new Date(date.getTime()+8*3600000).toISOString().slice(0,16
   const stockChoice=dialog.getByRole('checkbox',{name:'Use existing stock to fulfil new orders',exact:true});assert.equal(await stockChoice.isChecked(),true);await stockChoice.uncheck();
   await dialog.getByLabel('Excel order file',{exact:true}).setInputFiles(file);await dialog.getByRole('button',{name:'Review import',exact:true}).click();await dialog.getByRole('checkbox',{name:/I reviewed the new orders/}).waitFor();
   await page.screenshot({path:path.join(output,'import-choice.png')});await dialog.getByRole('checkbox',{name:/I reviewed the new orders/}).check();await dialog.getByRole('button',{name:'Confirm import',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  const pending=(await json('/api/inventory/orders')).orders[0];
+  assert.equal(pending.planningEligible,false);
+  assert.equal(pending.reserved,0);
+  await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json,command);
   let orders=(await json('/api/inventory/orders')).orders;assert.equal(orders.length,1);assert.equal(orders[0].useExistingStock,false);assert.equal(orders[0].reserved,0);assert.equal(orders[0].netToPlan,10);
   await command({type:'job.create',input:{date:context.asOfDate,lineId:'PM2',orderNo:'FICTION-TIME-CORRECTION',productCode:'5999',description:'FS 5999 FICTIONAL',bin:'QA',mode:'bulk',bagCount:null,quantityMt:1,remarks:''}});
   let ws=await json('/api/workspace'),job=ws.state.jobs.find(job=>job.orderNo==='FICTION-TIME-CORRECTION');await command({type:'job.start',jobId:job.id});await command({type:'job.complete',jobId:job.id,actualQuantityMt:1});

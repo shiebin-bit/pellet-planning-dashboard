@@ -177,13 +177,14 @@ async function queueSourceImportReviews(
   return queued;
 }
 
-async function insertSourceImportReview(
+export async function insertSourceImportReview(
   client: pg.PoolClient,
-  current: ExistingSourceRow,
+  current: Pick<ExistingSourceRow,"fields"|"id"|"latest_version">,
   importId: string,
   candidate: SourceOrderFields,
   candidateHash: string,
   nowIso: string,
+  prefix="review",
 ): Promise<number> {
   const changedFields = changedSourceFields(current.fields, candidate);
   if (!changedFields.length) return 0;
@@ -193,7 +194,7 @@ async function insertSourceImportReview(
        changed_fields,status,created_at,resolved_at,resolution_reason,selected_fields,applied_source_version)
      VALUES ($1,1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,'pending',$8::timestamptz,NULL,NULL,NULL,NULL)
      ON CONFLICT (workspace_id,source_order_id,import_id,candidate_hash) DO NOTHING`,
-    [`review-${randomUUID()}`, current.id, importId, current.latest_version, JSON.stringify(candidate), candidateHash,
+    [`${prefix}-${randomUUID()}`, current.id, importId, current.latest_version, JSON.stringify(candidate), candidateHash,
       JSON.stringify(changedFields), nowIso],
   );
   if (inserted.rowCount) return 1;
@@ -225,6 +226,10 @@ export async function createJobFromSource(
 
   const mode = source.fields.unit === "Bags" ? "bags" : "bulk";
   if (input.mode && input.mode !== mode) throw new ApiError(400, "SOURCE_UNIT_MISMATCH", "The planning mode must match the imported unit.");
+  if(mode==='bulk'){
+    const bulk=await client.query("SELECT 1 FROM source_orders o JOIN inventory_orders io ON io.source_order_id=o.id WHERE o.id=$1 AND COALESCE(o.order_context->>'origin','SAP')='SAP' AND io.admission_batch_id IS NOT NULL",[input.sourceOrderId]);
+    if(bulk.rowCount)throw new ApiError(409,'USE_ALLOCATIONS','Use Plan from Orders with the confirmed remaining Bulk quantity.');
+  }
   const bagWeight = state.settings.bagWeightKg;
   const quantityMt = mode === "bags" ? source.fields.quantity * bagWeight / 1_000 : source.fields.quantity;
   let next = createJob(state, {
@@ -276,9 +281,10 @@ export async function createJobFromSources(
   const result = await client.query<{
     id: string; latest_version: number; delivery_status: string; fields: SourceOrderFields;
     item_id: string | null; bag_weight_kg: number | null; medication: string | null; fmr_omed: string | null;
-    historical_status: "pending"|"done"|"out"|null; ordered_quantity_scaled:string|null; planning_control:string|null;
+    pending_bulk:boolean; actual_mt:number|null; historical_status: "pending"|"done"|"out"|null; ordered_quantity_scaled:string|null; planning_control:string|null;
   }>(
-    `SELECT o.id,o.latest_version,o.delivery_status,v.fields,io.item_id,item.bag_weight_kg,
+    `SELECT o.id,o.latest_version,o.delivery_status,v.fields,io.item_id,item.bag_weight_kg,(o.order_context->>'actualMt')::float8 actual_mt,
+       (item.unit='MT' AND io.admission_batch_id IS NOT NULL AND COALESCE(o.order_context->>'origin','SAP')='SAP' AND o.order_context->>'actualMt' IS NULL) pending_bulk,
        COALESCE(io.medication,v.fields->>'medication','') AS medication,
        COALESCE(io.fmr_omed,v.fields->>'fmrOmed','') AS fmr_omed,
        io.historical_status,io.ordered_quantity_scaled::text,io.planning_control
@@ -295,6 +301,7 @@ export async function createJobFromSources(
   const ordered = input.orders.map(order => ({ request: order, source: byId.get(order.sourceOrderId)! }));
   const first = ordered[0].source;
   for (const { request, source } of ordered) {
+    if(source.pending_bulk)throw new ApiError(409,'PENDING_BULK','Confirm Sales demand in Edit order before scheduling.');
     if (source.planning_control && source.planning_control !== 'active') throw new ApiError(409, 'SOURCE_PLANNING_BLOCKED', `Order ${source.fields.doNo} is on hold, cancelled, or requires review.`);
     if (source.delivery_status === "delivered") throw new ApiError(400, "SOURCE_DELIVERED", `Order ${source.fields.doNo} is already delivered.`);
     if (source.latest_version !== request.sourceOrderVersion) throw new ApiError(409, "SOURCE_VERSION_CHANGED", `Order ${source.fields.doNo} changed. Review the latest values.`);
@@ -309,7 +316,7 @@ export async function createJobFromSources(
     const scale = source.fields.unit === "MT" ? 1_000 : 1;
     const requestedScaled=request.plannedQuantity*scale;
     if(!Number.isSafeInteger(Math.round(requestedScaled))||Math.abs(requestedScaled-Math.round(requestedScaled))>1e-7)throw new ApiError(400,"SOURCE_QUANTITY_PRECISION",`Order ${source.fields.doNo} must use whole Bags or MT with at most 3 decimals.`);
-    const capacity = Math.round(source.fields.quantity * scale);
+    const capacity = source.ordered_quantity_scaled==null ? Math.round(source.fields.quantity * scale) : Number(source.ordered_quantity_scaled);
     const existing = await client.query<{ committed: string }>(
       `WITH produced AS (
          SELECT COALESCE(sum(CASE WHEN l.movement_type='production' THEN l.quantity_delta_scaled
@@ -366,6 +373,7 @@ export async function createJobFromSources(
     plannedQuantity: request.plannedQuantity,
     sourceSnapshot: {
       doNo: source.fields.doNo, materialCode: source.fields.materialCode, description: source.fields.description,
+      ...(source.actual_mt!=null?{actualMt:source.actual_mt}:{}),
       quantity: source.fields.quantity, unit: source.fields.unit, deliveryDate: source.fields.deliveryDate,
       soldToParty: source.fields.soldToParty, shipToParty: source.fields.shipToParty,
     },
@@ -719,7 +727,7 @@ function productionStatusSql():string {
 
 function sourceNetToPlanSql(): string {
   return `CASE WHEN o.delivery_status='delivered' OR upper(btrim(v.fields->>'remark'))='DONE' THEN 0::bigint ELSE GREATEST(0,
-    round(COALESCE((v.fields->>'quantity')::numeric,0) * CASE WHEN v.fields->>'unit'='MT' THEN 1000 ELSE 1 END)::bigint
+    round(CASE WHEN o.order_context ? 'actualMt' THEN COALESCE((o.order_context->>'actualMt')::numeric,0) ELSE COALESCE((v.fields->>'quantity')::numeric,0) END * CASE WHEN v.fields->>'unit'='MT' THEN 1000 ELSE 1 END)::bigint
     - COALESCE(sp.committed_scaled,0)) END`;
 }
 
@@ -853,6 +861,7 @@ function toSummary(row: SourceDbView, today: string): SourceOrderSummary {
     manualNotes: row.manual_notes,
     ...(row.order_context ? {orderContext:row.order_context} : {}),
     ...row.fields,
+    effectivePlanningQuantity: row.order_context?.actualMt===null?null:(row.order_context?.actualMt??row.fields.quantity),
     deliveryStatus: row.delivery_status,
     deliverySource: row.delivery_source,
     deliveryRecordedAt: row.delivery_recorded_at ? new Date(row.delivery_recorded_at).toISOString() : null,
@@ -961,7 +970,7 @@ export function fieldsHash(fields: SourceOrderFields): string {
   return createHash("sha256").update(canonicalJson(fields)).digest("hex");
 }
 
-function reviewFieldsHash(fields: SourceOrderFields): string {
+export function reviewFieldsHash(fields: SourceOrderFields): string {
   return createHash("sha256").update(canonicalJson(Object.fromEntries(SOURCE_REVIEWABLE_FIELD_NAMES.map(
     field => [field, fields[field]],
   )))).digest("hex");

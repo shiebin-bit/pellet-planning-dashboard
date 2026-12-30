@@ -86,6 +86,12 @@
   .source-picker .data-pagination { padding: 10px; gap: 8px; }
   .source-picker .source-table th:last-child,.source-picker .source-table td:last-child { min-width: 130px; padding-inline: 10px; }
 }
+.order-correction .notice{margin:0}
+.order-correction textarea{min-height:54px}
+.order-correction fieldset{display:grid;gap:10px;border:0;padding:14px 0;min-width:0}
+.order-correction .button{justify-self:end}
+.order-confirmation{background:#eff6fb;padding:14px;border-left:3px solid #27668b;display:grid;gap:10px;margin:12px 0;overflow-wrap:anywhere}
+.order-confirmation p,.pending-mt{color:#894800;overflow-wrap:anywhere}
 .orders-table { table-layout: fixed; white-space: normal; }
 .data-list .data-table-scroll:has(.orders-table) {max-height:min(65dvh,740px);overflow:auto;scroll-padding-top:55px}
 .data-list .orders-table thead th {position:sticky;top:0;z-index:3;background:#f6f7f8}

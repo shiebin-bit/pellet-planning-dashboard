@@ -56,6 +56,7 @@ interface OrderRow {
   historical_status: "pending" | "done" | "out"; needs_review: boolean;
   planning_control: "active" | "hold" | "cancel" | "review";
   planning_control_reason: string | null;
+  unconfirmed_bulk?: boolean;
   admission_batch_id:string|null;
   admission_ordinal:number|null;
   admission_target_date:string|Date|null;
@@ -526,6 +527,7 @@ async function commitDraft(client: pg.PoolClient, state: AppState, previewRevisi
   const lockedOrders = new Map<string, OrderRow>();
   for (const [sourceOrderId, request] of requestedByOrder) {
     const order = await orderById(client, sourceOrderId, true);
+    if(order.unconfirmed_bulk)throw new ApiError(409,'PENDING_BULK','Confirm Sales demand in Edit order first.');
     lockedOrders.set(sourceOrderId, order);
     if (order.item_id !== request.itemId || bucketIdentity(order.medication, order.fmr_omed) !== bucketIdentity(request.medication, request.fmrOmed) || order.historical_status !== "pending") {
       throw new ApiError(409, "DRAFT_ORDER_CHANGED", "The order product, variant or production status changed. Refresh the draft.");
@@ -573,11 +575,11 @@ async function commitDraft(client: pg.PoolClient, state: AppState, previewRevisi
       next = { ...next, jobs: next.jobs.map(job => job.id === created.id ? { ...job, calendarManagedRelease: true } : job) };
     }
     if (created && allocationRequests.length) {
-      const source = await client.query<{ id:string; latest_version:number; fields:SourceOrderFields }>(`SELECT o.id,o.latest_version,v.fields FROM source_orders o
+      const source = await client.query<{ id:string; latest_version:number; fields:SourceOrderFields;actual_mt:number|null }>(`SELECT o.id,o.latest_version,v.fields,(o.order_context->>'actualMt')::float8 actual_mt FROM source_orders o
         JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version WHERE o.workspace_id=1 AND o.id=ANY($1::text[])`,[allocationRequests.map(allocation=>allocation.sourceOrderId)]);
       if(source.rows.length!==allocationRequests.length)throw new ApiError(400,"SOURCE_NOT_FOUND","A source order no longer exists.");
       const sources=new Map(source.rows.map(value=>[value.id,value]));
-      const allocations=allocationRequests.map(allocation=>{const value=sources.get(allocation.sourceOrderId)!;const fields=value.fields;return{sourceOrderId:value.id,sourceOrderVersion:value.latest_version,plannedQuantity:allocation.plannedQuantity,sourceSnapshot:{doNo:fields.doNo,materialCode:fields.materialCode,description:fields.description,quantity:fields.quantity,unit:fields.unit,deliveryDate:fields.deliveryDate,soldToParty:fields.soldToParty,shipToParty:fields.shipToParty}};});
+      const allocations=allocationRequests.map(allocation=>{const value=sources.get(allocation.sourceOrderId)!;const fields=value.fields;return{sourceOrderId:value.id,sourceOrderVersion:value.latest_version,plannedQuantity:allocation.plannedQuantity,sourceSnapshot:{...(value.actual_mt!=null?{actualMt:value.actual_mt}:{}),doNo:fields.doNo,materialCode:fields.materialCode,description:fields.description,quantity:fields.quantity,unit:fields.unit,deliveryDate:fields.deliveryDate,soldToParty:fields.soldToParty,shipToParty:fields.shipToParty}};});
       next = { ...next, jobs: next.jobs.map(job => job.id === created.id ? row.sourceAllocations ? { ...job, sourceAllocations:allocations,createdAt:nowIso,updatedAt:nowIso } : { ...job,sourceOrderId:allocations[0].sourceOrderId,sourceOrderVersion:allocations[0].sourceOrderVersion,sourceSnapshot:allocations[0].sourceSnapshot,createdAt:nowIso,updatedAt:nowIso } : job) };
     }
   }
@@ -674,7 +676,7 @@ export async function getOrderIndex(pool: pg.Pool) {
       id:string; do_no:string; customer:string; sold:string; issue:string; item_id:string;
       medication:string; fmr_omed:string; unit:InventoryOrderProgress["unit"]; reserved:string; quantity:string; original_do:string|null;
     }>(`SELECT o.id,o.do_no,v.fields->>'shipToParty' AS customer,v.fields->>'soldToParty' AS sold,
-        v.fields->>'quantity' AS quantity,o.order_context->>'originalDo' AS original_do,
+        COALESCE(o.order_context->>'actualMt',v.fields->>'quantity') AS quantity,o.order_context->>'originalDo' AS original_do,
         io.due_date::text AS issue,io.item_id,i.unit,COALESCE(r.medication,io.medication) AS medication,
         COALESCE(r.fmr_omed,io.fmr_omed) AS fmr_omed,COALESCE(r.quantity_scaled,0)::text AS reserved
       FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id
@@ -720,14 +722,14 @@ export async function orderProgressInTransaction(client:pg.PoolClient,state:AppS
       const scheduled = (await Promise.all(state.jobs.filter(job => jobHasSourceOrder(job,row.source_order_id) && (job.status === "pending" || job.status === "running")).map(async job => Math.max(0, jobAllocationScaled(job,row.source_order_id,item.unit) - await jobSourceProductionTotal(client, job.id,row.source_order_id))))).reduce((a,b)=>a+b,0);
       const need = row.historical_status === "done" ? 0 : orderNeedScaled(ordered, delivered, reserved);
       const netToPlan = Math.max(0, need - Math.max(0, scheduled));
-      const needsReview = row.needs_review || row.planning_control === "review" || (row.historical_status === "done" && reserved < Math.max(0, ordered-delivered));
+      const needsReview = (row.unconfirmed_bulk===true && row.historical_status==="pending") || row.needs_review || row.planning_control === "review" || (row.historical_status === "done" && reserved < Math.max(0, ordered-delivered));
       orders.push({ sourceOrderId: row.source_order_id, itemId: row.item_id, doNo: row.do_no, materialCode: row.material_code,
         version:row.latest_version,customer:row.customer,soldTo:row.sold,...(row.sap_presence?{sapPresence:row.sap_presence}:{}),bagWeightKg:item.bag_weight_kg,
         description: row.description, dueDate: dbDate(row.due_date), unit: row.unit, medication: row.medication, fmrOmed: row.fmr_omed,
         ordered: scaledToQuantity(row.unit, ordered), produced: scaledToQuantity(row.unit, produced), delivered: scaledToQuantity(row.unit, delivered),
         reserved: scaledToQuantity(row.unit, reserved), orderNeed: scaledToQuantity(row.unit, need), scheduledUnreceived: scaledToQuantity(row.unit, Math.max(0, scheduled)),
         netToPlan: scaledToQuantity(row.unit, netToPlan), historicalStatus: row.historical_status,
-        needsReview, planningEligible: Boolean(row.admission_batch_id && row.historical_status === "pending" && row.planning_control === "active" && !needsReview && netToPlan > 0),
+        needsReview, planningEligible: Boolean(!row.unconfirmed_bulk && row.admission_batch_id && row.historical_status === "pending" && row.planning_control === "active" && !needsReview && netToPlan > 0),
         manualNotes: row.manual_notes,useExistingStock:row.use_existing_stock,
         planningControl: row.planning_control, ...(row.planning_control_reason ? { planningControlReason: row.planning_control_reason } : {}) });
     }
@@ -749,7 +751,7 @@ export async function buildPlanningDemand(client: pg.PoolClient, state: AppState
   const details:Array<{order:OrderRow;item:ItemRow;core:number;scheduled:number}>=[],coreByItem=new Map<string,number>();
   for(const order of rows){
     const issueDate=dbDate(order.due_date);
-    if(!order.admission_batch_id||order.historical_status!=="pending"||order.planning_control!=="active"||order.needs_review||(selected?!selected.has(order.source_order_id):issueDates?!issueDates.has(issueDate):issueDate>(request.demandThrough??request.toDate)))continue;
+    if(order.unconfirmed_bulk||!order.admission_batch_id||order.historical_status!=="pending"||order.planning_control!=="active"||order.needs_review||(selected?!selected.has(order.source_order_id):issueDates?!issueDates.has(issueDate):issueDate>(request.demandThrough??request.toDate)))continue;
     const item=items.get(order.item_id)!;if(item.unit==="Bags"&&!item.bag_weight_kg)continue;
     const ordered=numeric(order.ordered_quantity_scaled),delivered=deliveredByOrder.get(order.source_order_id)??0;
     const reserved=numeric(reservationRows.rows.find(row=>row.source_order_id===order.source_order_id)?.quantity_scaled??"0");
@@ -999,8 +1001,8 @@ async function findItemByMaterial(client: pg.PoolClient, materialCode: string, l
   return result.rows[0] ?? null;
 }
 async function allItems(client: pg.PoolClient): Promise<ItemRow[]> { return (await client.query<ItemRow>("SELECT * FROM inventory_items WHERE workspace_id=1 ORDER BY material_code")).rows; }
-async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*,o.do_no,o.manual_notes,o.latest_version,o.sap_presence,v.fields->>'soldToParty' sold,COALESCE(NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty') AS customer,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
-async function orderById(client: pg.PoolClient, id: string, lock: boolean): Promise<OrderRow> { const result = await client.query<OrderRow>(`SELECT io.*,o.do_no,i.material_code,i.description,i.unit,b.target_date admission_target_date FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 AND io.source_order_id=$1${lock ? " FOR UPDATE OF io" : ""}`, [id]); if (!result.rowCount) throw new ApiError(400,"INVENTORY_ORDER_NOT_FOUND","Inventory order not found."); return result.rows[0]; }
+async function allOrders(client: pg.PoolClient): Promise<OrderRow[]> { return (await client.query<OrderRow>(`SELECT io.*, (i.unit='MT' AND io.admission_batch_id IS NOT NULL AND COALESCE(o.order_context->>'origin','SAP')='SAP' AND o.order_context->>'actualMt' IS NULL) unconfirmed_bulk,o.do_no,o.manual_notes,o.latest_version,o.sap_presence,v.fields->>'soldToParty' sold,COALESCE(NULLIF(v.fields->>'shipToParty',''),v.fields->>'soldToParty') AS customer,i.material_code,i.description,i.unit,b.target_date admission_target_date,CASE WHEN b.id IS NULL THEN NULL ELSE (row_number() OVER(PARTITION BY b.target_date ORDER BY b.accepted_at,b.id,io.admission_ordinal)-1)::integer END admission_priority_ordinal FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 ORDER BY b.target_date NULLS LAST,b.accepted_at NULLS LAST,b.id NULLS LAST,io.admission_ordinal NULLS LAST,io.due_date,o.do_no,i.material_code`)).rows; }
+async function orderById(client: pg.PoolClient, id: string, lock: boolean): Promise<OrderRow> { const result = await client.query<OrderRow>(`SELECT io.*, (i.unit='MT' AND io.admission_batch_id IS NOT NULL AND COALESCE(o.order_context->>'origin','SAP')='SAP' AND o.order_context->>'actualMt' IS NULL) unconfirmed_bulk,o.do_no,i.material_code,i.description,i.unit,b.target_date admission_target_date FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id JOIN inventory_items i ON i.id=io.item_id LEFT JOIN order_admission_batches b ON b.id=io.admission_batch_id WHERE io.workspace_id=1 AND io.source_order_id=$1${lock ? " FOR UPDATE OF io" : ""}`, [id]); if (!result.rowCount) throw new ApiError(400,"INVENTORY_ORDER_NOT_FOUND","Inventory order not found."); return result.rows[0]; }
 
 export interface MovementInput { itemId:string; medication:string; fmrOmed:string; movementType:string; quantityDeltaScaled:number; occurredOn:string; recordedAt:string; postingKey:string; sourceOrderId?:string|null; jobId?:string|null; reversesMovementId?:string|null; importId?:string|null; note?:string|null; metadata?:unknown }
 async function replayPosting(client:pg.PoolClient, postingKey:string, command:InventoryCommand):Promise<boolean>{

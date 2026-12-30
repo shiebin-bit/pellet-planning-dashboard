@@ -1,0 +1,90 @@
+.detail-dialog:has(.mill-guide) {
+  width: min(1120px, 96vw);
+}
+.mill-guide {
+  display: grid;
+  gap: 14px;
+}
+.guide-tools,
+.guide-shortcuts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.guide-tools :is(select, input) {
+  min-width: 0;
+  border: 1px solid #c8d3dd;
+  border-radius: 6px;
+  padding: 9px;
+  background: white;
+  font: inherit;
+  color: #203953;
+}
+.guide-tools input {
+  flex: 1;
+  min-width: 170px;
+}
+.mill-guide button {
+  background: transparent;
+  border: 0;
+  color: #24577c;
+  text-align: left;
+  padding: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.guide-shortcuts button {
+  border: 1px solid #c7d6e4;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.guide-columns {
+  display: grid;
+  grid-template-columns: minmax(190px, 27%) minmax(0, 1fr);
+  border-top: 1px solid #dce4e9;
+}
+.guide-index,
+.guide-columns article {
+  overflow: auto;
+  height: 54dvh;
+}
+.guide-index {
+  padding: 10px 10px 10px 0;
+  border-right: 1px solid #dce4e9;
+}
+.guide-index button {
+  width: 100%;
+  font-size: 14px;
+}
+.mill-guide button:hover,
+.guide-index button[aria-current='true'] {
+  background: #e4eff8;
+  color: #123e61;
+}
+.guide-columns article {
+  padding: 18px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.guide-columns article h3 {
+  font-size: 21px;
+  margin: 0 0 14px;
+}
+.guide-columns article p {
+  margin: 0 0 14px;
+}
+.guide-columns img {
+  width: 100%;
+}
+@media (max-width: 680px) {
+  .guide-columns {
+    grid-template-columns: 1fr;
+  }
+  .guide-index {
+    height: 15dvh;
+  }
+  .guide-columns article {
+    height: 42dvh;
+    padding: 10px;
+  }
+}

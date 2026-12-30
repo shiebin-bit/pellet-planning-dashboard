@@ -87,7 +87,7 @@ async function admitOrders(client:pg.PoolClient,state:AppState,inputs:SourceImpo
     const applied=await applySourceImport(client,next,input,nowIso);
     next=applied.state;
     if(!manual) await client.query(`UPDATE source_imports SET import_mode='sap-append' WHERE workspace_id=1 AND digest=$1 AND as_of_date=$2::date`,[input.digest,input.asOfDate]);
-    await syncSapOrders(client,input,nowIso);
+    await syncSapOrders(client,input,nowIso,!manual);
   }
   const existing=await client.query<{id:string}>('SELECT id FROM order_admission_batches WHERE workspace_id=1 AND target_date=$1::date AND semantic_digest=$2 FOR UPDATE',[target,digest]);
   const batchId=existing.rows[0]?.id??`admission-${randomUUID()}`;

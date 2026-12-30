@@ -157,13 +157,13 @@ export function OrderTile({job,allocation,customer,dueDate,disabled,active,onOpe
   const source=allocation.sourceSnapshot;
   const {mark}=usePlanFinder();
   const {setNodeRef,attributes,listeners,isDragging}=useDraggable({id:`batch-order-${job.id}-${allocation.sourceOrderId}-${segmentKey}`,data:{kind:'order',jobId:job.id,sourceOrderId:allocation.sourceOrderId,date:job.date},disabled:disabled||dragDisabled});
-  const partial=allocation.plannedQuantity!==source.quantity;
+  const partial=allocation.plannedQuantity!==(source.actualMt??source.quantity);
   return <div ref={setNodeRef} className={`batch-order ${isDragging?'dragging':''}`} data-order-id={allocation.sourceOrderId} data-found={mark(job.id,allocation.sourceOrderId)}>
     <button type="button" className="batch-order-main" {...(!disabled&&!dragDisabled?attributes:{})} {...(!disabled&&!dragDisabled?listeners:{})} onClick={()=>{if(!active)onOpen();}} aria-label={`Order ${source.doNo}, ${quantityLabel(allocation)}, ${customer}`} aria-description={disabled?'Order allocation is locked.':dragDisabled?'Use Move order to choose a destination.':'Drag to another batch or PM. Enter opens production details; Space starts a keyboard move.'}>
       <span className="batch-order-top"><strong>DO {source.doNo}</strong>{canEdit&&<GripVertical size={14} aria-hidden="true"/>}</span>
       <span className="batch-order-customer" title={customer}>{customer}</span>
       <span className="batch-order-bottom"><strong>{quantityLabel(allocation)}</strong><span title={dueDate?`Due ${dateLabel(dueDate)}`:'Due date unknown'} className={dueDate&&dueDate<localDate()?'overdue':''}>{dueDate?relativeDay(dueDate)||(compact?dateLabel(dueDate,true).replace(/ \d{4}$/,''):`Due ${dateLabel(dueDate)}`):'Date unknown'}</span></span>
-      {partial&&<span className="batch-order-share">of {displayQty(source.quantity)} {source.unit} ordered</span>}
+      {partial&&<span className="batch-order-share">of {displayQty((source.actualMt??source.quantity))} {source.unit} ordered</span>}
     </button>
     {canEdit&&<button type="button" className="batch-order-move" disabled={disabled} onClick={onMove} aria-label={`Move order ${source.doNo}`} title="Move order without dragging"><ArrowRightLeft size={15}/></button>}
   </div>;

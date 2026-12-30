@@ -27,6 +27,7 @@ export interface ProductionPause {
 }
 
 export interface SourceOrderSnapshot {
+  actualMt?: number; // Sales-confirmed demand when the batch was planned
   doNo: string;
   materialCode: string;
   description: string;

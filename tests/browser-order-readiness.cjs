@@ -18,6 +18,7 @@ async function command(value){const ws=await json('/api/workspace');const r=awai
   await command({type:'inventory.importStockReports',reports:[{fileName:'fictional-stock.xlsm',digest:hash('readiness-stock'),sheetName:'daily',asOfDate:context.asOfDate,stockRows:[{materialCode:material,description,unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:100,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:100,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});
   const row=(doNo,quantity)=>({doNo,deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional buyer',materialCode:material,description,quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''});
   await command({type:'data.importBatch',inputs:[{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash('readiness-orders'),asOfDate:context.asOfDate,rows:[row('FICTION-STOCK-READY',50),row('FICTION-NEEDS-PRODUCTION',1000)]}]});
+  await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json, command);
   browser=await chromium.launch({headless:true,...(!existsSync(chromium.executablePath())?{channel:'chrome'}:{})});
   const page=await browser.newPage({viewport:{width:1366,height:768},timezoneId:'Asia/Kuala_Lumpur'});page.setDefaultTimeout(15000);page.on('dialog',dialog=>dialog.accept());
   const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.clock.install({time:new Date()});await page.goto(base+'/#/data');

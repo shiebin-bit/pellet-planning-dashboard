@@ -54,6 +54,7 @@ async function fits(locator) {
     await command({ type: 'data.importBatch', inputs: [{ fileName: 'fictional-bulk-orders.xlsx', sheetName: 'bulk order', digest: digest('draft-bulk-orders'), asOfDate: context.asOfDate,
       rows: Array.from({ length: 52 }, (_, index) => ({ ...products[index === 51 ? 1 : 0], doNo: `FICTION-BULK-${String(index + 1).padStart(3, '0')}`, deliveryDate: tomorrow, soldToParty: 'Fictional buyer', shipToParty: 'Fictional buyer', quantity: 1, unit: 'MT', deliveryLeadDays: 1, remark: '', daysOutstanding: null, medication: '', fmrOmed: '' })),
     }] });
+    await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json, command);
     const manual = (orderNo, date, lineId, quantityMt) => ({ orderNo, date, lineId, productCode: '5999', description: 'FS 5999 FICTIONAL BULK', bin: 'QA', mode: 'bulk', bagCount: null, quantityMt, remarks: 'Disposable bulk draft fixture' });
     await command({ type: 'job.create', input: manual('FICTION-FIXED-CAPACITY', nextDay, 'PM4', 119) });
     await command({ type: 'job.create', input: manual('FICTION-OLD-PENDING', addDays(context.asOfDate, -1), 'PM2', 1) });

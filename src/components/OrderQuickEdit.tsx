@@ -153,7 +153,7 @@ export function OrderQuickEdit({orders,progress,close}:{orders:SourceOrderSummar
       <div className="edit-scroll"><table><thead><tr><th>DO / Customer</th><th>Product</th>{fields.map(f=><th key={f}>{labels[f]}</th>)}</tr></thead>
         <tbody>{rows.map(({order,baseline,fixed,inactive})=><tr key={order.id}>
           <th scope="row">{order.doNo}<small>{order.shipToParty||order.soldToParty}</small></th>
-          <td>{order.description}<small>{order.quantity} {order.unit}</small></td>
+          <td>{order.description}<small>{order.orderContext?.actualMt===null?'Pending Confirmation':(order.orderContext?.actualMt??order.quantity)+' '+order.unit}</small></td>
           {fields.map(field=>{
             const fixedField=field==='issueDate'?inactive:field==='notes'?false:fixed;
             const cell=model.cells[order.id]?.[field];

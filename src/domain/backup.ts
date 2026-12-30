@@ -379,8 +379,9 @@ function validateJob(value: unknown, path: string): Job {
 
 function validateSourceSnapshot(value: unknown, path: string): NonNullable<Job["sourceSnapshot"]> {
   const snapshot = objectValue(value, path);
-  onlyKeys(snapshot, ["doNo", "materialCode", "description", "quantity", "unit", "deliveryDate", "soldToParty", "shipToParty"], path);
+  onlyKeys(snapshot, ["actualMt", "doNo", "materialCode", "description", "quantity", "unit", "deliveryDate", "soldToParty", "shipToParty"], path);
   return {
+    ...(hasOwn(snapshot,'actualMt')?{actualMt:numberValue(snapshot.actualMt, path+'.actualMt',{min:0.001,max:Number(snapshot.quantity)})}:{}),
     doNo: nonEmptyString(required(snapshot, "doNo", path), `${path}.doNo`, 120),
     materialCode: nonEmptyString(required(snapshot, "materialCode", path), `${path}.materialCode`, 120),
     description: stringValue(required(snapshot, "description", path), `${path}.description`, 200),

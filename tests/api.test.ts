@@ -752,7 +752,7 @@ integration("PostgreSQL workspace API", () => {
       materialCode: `MAT-L-${String(index).padStart(3, "0")}`,
       description: `Legacy feed ${index}`,
       quantity: index === 0 ? 0 : 5,
-      unit: "MT" as const,
+      unit: "Bags" as const,
       deliveryLeadDays: null,
       remark: index === 2 ? "DONE" : "",
       daysOutstanding: null,
@@ -792,7 +792,7 @@ integration("PostgreSQL workspace API", () => {
       fileName: "review-a.xlsx", sheetName: "Orders", digest: "e".repeat(64), asOfDate: "2026-10-22",
       rows: [{
         doNo: "DO-REVIEW", deliveryDate: "2026-10-25", soldToParty: "Customer", shipToParty: "Plant",
-        materialCode: "MAT-REVIEW", description: "Review feed", quantity: 8, unit: "MT",
+        materialCode: "MAT-REVIEW", description: "Review feed", quantity: 8, unit: "Bags",
         deliveryLeadDays: 3, remark: "", daysOutstanding: 4, medication: "", fmrOmed: "",
       }],
     };

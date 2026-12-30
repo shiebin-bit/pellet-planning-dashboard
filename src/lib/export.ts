@@ -190,13 +190,15 @@ function addAllocationsSheet(workbook: Workbook, jobs: readonly Job[]) {
     {header:'Customer / ship to',key:'customer',width:38}, {header:'Delivery date',key:'delivery',width:16},
     {header:'Planned allocation',key:'quantity',width:20}, {header:'Unit',key:'unit',width:12},
     {header:'Status',key:'status',width:18}, {header:'Source version',key:'version',width:16},
+    {header:'Source quantity',key:'sourceQty',width:20},{header:'Confirmed demand (MT)',key:'confirmedMt',width:25},
+    {header:'Effective order quantity',key:'effective',width:25},
   ];
   for (const job of jobs) for (const allocation of getJobSourceAllocations(job)) {
     const source = allocation.sourceSnapshot;
     sheet.addRow({card:job.id,date:job.date,line:job.lineId,product:productLabel(job),material:source.materialCode,
       order:source.doNo,customer:source.shipToParty||source.soldToParty||'',delivery:source.deliveryDate||'',
-      quantity:allocation.plannedQuantity,unit:source.unit,status:jobStatusLabel(job),version:allocation.sourceOrderVersion});
+      sourceQty:source.quantity,confirmedMt:source.actualMt??"",effective:source.actualMt??source.quantity,quantity:allocation.plannedQuantity,unit:source.unit,status:jobStatusLabel(job),version:allocation.sourceOrderVersion});
   }
-  sheet.getRow(1).font={bold:true}; sheet.views=[{state:'frozen',ySplit:1}]; sheet.autoFilter='A1:L1';
+  sheet.getRow(1).font={bold:true}; sheet.views=[{state:'frozen',ySplit:1}]; sheet.autoFilter='A1:O1';
   sheet.eachRow(row=>{row.alignment={vertical:'top',wrapText:true};});
 }

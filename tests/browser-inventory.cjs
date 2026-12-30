@@ -53,6 +53,8 @@ async function fixture(file) {
   await modal.getByRole('button',{name:/SAP orders/}).click();await modal.getByLabel('Excel order file').setInputFiles(file);
   await wait(()=>modal.getByRole('button',{name:'Review import',exact:true}).isEnabled());await modal.getByRole('button',{name:'Review import',exact:true}).click();
   await modal.getByRole('checkbox',{name:/I reviewed/}).check();await modal.getByRole('button',{name:'Confirm import',exact:true}).click();await modal.waitFor({state:'hidden'});
+  await require('./confirm-bulk-fixture.cjs').confirmBulkFixture(json, command);
+  await page.reload();
   let stock=await json('/api/inventory'); let progress=await json('/api/inventory/orders');
   const bag=stock.items.find(i=>i.unit==='Bags');const order=progress.orders.find(o=>o.unit==='Bags');
   assert.equal(bag.totalOnHand,30); assert.equal(bag.totalReserved,30);assert.equal(order.netToPlan,70);
@@ -125,7 +127,7 @@ async function fixture(file) {
   for(const viewport of [{width:390,height:844},{width:320,height:760}]){await page.setViewportSize(viewport);await manage.click();await stockDetails.waitFor();assert.ok(await stockDetails.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}));await page.screenshot({path:path.join(output,'stock-details-'+viewport.width+'.png')});await page.keyboard.press('Escape');await stockDetails.waitFor({state:'hidden'});}
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole('tab',{name:'Daily stock',exact:true}).click();await page.getByLabel('Stock date',{exact:true}).fill(yesterday);await wait(async()=>await page.locator('.source-table tbody tr').count()===2);
-  const after=await json('/api/backup');assert.equal(after.schemaVersion,10);assert.ok(after.inventory.ledger.length>=3);
+  const after=await json('/api/backup');assert.equal(after.schemaVersion,11);assert.ok(after.inventory.ledger.length>=3);
   for(const viewport of [{width:390,height:844},{width:320,height:760}]){await page.setViewportSize(viewport);await page.waitForTimeout(350);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(output,`daily-${viewport.width}.png`),fullPage:true});}
   await command({type:'data.import',input:{fileName:'fictional-protected-order.xlsx',sheetName:'bulk order',digest:'f'.repeat(64),asOfDate:yesterday,rows:[{doNo:'QA-PROTECTED',goodsMovementStatus:'A',sourceSheet:'bulk order',sourceRow:2,deliveryDate:tomorrow,soldToParty:'Fictional customer',shipToParty:'Fictional ship-to',materialCode:'7.0000000000000',description:'Fictional feed',quantity:20,unit:'MT',deliveryLeadDays:null,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]}});
   const protectedId=(await json('/api/data?search=QA-PROTECTED')).items[0].id;await command({type:'data.updateManualFields',sourceOrderId:protectedId,patch:{medication:'QA protected med',fmrOmed:'QA protected FMR'}});
@@ -138,13 +140,13 @@ async function fixture(file) {
   await command({type:'inventory.receive',itemId:bulkItem.itemId,quantity:19.999,movementType:'received',medication:'',fmrOmed:'',occurredOn:today,postingKey:randomUUID(),note:'Fictional precision fixture'});
   await page.goto(base+'/#/data');await page.reload();await page.getByLabel('Search order data').fill('9900020');
   const bulkProgress=page.getByLabel('Production progress 9900020',{exact:true});await bulkProgress.getByText('0.001 MT to plan',{exact:true}).waitFor();
-  assert.equal(await page.locator('.orders-table thead th').count(),7);
+  assert.equal(await page.locator('.orders-table thead th').count(),8);
   assert.ok(await page.locator('.orders-table tbody td').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=14));
   await bulkProgress.locator('summary').click();assert.match(await bulkProgress.innerText(),/19\.999 MT/);assert.match(await page.locator('.orders-table tbody tr').innerText(),/20 MT/);
   await page.screenshot({path:path.join(output,'orders-precision.png')});
   await page.getByLabel('Search order data').fill('9900100');const bagProgress=page.getByLabel('Production progress 9900100',{exact:true});await bagProgress.locator('summary').waitFor();await bagProgress.locator('summary').click();assert.doesNotMatch(await bagProgress.innerText(),/\d\.\d+ Bags/);
   await page.getByRole('button',{name:'Planning board',exact:true}).click();await planningAction(page, 'Plan from Orders');const picker=page.getByRole('dialog',{name:'Choose an order to plan',exact:true});await picker.getByLabel('Search order data').fill('9900020');await picker.getByText('0.001 MT to plan',{exact:true}).waitFor();assert.equal(await picker.locator('thead th').count(),9);assert.match(await picker.getByLabel('Production progress 9900020').innerText(),/19\.999 MT reserved/);await page.keyboard.press('Escape');
-  console.log('PASS Readable seven-column orders and full picker preserve 0.001 MT shortages, exact reserved quantities and integer Bags');
+  console.log('PASS Readable eight-column orders and full picker preserve 0.001 MT shortages, exact reserved quantities and integer Bags');
   assert.deepEqual(errors,[]);console.log('PASS stock ledger, daily stock, backup v8, desktop/mobile rendering and browser console');
  } catch(e) {if(page)await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});throw e;}
  finally {if(page)await page.unrouteAll({behavior:'ignoreErrors'});if(browser)await browser.close();await command({type:'workspace.restore',backup});}

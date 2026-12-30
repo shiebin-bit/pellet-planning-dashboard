@@ -59,6 +59,10 @@ export async function verifyOrder(client:pg.PoolClient,id:string,action:string,r
   const order=(await client.query<OrderRow>(currentOrders+' AND o.id=$1 FOR UPDATE OF o',[id])).rows[0];
   if(!order) throw new ApiError(404,'ORDER_NOT_FOUND','Order no longer exists.');
   if(issueDate && issueDate!==order.fields.deliveryDate){
+    if((await client.query(`SELECT 1 FROM inventory_ledger WHERE source_order_id=$1
+       UNION ALL SELECT 1 FROM job_source_allocations a JOIN jobs j ON a.job_id=j.id WHERE a.source_order_id=$1 AND j.status='completed'
+       UNION ALL SELECT 1 FROM inventory_orders WHERE source_order_id=$1 AND historical_status IN ('done','out') LIMIT 1`,[id])).rowCount)
+      throw new ApiError(409,'ORDER_EXECUTED','Completed production and collection dates are locked.');
     if(order.delivery_status==='delivered') throw new ApiError(409,'ALREADY_DELIVERED','Collected orders cannot be rescheduled.');
     const changed=await client.query(`UPDATE inventory_orders SET due_date=$2, manual_due_date=true, updated_at=$3
       WHERE source_order_id=$1 AND historical_status<>'out' AND planning_control<>'cancel'`,[id,issueDate,now]);

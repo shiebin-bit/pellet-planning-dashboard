@@ -1,3 +1,5 @@
+import {UserManual} from './components/UserManual';
+import {BookOpen} from 'lucide-react';
 import { PlanningDates } from './components/IssueReview';
 import { AuthProvider } from './lib/auth';
 import { PlanFinder } from './components/PlanFinder';
@@ -46,6 +48,7 @@ function Dashboard() {
   const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked,canEdit } = useWorkspace();
   const [listKey,resetList]=useState(0);
   const [mobileNav, setMobileNav] = useState(false);
+  const [manual,setManual]=useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [exportsOpen, setExportsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -105,7 +108,8 @@ function Dashboard() {
       </button>
       <button ref={closeNavigationRef} className="mobile-close icon-button" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={20} /></button>
       <div className="site-switch"><strong>{state.settings.siteName}</strong><span>Production planning</span></div>
-      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (item.id === 'wallboard' ? 'mobile-wallboard-link ' : '') + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (item.id === 'wallboard' ? 'mobile-wallboard-link ' : '') + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}<button className="nav-item" title="User manual" aria-label="User manual" onClick={()=>{setMobileNav(false);setManual(true)}}><BookOpen size={19}/><span>User manual</span></button></nav>
+      {manual&&<UserManual close={()=>setManual(false)}/>}
       <div className="sidebar-bottom">
         <div className="workspace-note"><HardDrive size={15}/><div><strong>{storageMode==='database'?'PostgreSQL workspace':'Local workspace'}</strong><p>{storageMode==='database'?'PostgreSQL connected':'Saved on this browser'}</p></div></div>
         {isDemo&&<div className="demo-note">Demo workspace</div>}

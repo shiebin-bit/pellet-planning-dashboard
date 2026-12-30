@@ -26,6 +26,8 @@
   <a href="#documentation">Documentation</a>
 </p>
 
+**Millplan 0.5.41** adds [audited order editing and Bulk demand confirmation](docs/USER_MANUAL.md#edit-order-and-confirm-bulk-demand). Enter the quantity confirmed by Sales before scheduling new SAP Bulk orders. The original SAP maximum stays visible. Open **User manual** in the sidebar for searchable offline instructions in English and Chinese.
+
 **Millplan 0.5.40** blocks invalid SAP material codes in direct and manually mapped Excel imports. See [SAP import instructions](docs/USER_MANUAL.md#43-sap-orders-future-orders-only) for how to correct a rejected cell.
 
 **Millplan 0.5.39** adds a 7, 14 or 30-day [stock forecast](docs/USER_MANUAL.md#forecast-stock-and-plan-replenishment), [SAP follow-up](docs/USER_MANUAL.md#check-which-orders-disappeared-from-sap), [multi-order collections](docs/USER_MANUAL.md#collect-several-orders-in-one-visit) with Excel and PDF reports, and [Quick edit recovery](docs/USER_MANUAL.md#resume-a-quick-edit-draft) with field-level conflict review.

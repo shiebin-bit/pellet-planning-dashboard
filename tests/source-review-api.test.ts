@@ -69,7 +69,7 @@ integration('source import review API',()=>{
     const review=(await get<SourceImportReviewPage>('/api/data/reviews?status=pending&page=1')).items[0];
     assert.ok(review.protectedFields.includes('quantity'));
     const rejected=await command(2,'review-reserved-quantity',{type:'data.applySourceCorrection',reviewId:review.id,expectedSourceVersion:1,selectedFields:['quantity'],reason:'Attempt reserved quantity.'});
-    assert.equal(rejected.status,409);assert.equal((await rejected.json()).error.code,'SOURCE_RESERVATION_CONFLICT');
+    assert.equal(rejected.status,409);assert.equal((await rejected.json()).error.code,'MAXIMUM_LOCKED');
     const workspace=await get<any>('/api/workspace');assert.equal(workspace.revision,2);
     await ok(await command(2,'review-dismiss-reserved',{type:'data.dismissSourceCorrection',reviewId:review.id,expectedSourceVersion:1,reason:'Reservation makes this candidate inapplicable.'}));
     const order=await get<any>(`/api/data/${encodeURIComponent(source.id)}`);assert.equal(order.quantity,100);assert.equal(order.version,1);
@@ -100,13 +100,13 @@ integration('source import review API',()=>{
     const restored=(await get<any>('/api/data')).items[0];assert.equal(restored.needsReview,true);
   });
 
-  it('exports and restores V9 discrepancy provenance without replaying inventory',async()=>{
+  it('exports and restores V11 discrepancy provenance without replaying inventory',async()=>{
     await ok(await command(0,'review-v5-initial',{type:'data.import',input:sourceInput('v5-initial.xlsx','1'.repeat(64),{})}));
     await ok(await command(1,'review-v5-change',{type:'data.import',input:sourceInput('v5-change.xlsx','2'.repeat(64),{remark:'Needs review'})}));
     const backup=await get<any>('/api/backup');
-    assert.equal(backup.schemaVersion,10);assert.equal(backup.sourceData.discrepancies.length,1);assert.deepEqual(backup.productionProgress,{samples:[],resets:[]});
+    assert.equal(backup.schemaVersion,11);assert.equal(backup.sourceData.discrepancies.length,1);assert.deepEqual(backup.productionProgress,{samples:[],resets:[]});
     await ok(await command(2,'review-v5-reset',{type:'workspace.resetDemo',date:'2026-11-03'}));
-    const previous=await get<any>('/api/backup/previous');assert.equal(previous.schemaVersion,10);assert.equal(previous.sourceData.discrepancies.length,1);
+    const previous=await get<any>('/api/backup/previous');assert.equal(previous.schemaVersion,11);assert.equal(previous.sourceData.discrepancies.length,1);
     await ok(await command(3,'review-v5-restore',{type:'workspace.restore',backup}));
     const restored=await get<SourceImportReviewPage>('/api/data/reviews?status=pending&page=1');assert.equal(restored.total,1);assert.equal(restored.items[0].candidateFields.remark,'Needs review');
     assert.equal((await get<any>('/api/data')).items[0].needsReview,true,'Pending review visibility is derived even when the base legacy flag is false.');

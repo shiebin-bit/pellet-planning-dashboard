@@ -148,6 +148,8 @@ export async function setPlanningControl(client: pg.PoolClient, state: AppState,
   const current = await client.query<{ planning_control: PlanningControl; historical_status: 'pending'|'done'|'out' }>(
     'SELECT planning_control,historical_status FROM inventory_orders WHERE source_order_id=$1 FOR UPDATE', [sourceOrderId]);
   if (!current.rowCount) throw new ApiError(404, 'INVENTORY_ORDER_NOT_FOUND', 'Inventory order not found.');
+  if(action!=='cancel' && (await client.query("SELECT 1 FROM source_orders WHERE id=$1 AND order_context->'actualMt'='null'::jsonb",[sourceOrderId])).rowCount)
+    throw new ApiError(409,'PENDING_BULK','Confirm the Bulk quantity in Edit order first.');
   if (action === 'historicalOut' && stockAccounted !== true) throw new ApiError(409, 'OUT_STOCK_CONFIRMATION_REQUIRED', 'Confirm that this historical OUT quantity is already reflected in the stock baseline.');
   const before = current.rows[0].planning_control;
   const after: PlanningControl = action === 'hold' ? 'hold' : action === 'cancel' ? 'cancel' : 'active';
@@ -260,7 +262,7 @@ async function upsertProjectionOrder(client: pg.PoolClient, state: AppState, sou
   );
 }
 
-export async function syncSapOrders(client: pg.PoolClient, input: SourceImportInput, nowIso: string): Promise<void> {
+export async function syncSapOrders(client: pg.PoolClient, input: SourceImportInput, nowIso: string, confirmBulk=false): Promise<void> {
   const ids = await sourceIds(client, input.rows);
   for (const fields of input.rows) {
     const id = ids.get(orderKey(fields)); if (!id) continue;
@@ -268,6 +270,12 @@ export async function syncSapOrders(client: pg.PoolClient, input: SourceImportIn
     if (current.rowCount) continue; // SAP append never regresses established operational/history state.
     const stale = fields.deliveryDate < input.asOfDate;
     await upsertProjectionOrder(client, { catalog: [] } as unknown as AppState, id, fields, '', input.asOfDate, nowIso,input.useExistingStock??true);
+    if(confirmBulk && fields.unit==='MT'){
+      await client.query(`UPDATE source_orders SET order_context='{"origin":"SAP","actualMt":null}'::jsonb WHERE id=$1 AND order_context IS NULL`,[id]);
+      await client.query(`UPDATE inventory_orders SET ordered_quantity_scaled=0,planning_control='review',
+        planning_control_reason='Pending Confirmation',planning_control_updated_at=$2,needs_review=true
+        WHERE source_order_id=$1 AND EXISTS(SELECT 1 FROM source_orders WHERE id=$1 AND order_context->'actualMt'='null'::jsonb)`,[id,nowIso]);
+    }
     if (stale) await client.query(`UPDATE inventory_orders SET planning_control='review',planning_control_reason='New SAP order is already overdue',planning_control_updated_at=$2::timestamptz,needs_review=true WHERE source_order_id=$1`, [id, nowIso]);
   }
 }

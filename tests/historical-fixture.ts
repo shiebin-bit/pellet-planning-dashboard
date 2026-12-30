@@ -1,6 +1,6 @@
 /**
  * Test-only access to historical import primitives. Public SAP ingestion accepts
- * tomorrow only; regression fixtures deliberately include old/multi-day orders.
+ * tomorrow onward; regression fixtures deliberately include old/multi-day orders.
  * Never import this module from application code or point it at a live database.
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -102,6 +102,14 @@ export async function executeHistoricalFixture(pool: pg.Pool, revision: number, 
         VALUES($1,1,$2,$3,$4,$5)`, [id, input.rows[0].deliveryDate, createHash('sha256').update(id).digest('hex'), now, rows.rowCount]);
       for (const [index, row] of rows.rows.entries()) await client.query('UPDATE inventory_orders SET admission_batch_id=$1,admission_ordinal=$2 WHERE source_order_id=$3', [id, index, row.id]);
     }
+    // These historical scenarios model known quantities at the original version.
+    // New, pending SAP orders are exercised through the public import API separately.
+    await client.query(`UPDATE source_orders o SET order_context=jsonb_build_object(
+        'origin','SAP','actualMt',v.fields->'quantity')
+      FROM inventory_orders io, source_order_versions v
+      WHERE o.id=io.source_order_id AND v.source_order_id=o.id AND v.version=o.latest_version
+        AND io.admission_batch_id LIKE 'test-admission-%' AND o.order_context IS NULL
+        AND v.fields->>'unit'='MT' AND (v.fields->>'quantity')::numeric>0`);
     await recalculateReservations(client, now);
     await client.query('UPDATE workspace SET revision=$1,catalog=$2::jsonb,updated_at=$3,undo_state=NULL,undo_revision=NULL WHERE id=1', [revision + 1, JSON.stringify(state.catalog), now]);
     for (const [index, event] of state.events.entries()) await client.query(`INSERT INTO history_events(workspace_id,id,ordinal,occurred_at,event_type,job_id,payload)

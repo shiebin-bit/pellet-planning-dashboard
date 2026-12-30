@@ -8,7 +8,7 @@ import { createApp } from '../server/app';
 import { runMigrations } from '../server/migrate';
 import { WorkspaceStore } from '../server/store';
 import { createDefaultSettings } from '../src/domain/defaults';
-import { validatePortableBackupV10 } from '../server/sourceBackup';
+import { validateCurrentBackup } from '../server/sourceBackup';
 
 const url=process.env.TEST_DATABASE_URL;
 (url?describe:describe.skip)('business operations controls',()=>{
@@ -30,14 +30,104 @@ const url=process.env.TEST_DATABASE_URL;
  async function baseline(){const context=await get('/api/data/import-context');await ok({type:'inventory.importStockReports',reports:[{fileName:'fictional-controls.xlsm',sheetName:'daily',digest:hash('controls'),asOfDate:context.asOfDate,stockRows:[{materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',unit:'MT',bagWeightKg:null,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});return context;}
  function input(context:any,doNo:string,quantity:number,useExistingStock:boolean){return{fileName:'fictional-sap.xlsx',sheetName:'bulk order',digest:hash(doNo),asOfDate:context.asOfDate,useExistingStock,rows:[{doNo,materialCode:'7.9999999522000',description:'FS 5220 FICTIONAL BULK',deliveryDate:context.targetIssueDate,soldToParty:'Fictional buyer',shipToParty:'Fictional farm',quantity,unit:'MT',deliveryLeadDays:1,remark:'',daysOutstanding:null,medication:'',fmrOmed:''}]};}
 
+ async function editInput(id:string,actualMt:number|null){
+   const order=await get('/api/data/'+id);
+   return {type:'data.editOrder',sourceOrderId:id,version:order.version,revision:(await get('/api/workspace')).revision,
+     sold:order.soldToParty,ship:order.shipToParty,notes:order.manualNotes,issueDate:order.deliveryDate,actualMt,confirmed:true,reason:'Sales confirmed trial quantity'};
+ }
+ // Legacy operations cases assume demand was already confirmed at the maximum.
+ async function importConfirmed(value:unknown){
+   await ok(value);
+   for(const p of (await get('/api/inventory/orders')).orders){
+     const row=await get('/api/data/'+p.sourceOrderId);
+     if(row.orderContext?.actualMt===null)await ok(await editInput(row.id,row.quantity));
+   }
+ }
+ it('keeps SAP maximum separate from actual demand, reservations, auditing and repeated mixed imports',async()=>{
+  const ctx=await baseline(),first=input(ctx,'LIMIT',25,true);
+  await ok({type:'data.importBatch',inputs:[first]});
+  const progress=async()=> (await get('/api/inventory/orders')).orders.find((o:any)=>o.doNo==='LIMIT');
+  const initial=await progress(),id=initial.sourceOrderId;
+  assert.deepEqual([initial.ordered,initial.reserved,initial.planningEligible],[0,0,false]);
+  const edit=await editInput(id,18.6);
+  for(const actualMt of [0,-1,18.6001,'NaN'])assert.equal((await command({...edit,actualMt})).status,400);
+  assert.equal((await command({...edit,confirmed:false})).status,409);
+  assert.equal((await command({...edit,doNo:'DIFFERENT'})).status,400);
+  const plan=(version:number,plannedQuantity:number)=>({type:'job.createFromSources',input:{orders:[{sourceOrderId:id,sourceOrderVersion:version,plannedQuantity}],date:ctx.targetIssueDate,lineId:'PM1',bin:'',remarks:''}});
+  assert.equal((await command(plan(1,1))).status,409);
+  await ok({...edit,ship:'Fictional destination',notes:'WhatsApp trial'});
+  assert.equal((await command(edit)).status,409);
+  const row=await get('/api/data/'+id),current=await progress();
+  assert.deepEqual([row.quantity,row.orderContext.actualMt,current.ordered,current.reserved,current.netToPlan],[25,18.6,18.6,18.6,0]);
+  assert.equal(row.versions.find((v:any)=>v.version===1).fields.shipToParty,'Fictional farm');
+  const audit=row.orderContext.edits[0];assert.ok(audit.at&&audit.by&&audit.reason);
+  assert.equal(JSON.parse(audit.before).actualMt,null);assert.equal(JSON.parse(audit.after).actualMt,18.6);
+  await ok({type:'data.importBatch',inputs:[first]});
+  await ok({type:'data.importBatch',inputs:[{...first,digest:hash('mixed'),rows:[...first.rows,...input(ctx,'NEXT',30,true).rows]}]});
+  assert.equal((await get('/api/inventory/orders')).orders.length,2);
+  const retained=await get('/api/data/'+id);
+  assert.equal(retained.orderContext.actualMt,18.6);assert.equal(retained.shipToParty,'Fictional destination');assert.equal(retained.manualNotes,'WhatsApp trial');
+  const backup=await get('/api/backup');assert.ok(backup.sourceData.discrepancies.length);
+  await ok({type:'workspace.restore',backup});assert.equal((await get('/api/data/'+id)).orderContext.actualMt,18.6);
+ });
+ it('routes excess to review without applying fields or accepting a forged maximum',async()=>{
+  const ctx=await baseline();await ok({type:'data.importBatch',inputs:[input(ctx,'ABOVE',25,true)]});
+  const id=(await get('/api/inventory/orders')).orders[0].sourceOrderId;
+  await ok({...await editInput(id,25.001),sold:'Should not save'});
+  const row=await get('/api/data/'+id);assert.equal(row.orderContext.actualMt,null);assert.equal(row.soldToParty,'Fictional buyer');
+  const backup=await get('/api/backup');const review=backup.sourceData.discrepancies[0];
+  assert.match(review.id,/^actual-/);assert.equal(review.candidateFields.quantity,25.001);
+  assert.equal((await command({type:'data.applySourceCorrection',reviewId:review.id,expectedSourceVersion:1,selectedFields:['quantity'],reason:'Denied'})).status,409);
+  await ok({type:'workspace.restore',backup});
+  await ok({type:'data.dismissSourceCorrection',reviewId:review.id,expectedSourceVersion:1,reason:'Confirmed corrected amount'});
+  assert.equal((await command(await editInput(id,25.001))).status,409);
+  await ok(await editInput(id,18.625));assert.equal((await get('/api/inventory/orders')).orders[0].reserved,18.625);
+ });
+ it('protects linked cards, completed output and collection from order edits',async()=>{
+  const ctx=await baseline();await ok({type:'data.importBatch',inputs:[input(ctx,'POSTED',25,false)]});
+  const id=(await get('/api/inventory/orders')).orders[0].sourceOrderId;
+  await ok(await editInput(id,18.6));
+  const plan=(plannedQuantity:number)=>({type:'job.createFromSources',input:{orders:[{sourceOrderId:id,sourceOrderVersion:2,plannedQuantity}],date:ctx.asOfDate,lineId:'PM2',bin:'',remarks:''}});
+  assert.ok((await command(plan(19))).status>=400);
+  const planned=await ok(plan(18.6)),jobId=planned.state.jobs[0].id;
+  assert.equal((await command(await editInput(id,19))).status,409);
+  await ok({type:'job.start',jobId});await ok({type:'job.complete',jobId,actualQuantityMt:19});
+  assert.equal((await command({...await editInput(id,18.6),ship:'No'})).status,409);
+  const [p]=(await get('/api/inventory/orders')).orders;assert.equal(p.reserved,18.6);assert.equal(p.ordered,18.6);
+  await ok({type:'delivery.collectBatch',rows:[{sourceOrderId:id,quantity:18.6}],occurredOn:ctx.asOfDate,postingKey:randomUUID(),vehicle:'QA-01',remarks:'Trial'});
+  assert.equal((await command(await editInput(id,19))).status,409);
+ });
+ it('applies the Malaysia future-only gate across year end',async()=>{
+   const {validateNextDayInputs}=await import('../server/nextDayImport');
+   const today={asOfDate:'2026-12-30',targetIssueDate:'2026-12-31'};
+   const tomorrow={asOfDate:'2026-12-31',targetIssueDate:'2027-01-01'};
+   const file=input(today,'YEAR-END',25,false);
+   validateNextDayInputs([file],today);
+   assert.throws(()=>validateNextDayInputs([file],tomorrow),/Malaysia import date changed/);
+   assert.throws(()=>validateNextDayInputs([{...file,asOfDate:tomorrow.asOfDate}],tomorrow),/earlier orders/);
+   validateNextDayInputs([input(tomorrow,'NEW-YEAR',25,false)],tomorrow);
+ });
+ it('loads pre-confirmation V10 without inventing demand confirmation or admitting new planning',async()=>{
+   const ctx=await baseline();await importConfirmed({type:'data.importBatch',inputs:[input(ctx,'OLD',25,false)]});
+   const backup=await get('/api/backup');
+   backup.schemaVersion=10;
+   for(const row of backup.sourceData.orders)delete row.orderContext;
+   await ok({type:'workspace.restore',backup});
+   const [p]=(await get('/api/inventory/orders')).orders;
+   assert.equal(p.ordered,25);assert.equal(p.planningEligible,false);
+   assert.equal((await get('/api/data/'+p.sourceOrderId)).orderContext?.actualMt,undefined);
+   await ok(await editInput(p.sourceOrderId,19));
+   const [updated]=(await get('/api/inventory/orders')).orders;
+   assert.equal(updated.ordered,19);assert.equal(updated.planningEligible,true);
+ });
  it('updates one physical batch, guards execution and never changes unrelated orders',async()=>{
   const ctx=await baseline();
-  await ok({type:'data.importBatch',inputs:['A','B','C'].map((doNo,i)=>input(ctx,doNo,[10,20,30][i],false))});
+  await importConfirmed({type:'data.importBatch',inputs:['A','B','C'].map((doNo,i)=>input(ctx,doNo,[10,20,30][i],false))});
   const ids=(await get('/api/data/selection?view=needs-production')).ids;
   assert.equal(ids.length,3);
   const orders=(await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
   const [a,b,c]=orders.map((o:any)=>o.sourceOrderId);
-  const planned=await ok({type:'job.createFromSources',input:{orders:orders.map((o:any)=>({sourceOrderId:o.sourceOrderId,sourceOrderVersion:1,plannedQuantity:o.ordered})),date:ctx.asOfDate,lineId:'PM1',bin:'',remarks:''}});
+  const planned=await ok({type:'job.createFromSources',input:{orders:orders.map((o:any)=>({sourceOrderId:o.sourceOrderId,sourceOrderVersion:2,plannedQuantity:o.ordered})),date:ctx.asOfDate,lineId:'PM1',bin:'',remarks:''}});
   const jobId=planned.state.jobs[0].id;
   await ok({type:'data.batchOrderAction',sourceOrderIds:ids,action:'verify',reason:'Telephone confirmation'});
   const cancelled=await ok({type:'data.setPlanningControl',sourceOrderId:b,action:'cancel',reason:'Withdrawn',batchAction:'remove'});
@@ -57,7 +147,7 @@ const url=process.env.TEST_DATABASE_URL;
  });
  it('removes empty cards, converts whole cards and distinguishes ready pickup from production delays',async()=>{
   const ctx=await baseline();
-  await ok({type:'data.importBatch',inputs:[input(ctx,'READY',10,true),input(ctx,'SHORT',10,false),input(ctx,'MORE',10,false)]});
+  await importConfirmed({type:'data.importBatch',inputs:[input(ctx,'READY',10,true),input(ctx,'SHORT',10,false),input(ctx,'MORE',10,false)]});
   const orders=(await get('/api/inventory/orders')).orders;
   const yesterday=new Date(Date.parse(ctx.asOfDate+'T12:00Z')-86400000).toISOString().slice(0,10);
   for(const row of orders)await ok({type:'data.verifyOrder',sourceOrderId:row.sourceOrderId,issueDate:ctx.asOfDate,reason:'Due today'});
@@ -88,7 +178,7 @@ const url=process.env.TEST_DATABASE_URL;
   const rejected=await get('/api/backup');
   assert.deepEqual(rejected.sourceData,before.sourceData);
   assert.deepEqual(rejected.inventory,before.inventory);
-  await ok({type:'data.importBatch',inputs:[first]});
+  await importConfirmed({type:'data.importBatch',inputs:[first]});
   const [order]=(await get('/api/inventory/orders')).orders;
   const tomorrowPlus=(n:number)=>new Date(Date.parse(ctx.targetIssueDate+'T12:00Z')+n*86400000).toISOString().slice(0,10);
   await ok({type:'data.quickEdit',revision:(await get('/api/workspace')).revision,reason:'Customer confirmation',
@@ -97,7 +187,7 @@ const url=process.env.TEST_DATABASE_URL;
   const update=input(ctx,'QA-A',88,true);
   update.digest=hash('changed-observation');
   Object.assign(update.rows[0],{deliveryDate:tomorrowPlus(2),remark:'OUT',shipToParty:'Changed farm'});
-  await ok({type:'data.importBatch',inputs:[update]});
+  await importConfirmed({type:'data.importBatch',inputs:[update]});
   const after=await get('/api/backup');
   const {sapPresence:previous,...old}=saved.sourceData.orders[0];
   const {sapPresence,...retained}=after.sourceData.orders[0];
@@ -117,7 +207,7 @@ const url=process.env.TEST_DATABASE_URL;
   const ctx=await baseline();
   const future=(n:number)=>new Date(Date.parse(ctx.targetIssueDate+'T12:00Z')+86400000*n).toISOString().slice(0,10);
   const file=(name:string,days:number[])=>({...input(ctx,name,5,true),rows:days.map(i=>({...input(ctx,'DO-'+i,5,true).rows[0],deliveryDate:future(i)}))});
-  const apply=(name:string,days:number[])=>ok({type:'data.importBatch',inputs:[file(name,days)]});
+  const apply=(name:string,days:number[])=>importConfirmed({type:'data.importBatch',inputs:[file(name,days)]});
   const rows=async()=> (await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
   await apply('initial',[0,1,2,3]);
   await apply('gap',[0,2]);await apply('gap',[0,2]);
@@ -135,7 +225,7 @@ const url=process.env.TEST_DATABASE_URL;
   const ctx=await baseline();
   const inputA=input(ctx,'PICK-A',10,true),inputB=input(ctx,'PICK-B',10,true),other=input(ctx,'PICK-C',10,true);
   other.rows[0].soldToParty='Different buyer';
-  await ok({type:'data.importBatch',inputs:[inputA,inputB,other]});
+  await importConfirmed({type:'data.importBatch',inputs:[inputA,inputB,other]});
   const orders=async()=> (await get('/api/inventory/orders')).orders.sort((a:any,b:any)=>a.doNo.localeCompare(b.doNo));
   const [a,b,c]=(await orders()).map((o:any)=>o.sourceOrderId);
   const batch={type:'delivery.collectBatch',rows:[{sourceOrderId:a,quantity:10},{sourceOrderId:b,quantity:3.125}],occurredOn:ctx.asOfDate,postingKey:randomUUID(),vehicle:'QA-01',remarks:'Gate 2'};
@@ -158,10 +248,10 @@ const url=process.env.TEST_DATABASE_URL;
 
  it('quick edits roll back as a batch and preserve revisions, versions, notes and locked PMs',async()=>{
   const ctx=await baseline();
-  await ok({type:'data.importBatch',inputs:[input(ctx,'FIRST',100,true),input(ctx,'LINKED',20,false)]});
+  await importConfirmed({type:'data.importBatch',inputs:[input(ctx,'FIRST',100,true),input(ctx,'LINKED',20,false)]});
   const rows=async()=> (await get('/api/inventory/orders')).orders as Array<{doNo:string;sourceOrderId:string;dueDate:string;manualNotes:string;medication:string}>;
   const [first,linked]=await Promise.all(['FIRST','LINKED'].map(async key=>(await rows()).find(r=>r.doNo===key)!.sourceOrderId));
-  const created=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId:linked,sourceOrderVersion:1,plannedQuantity:20}],date:ctx.targetIssueDate,lineId:'PM1',bin:'',remarks:''}});
+  const created=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId:linked,sourceOrderVersion:2,plannedQuantity:20}],date:ctx.targetIssueDate,lineId:'PM1',bin:'',remarks:''}});
   const jobId=created.state.jobs[0].id;
   const revision=created.revision;
   const batch={type:'data.quickEdit',revision,reason:'Customer agreed',changes:[{sourceOrderId:first,notes:'private note',medication:'M1'},{sourceOrderId:linked,medication:'M2'}]};
@@ -190,11 +280,11 @@ const url=process.env.TEST_DATABASE_URL;
 
  it('prioritizes the linked order over earlier imports, shares only surplus and repairs old reservations',async()=>{
   const context=await baseline();
-  await ok({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'LINKED',20,true)]});
+  await importConfirmed({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'LINKED',20,true)]});
   const orders=async()=> (await get('/api/inventory/orders')).orders as Array<{doNo:string;sourceOrderId:string;reserved:number;netToPlan:number;produced:number}>;
   const linked=(await orders()).find(row=>row.doNo==='LINKED')!;
   const sourceOrderId=linked.sourceOrderId;
-  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:1,plannedQuantity:20}],date:context.asOfDate,lineId:'PM1',bin:'',remarks:''}});
+  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:2,plannedQuantity:20}],date:context.asOfDate,lineId:'PM1',bin:'',remarks:''}});
   const jobId=plan.state.jobs[0].id;
   await ok({type:'job.start',jobId});
   const check=async(own:number,shared:number)=>{
@@ -229,14 +319,14 @@ const url=process.env.TEST_DATABASE_URL;
 
  it('keeps new production after an opening stock pickup even when another order is released',async()=>{
   const context=await baseline();
-  await ok({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'SECOND',50,true)]});
+  await importConfirmed({type:'data.importBatch',inputs:[input(context,'FIRST',100,true),input(context,'SECOND',50,true)]});
   const orders=async()=> (await get('/api/inventory/orders')).orders;
   const first=(await orders()).find((row:any)=>row.doNo==='FIRST').sourceOrderId;
   const sourceOrderId=(await orders()).find((row:any)=>row.doNo==='SECOND').sourceOrderId;
   await ok({type:'data.setPlanningControl',sourceOrderId:first,action:'cancel',reason:'Withdrawn'});
   await ok({type:'delivery.record',sourceOrderId,quantity:30,postingKey:randomUUID()});
   await ok({type:'data.setPlanningControl',sourceOrderId:first,action:'release',reason:'Reinstated'});
-  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:1,plannedQuantity:20}],date:context.asOfDate,lineId:'PM2',bin:'',remarks:''}});
+  const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId,sourceOrderVersion:2,plannedQuantity:20}],date:context.asOfDate,lineId:'PM2',bin:'',remarks:''}});
   const jobId=plan.state.jobs[0].id;
   await ok({type:'job.start',jobId});
   await ok({type:'job.complete',jobId,actualQuantityMt:20});
@@ -245,7 +335,7 @@ const url=process.env.TEST_DATABASE_URL;
  });
 
  it('retains import stock choices, protects attributed output, corrects receipts and round-trips V10/legacy',async()=>{
-  const context=await baseline(),own=input(context,'FICTION-OWN',100,false);await ok({type:'data.importBatch',inputs:[own,input(context,'FICTION-NORMAL',25,true)]});
+  const context=await baseline(),own=input(context,'FICTION-OWN',100,false);await importConfirmed({type:'data.importBatch',inputs:[own,input(context,'FICTION-NORMAL',25,true)]});
   let orders=(await get('/api/inventory/orders')).orders,order=orders.find((row:any)=>row.doNo==='FICTION-OWN'),normal=orders.find((row:any)=>row.doNo==='FICTION-NORMAL');assert.equal(order.reserved,0);assert.equal(order.netToPlan,100);assert.equal(normal.reserved,25);
   const source=await get('/api/data/'+order.sourceOrderId);const plan=await ok({type:'job.createFromSources',input:{orders:[{sourceOrderId:source.id,sourceOrderVersion:source.version,plannedQuantity:100}],date:context.asOfDate,lineId:'PM1',bin:'',remarks:''}});const jobId=plan.state.jobs[0].id;
   await ok({type:'job.start',jobId});await ok({type:'production.recordReceipt',jobId,totalActualQuantity:20});
@@ -253,17 +343,17 @@ const url=process.env.TEST_DATABASE_URL;
   await ok({type:'delivery.record',sourceOrderId:order.sourceOrderId,quantity:10,occurredOn:context.asOfDate,postingKey:'fiction-pickup'});
   await ok({type:'production.correctJobTotal',jobId,correctedTotalQuantity:15,reason:'Fictional scale correction',postingKey:'fiction-correction'});
   order=(await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId);assert.equal(order.reserved,5);assert.equal(order.orderNeed,85);assert.equal(order.delivered,10);
-  await ok({type:'data.importBatch',inputs:[{...own,digest:hash('repeat'),useExistingStock:true}]});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
-  const backup=validatePortableBackupV10(await get('/api/backup'));await ok({type:'workspace.restore',backup});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
-  const legacy={...backup,schemaVersion:9,inventory:{...backup.inventory,orders:backup.inventory.orders.map(({useExistingStock:_ignored,...row})=>row)}};await ok({type:'workspace.restore',backup:legacy});assert.ok((await get('/api/inventory/orders')).orders.every((row:any)=>row.useExistingStock===true));
+  await importConfirmed({type:'data.importBatch',inputs:[{...own,digest:hash('repeat'),useExistingStock:true}]});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
+  const backup=validateCurrentBackup(await get('/api/backup'));await ok({type:'workspace.restore',backup});assert.equal((await get('/api/inventory/orders')).orders.find((row:any)=>row.sourceOrderId===order.sourceOrderId).useExistingStock,false);
+  const legacy={...backup,schemaVersion:9,sourceData:{...backup.sourceData,orders:backup.sourceData.orders.map(({orderContext:_ctx,...o})=>o)},inventory:{...backup.inventory,orders:backup.inventory.orders.map(({useExistingStock:_ignored,...row})=>row)}};await ok({type:'workspace.restore',backup:legacy});assert.ok((await get('/api/inventory/orders')).orders.every((row:any)=>row.useExistingStock===true));
  });
 
  it('clears atomically with recovery/config/accounts kept, rejects stale and redundant clears, and retries once',async()=>{
-  const context=await baseline();await ok({type:'data.importBatch',inputs:[input(context,'FICTION-CLEAR',100,false)]});
+  const context=await baseline();await importConfirmed({type:'data.importBatch',inputs:[input(context,'FICTION-CLEAR',100,false)]});
   await ok({type:'catalog.create',input:{code:'FICTION-CATALOG',description:'Fictional product',defaultMode:'bulk'}});
   await ok({type:'job.create',input:{date:context.asOfDate,lineId:'PM2',orderNo:'FICTION-CLEAR-JOB',productCode:'5999',description:'FS 5999 FICTIONAL',mode:'bulk',bagCount:null,quantityMt:1,bin:'',remarks:''}});
   await ok({type:'handover.create',shiftDate:context.asOfDate,category:'reminder',note:'Fictional handover before reset'});
-  const before=validatePortableBackupV10(await get('/api/backup')),revision=(await get('/api/workspace')).revision,users=(await pool.query('SELECT id FROM auth_users ORDER BY id')).rows;
+  const before=validateCurrentBackup(await get('/api/backup')),revision=(await get('/api/workspace')).revision,users=(await pool.query('SELECT id FROM auth_users ORDER BY id')).rows;
   const action={type:'workspace.clearBusinessData',reason:'Fictional isolated reset',confirmation:'DELETE'};
   assert.equal((await command(action,revision-1)).status,409);assert.equal((await command({...action,confirmation:'delete'})).status,400);
   await pool.query("CREATE FUNCTION controls_fail_clear() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.payload->>'type'='workspace.businessDataCleared' THEN RAISE EXCEPTION 'Fictional rollback'; END IF; RETURN NEW; END $$");
@@ -289,6 +379,6 @@ const url=process.env.TEST_DATABASE_URL;
   let response=await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username:'controls.viewer',password:'ViewerPass9'})});let cookie=response.headers.get('set-cookie')!.split(';')[0];
   assert.equal((await raw('/api/auth/change-password',{currentPassword:'ViewerPass9',newPassword:'ViewerPass10'},cookie)).status,200);
   response=await fetch(base+'/api/auth/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username:'controls.viewer',password:'ViewerPass10'})});cookie=response.headers.get('set-cookie')!.split(';')[0];
-  for(const value of[correction,{type:'workspace.clearBusinessData',reason:'Denied',confirmation:'DELETE'},{type:'data.importBatch',inputs:[input(context,'DENIED',1,false)]}])assert.equal((await raw('/api/commands',{expectedRevision:(await get('/api/workspace')).revision,commandId:randomUUID(),command:value},cookie)).status,403);
+  for(const value of[correction,{type:'data.editOrder',version:1,revision:0,confirmed:true,sourceOrderId:'viewer',sold:'Demo',ship:'Trial',issueDate:context.targetIssueDate,notes:'',reason:'Denied',actualMt:19},{type:'workspace.clearBusinessData',reason:'Denied',confirmation:'DELETE'},{type:'data.importBatch',inputs:[input(context,'DENIED',1,false)]}])assert.equal((await raw('/api/commands',{expectedRevision:(await get('/api/workspace')).revision,commandId:randomUUID(),command:value},cookie)).status,403);
  });
 });
