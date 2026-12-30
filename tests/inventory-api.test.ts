@@ -231,7 +231,10 @@ integration("inventory API", () => {
     legacy.schemaVersion = 7;
     delete legacy.handoverNotes;
     for (const order of legacy.inventory.orders) delete order.useExistingStock;
-    for (const order of legacy.sourceData.orders) delete order.manualNotes;
+    for (const order of legacy.sourceData.orders) {
+      delete order.manualNotes;
+      delete order.orderContext;
+    }
     await ok(await command(5, "restore-legacy-notes-backup", { type: "workspace.restore", backup: legacy }));
     assert.equal((await get<any>(`/api/data/${initial.sourceOrderId}`)).manualNotes, "");
     const audits = await pool.query<{ count: string }>("SELECT count(*)::text AS count FROM security_audit WHERE action='business.command' AND details->>'commandId'='set-order-notes'");

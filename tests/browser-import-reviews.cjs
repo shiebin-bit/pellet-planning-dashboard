@@ -34,6 +34,8 @@ const source = (fileName, digestCharacter, rows) => ({ fileName, sheetName: 'Ord
       sourceData: { imports: [], orders: [], versions: [], discrepancies: [] },
       inventory: { items: [], imports: [], baselineReports: [], orders: [], ledger: [], reservations: [] },
       productionProgress: { samples: [], resets: [] },
+      baselineHistory: Object.fromEntries(Object.keys(original.baselineHistory).map(key => [key, []])),
+      dailyPlanning: Object.fromEntries(Object.keys(original.dailyPlanning).map(key => [key, []])),
     };
     await command({ type: 'workspace.restore', backup: empty });
     const target = orderRow('QA-REVIEW-001');
