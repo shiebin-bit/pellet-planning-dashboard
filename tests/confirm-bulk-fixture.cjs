@@ -1,5 +1,5 @@
 // Only the dedicated browser test database. These scheduling scenarios assume Sales confirmed the maximum.
-exports.confirmBulkFixture = async (json, command) => {
+exports.confirmBulkFixture = async (json, command, doNumbers) => {
   if (process.env.BROWSER_ALLOW_REPLACE !== '1') throw Error('Disposable browser database required');
   const first = await json('/api/data');
   const orders = [...first.items];
@@ -8,7 +8,9 @@ exports.confirmBulkFixture = async (json, command) => {
     if (!next.items.length) throw Error('Missing test order page');
     orders.push(...next.items);
   }
-  for (const row of orders.filter(o => o.orderContext?.actualMt === null)) {
+  const pending = orders.filter(o => o.orderContext?.actualMt === null && (!doNumbers || doNumbers.includes(o.doNo)));
+  if (doNumbers && pending.length !== doNumbers.length) throw Error('Expected pending Bulk orders were not found');
+  for (const row of pending) {
     const order = await json('/api/data/' + row.id);
     const { revision } = await json('/api/workspace');
     await command({
