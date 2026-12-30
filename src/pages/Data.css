@@ -112,6 +112,8 @@
 .orders-table .order-progress-breakdown > summary { min-height: 26px; padding-block: 2px; }
 .orders-table .order-production-progress > strong { display: block; font-size: 14px; }
 .order-progress-breakdown { margin-top: 0; font-size: 13px; }
+table.orders-table[data-density="compact"] td { padding: 4px 7px; line-height: 1.3; }
+table.orders-table[data-density="compact"] td small { line-height: 1.25; }
 .orders-table[data-density="compact"] .order-meters>div {line-height:1.3}
 .order-progress-breakdown summary { min-height: 30px; padding-block: 5px; color: var(--action); cursor: pointer; }
 .order-progress-breakdown dl { display: grid; gap: 9px; padding-block: 5px; font-size: 12px; }
