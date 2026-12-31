@@ -14,7 +14,7 @@ import { ApiError } from "./errors";
 export interface SourceReviewCommandResult { state: AppState; sourceChanged: boolean; inventoryChanged: boolean }
 
 interface ReviewRow {
-  bulk_locked: boolean;
+  demand_locked: boolean;
   id: string; status: SourceImportReviewStatus; source_order_id: string; import_id: string;
   observed_source_version: number; current_source_version: number;
   current_fields: SourceOrderFields; candidate_fields: SourceOrderFields; candidate_hash: string;
@@ -111,8 +111,8 @@ export async function executeSourceImportReview(
       `Dismissed import review ${review.id} from ${review.import_id}. Reason: ${command.reason}`), sourceChanged: true, inventoryChanged: false };
   }
   if(review.id.startsWith('actual-')) throw new ApiError(409,'ACTUAL_REVIEW_ONLY','Resolve with Sales, dismiss this proposal and enter an authorised value in Edit order.');
-  if(command.selectedFields.includes('quantity') && (await client.query("SELECT 1 FROM source_orders WHERE id=$1 AND order_context ? 'actualMt'",[review.source_order_id])).rowCount)
-    throw new ApiError(409,'MAXIMUM_LOCKED','SAP maximum is protected. Resolve the discrepancy with Sales before changing demand.');
+  if(command.selectedFields.includes('quantity') && (await client.query("SELECT 1 FROM source_orders WHERE id=$1 AND order_context ?| array['actualMt','actualBags']",[review.source_order_id])).rowCount)
+    throw new ApiError(409,'MAXIMUM_LOCKED','SAP quantity is protected while actual demand is tracked. Resolve the discrepancy with Sales before changing demand.');
   if (review.observed_source_version !== source.latest_version) {
     throw new ApiError(409, "SOURCE_REVIEW_STALE", "This candidate was observed against an older source version. Review the latest order and dismiss this stale item.");
   }
@@ -145,7 +145,7 @@ export async function executeSourceImportReview(
 }
 
 function reviewRowsSql(where: string): string {
-  return `SELECT d.*,o.order_context ? 'actualMt' AS bulk_locked,o.latest_version current_source_version,o.do_no,o.material_code,v.fields current_fields,
+  return `SELECT d.*,o.order_context ?| array['actualMt','actualBags'] AS demand_locked,o.latest_version current_source_version,o.do_no,o.material_code,v.fields current_fields,
     i.file_name,i.sheet_name,i.digest,i.as_of_date,i.imported_at,
     io.manual_medication,io.manual_fmr_omed,io.manual_due_date,
     COALESCE(r.quantity_scaled,0)::text reservation_scaled,
@@ -165,7 +165,7 @@ function toReview(row: ReviewRow): SourceImportReview {
   return { id: row.id, status: row.status, sourceOrderId: row.source_order_id, doNo: row.do_no, materialCode: row.material_code,
     observedSourceVersion: row.observed_source_version, currentSourceVersion: row.current_source_version,
     currentFields: row.current_fields, candidateFields: row.candidate_fields, changedFields: changedFields(row.current_fields, row.candidate_fields),
-    protectedFields: SOURCE_ORDER_FIELD_NAMES.filter(field => (field === 'quantity' && row.bulk_locked) || protectedReason(field, operational) !== null),
+    protectedFields: SOURCE_ORDER_FIELD_NAMES.filter(field => (field === 'quantity' && row.demand_locked) || protectedReason(field, operational) !== null),
     sourceImport: { id: row.import_id, fileName: row.file_name, sheetName: row.sheet_name, digest: row.digest,
       asOfDate: dbDate(row.as_of_date), importedAt: new Date(row.imported_at).toISOString() },
     createdAt: new Date(row.created_at).toISOString(), resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,

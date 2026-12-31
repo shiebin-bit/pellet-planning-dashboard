@@ -1,7 +1,7 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.41**
+**Updated for Millplan 0.5.42**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
@@ -261,9 +261,9 @@ Use the views **All orders**, **Needs production**, **Ready for pickup** and **N
 
 1. In Orders, open the DO and select Edit order as an Admin. Verify the DO and full material code. These identifiers and the original SAP record stay fixed.
 2. Check Sold-to Party, Ship-to Party, Goods Issue Date and internal remark. For new SAP Bulk orders, enter the MT confirmed by Sales via WhatsApp in Actual Quantity. With a 25 MT SAP maximum and 18.6 MT confirmed, effective demand is 18.6 MT. Subtract compatible reservations and existing work when checking the remaining requirement.
-3. Enter a positive quantity with at most three decimals. Pending Confirmation blocks planning. Above-limit proposals go to the review queue only. Verify with Sales, dismiss the exception with a reason and enter the corrected value. A changed SAP maximum requires separate review. The queue cannot increase a protected maximum. A reassessment by the responsible planner is required before proceeding.
+3. For SAP Bags, enter a positive whole number in **Actual Quantity**. The SAP quantity stays visible for reference. For Manual and WhatsApp orders, edit **Quantity** directly. Bulk quantities must be positive, with up to three decimals. For SAP Bulk, Pending Confirmation blocks planning. Above-limit proposals go to the review queue only. Verify with Sales, dismiss the exception with a reason and enter the corrected value. A changed SAP maximum requires separate review. The queue cannot increase a protected maximum. A reassessment by the responsible planner is required before proceeding.
 4. Check linked cards and stock reservations. Remove unstarted allocations before changing quantity. Review revised dates on the board. Execution and collection lock edits. Give a reason, acknowledge impact and save once. Check Order edit history and the order journal. If the workspace changed, reopen the DO before retrying.
-5. Leave production receipts and collection amounts separate. Bags and manually entered orders keep their existing workflow. Legacy quantities have no inferred Sales confirmation. Existing reservations and execution history stay in place. Confirm demand before making a new allocation for legacy SAP Bulk.
+5. Leave production receipts and collection amounts separate. After saving, check the revised reservation and remaining demand. Regenerate any open draft before confirming production. Legacy quantities have no inferred Sales confirmation. Existing reservations and execution history stay in place. Confirm demand before making a new allocation for legacy SAP Bulk.
 
 ### Paste multiple orders from Excel
 

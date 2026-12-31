@@ -197,7 +197,7 @@ function addAllocationsSheet(workbook: Workbook, jobs: readonly Job[]) {
     const source = allocation.sourceSnapshot;
     sheet.addRow({card:job.id,date:job.date,line:job.lineId,product:productLabel(job),material:source.materialCode,
       order:source.doNo,customer:source.shipToParty||source.soldToParty||'',delivery:source.deliveryDate||'',
-      sourceQty:source.quantity,confirmedMt:source.actualMt??"",effective:source.actualMt??source.quantity,quantity:allocation.plannedQuantity,unit:source.unit,status:jobStatusLabel(job),version:allocation.sourceOrderVersion});
+      sourceQty:source.quantity,confirmedMt:source.actualMt??"",effective:source.actualBags??source.actualMt??source.quantity,quantity:allocation.plannedQuantity,unit:source.unit,status:jobStatusLabel(job),version:allocation.sourceOrderVersion});
   }
   sheet.getRow(1).font={bold:true}; sheet.views=[{state:'frozen',ySplit:1}]; sheet.autoFilter='A1:O1';
   sheet.eachRow(row=>{row.alignment={vertical:'top',wrapText:true};});

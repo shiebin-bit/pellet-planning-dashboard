@@ -49,6 +49,7 @@ export type SourceImportAction = "insert" | "queue-review" | "skip-unchanged";
 export interface OrderContext {
   /** Missing on legacy and manually entered orders. Null means SAP maximum awaiting confirmation. */
   actualMt?: number | null;
+  actualBags?: number; // Overrides planning demand while preserving the SAP quantity.
   edits?: Array<{by:string; at:string; reason:string; before:string; after:string}>;
   origin: 'WhatsApp' | 'Manual' | 'SAP';
   enteredBy?: string;

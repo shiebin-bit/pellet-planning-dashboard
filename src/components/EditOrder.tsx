@@ -21,15 +21,21 @@ export function EditOrder({
   const [issueDate, setDate] = useState(order.deliveryDate);
   const [notes, setNotes] = useState(order.manualNotes);
   const [reason, setReason] = useState('');
-  const [amount, setAmount] = useState(String(order.orderContext?.actualMt ?? ''));
+  const sap = (order.orderContext?.origin ?? 'SAP') === 'SAP';
+  const bags = order.unit === 'Bags';
+  const bulk = sap && !bags;
+  const original = bulk ? order.orderContext?.actualMt ?? null : order.orderContext?.actualBags ?? order.quantity;
+  const [amount, setAmount] = useState(String(original ?? ''));
   const [confirmed, setConfirmed] = useState(false);
   const [impact, setImpact] = useState('');
   const [locked, setLocked] = useState(true);
   const [failure, setFailure] = useState('');
-  const bulk = order.unit === 'MT' && (order.orderContext?.origin ?? 'SAP') === 'SAP';
-  const actualMt = amount === '' ? null : Number(amount);
-  const invalid = amount !== '' && (!/^\d+(\.\d{1,3})?$/.test(amount) || !actualMt);
-  const above = actualMt !== null && actualMt > order.quantity;
+  const quantity = amount === '' ? null : Number(amount);
+  const emptyAllowed = bulk && original === null;
+  const invalid = quantity === null ? !emptyAllowed :
+    !(bags ? /^\d+$/ : /^\d+(\.\d{1,3})?$/).test(amount) ||
+    quantity <= 0 || !Number.isSafeInteger(Math.round(quantity * 1000));
+  const above = bulk && !invalid && quantity !== null && quantity > order.quantity;
   const links = state.jobs.filter(
     (j) => j.status !== 'cancelled' && getJobSourceAllocations(j).some((a) => a.sourceOrderId === order.id),
   );
@@ -72,8 +78,9 @@ export function EditOrder({
     };
   }, [order.id, base]);
   const stale = revision !== base || hasConflict;
+  const scheduled = links.length > 0 && quantity !== original && !above;
   const changed =
-    actualMt !== (order.orderContext?.actualMt ?? null) ||
+    quantity !== original ||
     sold !== order.soldToParty ||
     ship !== order.shipToParty ||
     issueDate !== order.deliveryDate ||
@@ -92,6 +99,7 @@ export function EditOrder({
         className="order-correction"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (locked || stale || mutationLocked || scheduled || invalid || !changed || !confirmed || !reason.trim()) return;
           setFailure('');
           if (
             await commit(
@@ -104,7 +112,8 @@ export function EditOrder({
                 ship,
                 issueDate,
                 notes,
-                actualMt,
+                actualMt: bulk ? quantity : null,
+                ...(!bulk && quantity !== null && quantity !== original ? { quantity } : {}),
                 reason,
                 confirmed,
               },
@@ -133,44 +142,36 @@ export function EditOrder({
             if ((e.target as HTMLElement).getAttribute('type') !== 'checkbox') setConfirmed(false);
           }}
         >
-          {bulk && (
-            <div className="order-confirmation">
-              <label className="field">
-                Actual Quantity (MT)
-                <input
-                  inputMode="decimal"
-                  placeholder="Pending Confirmation"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
-              </label>
-              <div>
-                SAP maximum <strong>{order.quantity} MT</strong>
-                <br />
-                Effective planning{' '}
-                <strong>
-                  {invalid || above
-                    ? 'Unchanged'
-                    : actualMt === null
-                      ? 'Pending Confirmation'
-                      : actualMt + ' MT'}
-                </strong>
-              </div>
-              <small>
-                Enter demand confirmed by Sales via WhatsApp. This does not record output or collection.
-              </small>
-              {invalid ? (
-                <p role="alert">Enter a positive amount with up to 3 decimals.</p>
-              ) : (
-                above && (
-                  <p role="alert">
-                    Above SAP maximum. Only the proposal will go to the review queue. No edits will be
-                    applied.
-                  </p>
-                )
-              )}
+          <div className="order-confirmation">
+            <label className="field">
+              {sap ? 'Actual Quantity' : 'Quantity'} ({order.unit})
+              <input
+                inputMode={bags ? 'numeric' : 'decimal'}
+                placeholder={emptyAllowed ? 'Pending Confirmation' : undefined}
+                required={!emptyAllowed}
+                aria-invalid={invalid || scheduled}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </label>
+            <div>
+              {sap && <>{bulk ? 'SAP maximum' : 'Original SAP quantity'} <strong>{order.quantity} {order.unit}</strong><br /></>}
+              Effective planning{' '}
+              <strong>
+                {invalid || above || scheduled ? 'Unchanged' : quantity === null ? 'Pending Confirmation' : quantity + ' ' + order.unit}
+              </strong>
             </div>
-          )}
+            <small>
+              {bulk && 'Enter demand confirmed by Sales. '}Changing demand recalculates stock reservations. Regenerate any open planning draft before saving it.
+            </small>
+            {invalid ? (
+              <p role="alert">{bags ? 'Enter a positive whole number of bags.' : 'Enter a positive amount with up to 3 decimals.'}</p>
+            ) : scheduled ? (
+              <p role="alert">Review and remove unstarted allocations before changing quantity. Saved cards will not be overwritten.</p>
+            ) : above && (
+              <p role="alert">Above SAP maximum. Only the proposal will go to the review queue. No edits will be applied.</p>
+            )}
+          </div>
           <div className="field-grid">
             <label className="field">
               Sold-to Party
@@ -198,7 +199,7 @@ export function EditOrder({
             reviewed the changes, reservations and linked cards.
           </label>
           {failure && <p role="alert">{failure}</p>}
-          <button className="button primary" disabled={!confirmed || !reason.trim() || invalid || !changed}>
+          <button className="button primary" disabled={!confirmed || !reason.trim() || scheduled || invalid || !changed}>
             {above ? 'Send for review' : 'Save order'}
           </button>
         </fieldset>

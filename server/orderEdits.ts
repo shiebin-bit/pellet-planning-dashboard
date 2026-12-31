@@ -28,7 +28,13 @@ export async function editOrder(client:pg.PoolClient,state:AppState,cmd:Extract<
   if(!cmd.confirmed)throw new ApiError(409,'ORDER_CONFIRM','Confirm the changes and reservation impact first.');
   if(!bulk&&cmd.actualMt!==null)throw new ApiError(400,'NOT_SAP_BULK','Actual Quantity is only available for SAP Bulk.');
   if(ctx.actualMt!=null&&cmd.actualMt===null)throw new ApiError(400,'ACTUAL_REQUIRED','A confirmed quantity cannot be cleared.');
-  const qtyChanged=cmd.actualMt!==(ctx.actualMt??null);
+  const sapBags=old.unit==='Bags' && ctx.origin==='SAP';
+  if(bulk && cmd.quantity!==undefined)throw new ApiError(400,'BULK_CONFIRMATION','Use Actual Quantity for SAP Bulk.');
+  if(old.unit==='Bags' && cmd.quantity!==undefined && !Number.isSafeInteger(cmd.quantity))
+    throw new ApiError(400,'WHOLE_BAGS','Enter a positive whole number of bags.');
+  const previous=bulk ? ctx.actualMt??null : ctx.actualBags??old.quantity;
+  const demand=bulk ? cmd.actualMt : cmd.quantity??previous;
+  const qtyChanged=demand!==previous;
   const dateChanged=cmd.issueDate!==row.due;
   const partiesChanged=cmd.sold!==old.soldToParty||cmd.ship!==old.shipToParty;
   if(partiesChanged&&(!cmd.sold||!cmd.ship))throw new ApiError(400,'PARTIES_REQUIRED','Enter both parties.');
@@ -38,9 +44,9 @@ export async function editOrder(client:pg.PoolClient,state:AppState,cmd:Extract<
     throw new ApiError(409,'ORDER_EXECUTED','Order locked by production, collection or closure. Review the journal before correcting an execution record.');
   const over=cmd.actualMt!==null&&cmd.actualMt>old.quantity;
   if(qtyChanged&&linked.length&&!over)throw new ApiError(409,'ORDER_SCHEDULED','Review and remove the unstarted allocations before changing demand. Existing cards were not changed.');
-  const before={sold:old.soldToParty,ship:old.shipToParty,issueDate:row.due,notes:row.manual_notes,actualMt:ctx.actualMt??null};
+  const before={sold:old.soldToParty,ship:old.shipToParty,issueDate:row.due,notes:row.manual_notes,...(bulk?{actualMt:previous}:sapBags?{actualBags:previous}:{quantity:previous})};
   const after=over?{proposedMt:cmd.actualMt,decision:'Above SAP maximum. Sent for review only.'}:
-    {sold:cmd.sold,ship:cmd.ship,issueDate:cmd.issueDate,notes:cmd.notes,actualMt:cmd.actualMt};
+    {sold:cmd.sold,ship:cmd.ship,issueDate:cmd.issueDate,notes:cmd.notes,...(bulk?{actualMt:demand}:sapBags?{actualBags:demand}:{quantity:demand})};
   ctx.edits=[...(ctx.edits??[]),{by:actor,at:now,reason:cmd.reason,before:JSON.stringify(before),after:JSON.stringify(after)}];
   if(over){
     const proposal={...old,quantity:cmd.actualMt!};
@@ -50,18 +56,20 @@ export async function editOrder(client:pg.PoolClient,state:AppState,cmd:Extract<
     return appendEvent(state,now,'data.editOrder',actor+' · '+old.doNo+' · Actual above maximum sent for review. No order fields applied.');
   }
   if(qtyChanged){
-    ctx.actualMt=cmd.actualMt;
-    const pending=row.planning_control==='review'&&row.planning_control_reason==='Pending Confirmation';
+    if(demand===null || demand<=0)throw new ApiError(400,'INVALID_QUANTITY','Quantity must be positive.');
+    if(bulk)ctx.actualMt=demand;
+    if(sapBags)ctx.actualBags=demand;
+    const pending=bulk && row.planning_control==='review'&&row.planning_control_reason==='Pending Confirmation';
     const unresolved=await client.query("SELECT 1 FROM source_order_discrepancies WHERE source_order_id=$1 AND status='pending' LIMIT 1",[id]);
     if(unresolved.rowCount)throw new ApiError(409,'ORDER_REVIEW','Resolve pending discrepancies in Import review queue before confirming demand.');
     await client.query(`UPDATE inventory_orders SET ordered_quantity_scaled=$2,
       planning_control=CASE WHEN $3 THEN 'active' ELSE planning_control END,
       needs_review=CASE WHEN $3 THEN false ELSE needs_review END,
       planning_control_reason=CASE WHEN $3 THEN NULL ELSE planning_control_reason END,
-      updated_at=$4 WHERE source_order_id=$1`,[id,Math.round(cmd.actualMt!*1000),pending,now]);
+      updated_at=$4 WHERE source_order_id=$1`,[id,old.unit==='Bags'?demand:Math.round(demand*1000),pending,now]);
   }
   if(dateChanged)await client.query('UPDATE inventory_orders SET due_date=$2,manual_due_date=true,updated_at=$3 WHERE source_order_id=$1',[id,cmd.issueDate,now]);
-  const fields={...old,soldToParty:cmd.sold,shipToParty:cmd.ship,deliveryDate:cmd.issueDate};
+  const fields={...old,quantity:ctx.origin==='SAP'?old.quantity:demand??old.quantity,soldToParty:cmd.sold,shipToParty:cmd.ship,deliveryDate:cmd.issueDate};
   const version=row.latest_version+1;
   await insertVersion(client,id,version,row.latest_import_id,fields,fieldsHash(fields),now);
   await client.query('UPDATE source_orders SET latest_version=$2,order_context=$3,manual_notes=$4,updated_at=$5 WHERE id=$1',[id,version,ctx,cmd.notes,now]);

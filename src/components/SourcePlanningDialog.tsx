@@ -18,7 +18,7 @@ const normalized = (value: string) => value.trim().toLowerCase();
 
 export function SourcePlanningDialog() {
   const { sourceDialog, closeSource, state, date, setDate, navigate, commit, mutationLocked, hasConflict, resolveConflict, storageWarning, refresh, toast, confirmedRetry, savedAt } = useWorkspace();
-  const [orders, setOrders] = useState<SelectedOrder[]>(() => sourceDialog?.order ? [{order: sourceDialog.order, quantity: String(sourceDialog.order.netToPlan ?? sourceDialog.order.quantity)}] : []);
+  const [orders, setOrders] = useState<SelectedOrder[]>(() => sourceDialog?.order ? [{order: sourceDialog.order, quantity: String(sourceDialog.order.netToPlan ?? sourceDialog.order.effectivePlanningQuantity ?? sourceDialog.order.quantity)}] : []);
   const [choosing, setChoosing] = useState(!sourceDialog?.order);
   const [line, setLine] = useState<LineId>('PM1');
   const [planningDate, setPlanningDate] = useState(date);
@@ -68,7 +68,7 @@ export function SourcePlanningDialog() {
   function choose(order: SourceOrderSummary) {
     if (!canPlanSource(order) || blockedReason(order)) return;
     const p = progress.find(p => p.sourceOrderId === order.id);
-    setOrders(rows => [...rows, {order, quantity: String(p?.netToPlan ?? order.netToPlan ?? order.quantity)}]);
+    setOrders(rows => [...rows, {order, quantity: String(p?.netToPlan ?? order.netToPlan ?? order.effectivePlanningQuantity ?? order.quantity)}]);
     setChoosing(false); setFailed(false);
   }
   const valid = orders.length > 0 && orders.every(row => {
@@ -98,7 +98,7 @@ export function SourcePlanningDialog() {
             <legend>Order allocations</legend>
             {orders.map(row => {
               const p = progress.find(p => p.sourceOrderId === row.order.id);
-              const remaining = p?.netToPlan ?? row.order.netToPlan ?? row.order.quantity;
+              const remaining = p?.netToPlan ?? row.order.netToPlan ?? row.order.effectivePlanningQuantity ?? row.order.quantity;
               return <div className="combined-order-row" key={row.order.id}>
                 <div><strong>{row.order.doNo}</strong><span>{row.order.shipToParty || row.order.soldToParty || 'No customer name'}</span><small>Delivery {dateLabel(row.order.deliveryDate, true)} · {numberLabel(remaining, row.order.unit === 'Bags' ? 0 : 3)} {row.order.unit} to plan</small><SourceStatus order={row.order}/></div>
                 <label className="field">Production quantity ({row.order.unit})<input aria-label={`Production quantity ${row.order.doNo}`} type="number" min={row.order.unit === 'Bags' ? 1 : .001} step={row.order.unit === 'Bags' ? 1 : .001} required value={row.quantity} onChange={e => setOrders(rows => rows.map(r => r.order.id === row.order.id ? {...r, quantity: e.target.value} : r))}/></label>

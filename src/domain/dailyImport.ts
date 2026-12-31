@@ -37,7 +37,7 @@ export type OrderEdit = {sourceOrderId:string; notes?:string; issueDate?:string;
 export type ImpactOptions = { batchAction?: 'remove'|'stock'|'review'; acknowledgeProtected?:boolean };
 export type DailyImportCommand =
   | ({ type:'data.batchOrderAction'; sourceOrderIds:string[]; action:'verify'|'hold'; reason:string } & ImpactOptions)
-  | {type:'data.editOrder'; revision:number; version:number; sourceOrderId:string; sold:string; ship:string; issueDate:string; notes:string; actualMt:number|null; reason:string; confirmed:boolean}
+  | {type:'data.editOrder'; revision:number; version:number; sourceOrderId:string; sold:string; ship:string; issueDate:string; notes:string; actualMt:number|null; quantity?:number; reason:string; confirmed:boolean}
   | {type:'data.quickEdit'; revision:number; changes:OrderEdit[]; reason:string}
   | {type:'data.reviewSchedule'; revision:number; jobId:string; date:string; lineId:'PM1'|'PM2'|'PM3'|'PM4'}
   | { type: 'inventory.importStockReports'; reports: StockReportInput[]; reconcile: boolean; reason: string }
@@ -81,14 +81,18 @@ export function parseDailyImportCommand(value: unknown): DailyImportCommand {
     return { type, reports, reconcile: bool(root.reconcile, 'command.reconcile'), reason: string(root.reason, 'command.reason', 1_000).trim() };
   }
   if(type==='data.editOrder'){
-    exact(root,['type','revision','version','sourceOrderId','sold','ship','issueDate','notes','actualMt','reason','confirmed'],'command');
+    exact(root,['type','revision','version','sourceOrderId','sold','ship','issueDate','notes','actualMt',...('quantity' in root ? ['quantity'] : []),'reason','confirmed'],'command');
     const actualMt=root.actualMt;
+    const quantity=root.quantity;
+    if(quantity!==undefined && (actualMt!==null || typeof quantity!=='number' || quantity<=0 ||
+        !Number.isSafeInteger(Math.round(quantity*1000)) || Math.round(quantity*1000)/1000!==quantity))
+      throw new Error('Enter a positive quantity with at most three decimal places.');
     if(actualMt!==null && (typeof actualMt!=='number'||actualMt<=0||!Number.isSafeInteger(Math.round(actualMt*1000))||Math.round(actualMt*1000)/1000!==actualMt))
       throw new Error('Actual Quantity must be positive with at most three decimal places.');
     return {type,revision:integer(root.revision,'Revision',0),version:integer(root.version,'Version',1),
       sourceOrderId:trimmed(root.sourceOrderId,'Order ID',200),sold:string(root.sold,'Sold-to',1000).trim(),
       ship:string(root.ship,'Ship-to',1000).trim(),issueDate:date(root.issueDate,'Issue Date'),notes:string(root.notes,'Notes',2000).trim(),
-      actualMt,reason:trimmed(root.reason,'Reason',1000),confirmed:bool(root.confirmed,'Confirmed')};
+      actualMt,...(quantity!==undefined?{quantity}:{}),reason:trimmed(root.reason,'Reason',1000),confirmed:bool(root.confirmed,'Confirmed')};
   }
   if(type==='data.quickEdit'){
     exact(root,['type','revision','changes','reason'],'command');

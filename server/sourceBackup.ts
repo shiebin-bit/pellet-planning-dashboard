@@ -50,6 +50,11 @@ export function validateCurrentBackup(value:unknown):PortableCurrentBackup {
       if(origin!=='SAP'||(mt!==null&&(typeof mt!=='number'||mt<=0||!Number.isSafeInteger(Math.round(mt*1000))||Math.round(mt*1000)/1000!==mt)))throw new Error('Invalid SAP Bulk confirmation.');
       context.actualMt=mt;
     }
+    if(ctx.actualBags!==undefined){
+      if(origin!=='SAP'||typeof ctx.actualBags!=='number'||!Number.isSafeInteger(ctx.actualBags)||ctx.actualBags<=0||ctx.actualMt!==undefined)
+        throw new Error('Invalid SAP bag quantity.');
+      context.actualBags=ctx.actualBags;
+    }
     if(ctx.edits!==undefined)context.edits=array(ctx.edits,'order edits',100000).map(raw=>{
       const e=record(raw,'order edit');exact(e,['by','at','reason','before','after'],'order edit');
       return {by:text(e.by,'editor',200),at:timestamp(e.at,'edit time'),reason:text(e.reason,'edit reason',1000),
@@ -65,9 +70,12 @@ export function validateCurrentBackup(value:unknown):PortableCurrentBackup {
   for(const row of legacy.sourceData.orders) if(contexts.has(row.id)){
     row.orderContext=contexts.get(row.id);
     const actual=row.orderContext?.actualMt;
-    if(actual===undefined)continue;
+    const bags=row.orderContext?.actualBags;
     const fields=latest.get(row.id+'|'+row.latestVersion);
     const projection=projections.get(row.id);
+    if(bags!==undefined && (fields?.unit!=='Bags'||projection?.orderedQuantityScaled!==bags))
+      throw new Error('Bag quantity and effective demand disagree.');
+    if(actual===undefined)continue;
     if(!fields||fields.unit!=='MT'||(actual??0)>fields.quantity||!projection||projection.orderedQuantityScaled!==Math.round((actual??0)*1000))
       throw new Error('Bulk confirmation and effective demand disagree.');
   }

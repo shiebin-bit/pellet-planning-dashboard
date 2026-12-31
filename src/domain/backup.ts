@@ -379,8 +379,11 @@ function validateJob(value: unknown, path: string): Job {
 
 function validateSourceSnapshot(value: unknown, path: string): NonNullable<Job["sourceSnapshot"]> {
   const snapshot = objectValue(value, path);
-  onlyKeys(snapshot, ["actualMt", "doNo", "materialCode", "description", "quantity", "unit", "deliveryDate", "soldToParty", "shipToParty"], path);
+  onlyKeys(snapshot, ["actualMt", "actualBags", "doNo", "materialCode", "description", "quantity", "unit", "deliveryDate", "soldToParty", "shipToParty"], path);
+  if(hasOwn(snapshot,'actualBags') && (snapshot.unit!=='Bags'||hasOwn(snapshot,'actualMt')||!Number.isSafeInteger(snapshot.actualBags)||Number(snapshot.actualBags)<=0))
+    throw new Error('Invalid bag demand in production snapshot.');
   return {
+    ...(hasOwn(snapshot,'actualBags')?{actualBags:Number(snapshot.actualBags)}:{}),
     ...(hasOwn(snapshot,'actualMt')?{actualMt:numberValue(snapshot.actualMt, path+'.actualMt',{min:0.001,max:Number(snapshot.quantity)})}:{}),
     doNo: nonEmptyString(required(snapshot, "doNo", path), `${path}.doNo`, 120),
     materialCode: nonEmptyString(required(snapshot, "materialCode", path), `${path}.materialCode`, 120),

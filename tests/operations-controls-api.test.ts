@@ -43,6 +43,62 @@ const url=process.env.TEST_DATABASE_URL;
      if(row.orderContext?.actualMt===null)await ok(await editInput(row.id,row.quantity));
    }
  }
+ it('keeps SAP Bags separate from edited demand, re-reserves stock and invalidates stale drafts',async()=>{
+  const ctx=await get('/api/data/import-context');
+  const item={materialCode:'7.9999999522050',description:'FS 5220 FICTIONAL FEED 50KG',unit:'Bags'};
+  await ok({type:'inventory.importStockReports',reports:[{fileName:'bags.xlsx',sheetName:'daily',digest:hash('bags'),asOfDate:ctx.asOfDate,
+    stockRows:[{...item,bagWeightKg:50,strategy:'mto',targetQuantity:0,needsReview:false,opening:30,production:0,received:0,salesReturn:0,rework:0,issue:0,closing:30,medication:'',fmrOmed:''}]}],reconcile:false,reason:''});
+  const sap=input(ctx,'BAG-EDIT',100,true);
+  const batch={type:'data.importBatch',inputs:[{...sap,sheetName:'bag order',rows:[{...sap.rows[0],...item}]}]};
+  await ok(batch);
+  const progress=async()=> (await get('/api/inventory/orders')).orders[0];
+  const id=(await progress()).sourceOrderId;
+  const draft=async()=>{
+    const result=await raw('/api/inventory/draft',{fromDate:ctx.targetIssueDate,toDate:ctx.targetIssueDate,demandThrough:ctx.targetIssueDate});
+    assert.equal(result.status,200,JSON.stringify(result.body));
+    return result.body;
+  };
+  const commit=(d:any)=>({type:'planning.commitDraft',previewRevision:d.revision,jobs:d.jobs,carryovers:d.carryovers});
+  const original=await draft();
+  assert.equal(original.jobs.reduce((n:number,j:any)=>n+j.quantity,0),70);
+  const update=async(quantity:number)=>({...await editInput(id,null),quantity});
+  for(const q of [0,-1,3.25])assert.equal((await command(await update(q))).status,400);
+  await ok(await update(20));
+  assert.equal((await progress()).reserved,20);
+  assert.equal((await progress()).netToPlan,0);
+  assert.equal((await command(commit(original))).status,409);
+  await ok(await update(145));
+  await ok(batch);
+  const detail=await get('/api/data/'+id);
+  assert.equal(detail.quantity,100);assert.equal(detail.effectivePlanningQuantity,145);
+  assert.equal(detail.orderContext.actualBags,145);
+  assert.equal((await progress()).netToPlan,115);
+  const revised=await draft();
+  assert.equal(revised.jobs.reduce((n:number,j:any)=>n+j.quantity,0),115);
+  const saved=await ok(commit(revised));
+  assert.equal(saved.state.jobs.reduce((n:number,j:any)=>n+j.bagCount,0),115);
+  assert.equal((await command(await update(120))).status,409);
+  const backup=await get('/api/backup');
+  await ok({type:'workspace.restore',backup});
+  assert.equal((await get('/api/data/'+id)).orderContext.actualBags,145);
+  assert.equal((await progress()).netToPlan,0);
+  assert.equal((await progress()).scheduledUnreceived,115);
+ });
+ it('versions manual Bulk demand directly and restores its updated quantity',async()=>{
+  const ctx=await baseline();
+  const itemId=(await get('/api/inventory')).items[0].itemId;
+  await ok({type:'data.createManualOrder',origin:'WhatsApp',customer:'Fictional farm',doNo:'WA-EDIT',issueDate:ctx.targetIssueDate,quantity:6,itemId,notes:'',medication:'',fmrOmed:'',useExistingStock:false});
+  const id=(await get('/api/inventory/orders')).orders[0].sourceOrderId;
+  const update=await editInput(id,null);
+  assert.equal((await command({...update,quantity:7.1234})).status,400);
+  await ok({...update,quantity:7.123});
+  await ok({type:'workspace.restore',backup:await get('/api/backup')});
+  const detail=await get('/api/data/'+id);
+  assert.equal(detail.quantity,7.123);
+  assert.equal(detail.versions.find((v:any)=>v.version===1).fields.quantity,6);
+  assert.equal(detail.orderContext.actualMt,undefined);
+  assert.equal((await get('/api/inventory/orders')).orders[0].netToPlan,7.123);
+ });
  it('keeps SAP maximum separate from actual demand, reservations, auditing and repeated mixed imports',async()=>{
   const ctx=await baseline(),first=input(ctx,'LIMIT',25,true);
   await ok({type:'data.importBatch',inputs:[first]});

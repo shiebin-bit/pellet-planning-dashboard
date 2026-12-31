@@ -575,11 +575,11 @@ async function commitDraft(client: pg.PoolClient, state: AppState, previewRevisi
       next = { ...next, jobs: next.jobs.map(job => job.id === created.id ? { ...job, calendarManagedRelease: true } : job) };
     }
     if (created && allocationRequests.length) {
-      const source = await client.query<{ id:string; latest_version:number; fields:SourceOrderFields;actual_mt:number|null }>(`SELECT o.id,o.latest_version,v.fields,(o.order_context->>'actualMt')::float8 actual_mt FROM source_orders o
+      const source = await client.query<{ id:string; latest_version:number; fields:SourceOrderFields;actual_mt:number|null;actual_bags:number|null }>(`SELECT o.id,o.latest_version,v.fields,(o.order_context->>'actualMt')::float8 actual_mt,(o.order_context->>'actualBags')::float8 actual_bags FROM source_orders o
         JOIN source_order_versions v ON v.source_order_id=o.id AND v.version=o.latest_version WHERE o.workspace_id=1 AND o.id=ANY($1::text[])`,[allocationRequests.map(allocation=>allocation.sourceOrderId)]);
       if(source.rows.length!==allocationRequests.length)throw new ApiError(400,"SOURCE_NOT_FOUND","A source order no longer exists.");
       const sources=new Map(source.rows.map(value=>[value.id,value]));
-      const allocations=allocationRequests.map(allocation=>{const value=sources.get(allocation.sourceOrderId)!;const fields=value.fields;return{sourceOrderId:value.id,sourceOrderVersion:value.latest_version,plannedQuantity:allocation.plannedQuantity,sourceSnapshot:{...(value.actual_mt!=null?{actualMt:value.actual_mt}:{}),doNo:fields.doNo,materialCode:fields.materialCode,description:fields.description,quantity:fields.quantity,unit:fields.unit,deliveryDate:fields.deliveryDate,soldToParty:fields.soldToParty,shipToParty:fields.shipToParty}};});
+      const allocations=allocationRequests.map(allocation=>{const value=sources.get(allocation.sourceOrderId)!;const fields=value.fields;return{sourceOrderId:value.id,sourceOrderVersion:value.latest_version,plannedQuantity:allocation.plannedQuantity,sourceSnapshot:{...(value.actual_bags!=null?{actualBags:value.actual_bags}:{}),...(value.actual_mt!=null?{actualMt:value.actual_mt}:{}),doNo:fields.doNo,materialCode:fields.materialCode,description:fields.description,quantity:fields.quantity,unit:fields.unit,deliveryDate:fields.deliveryDate,soldToParty:fields.soldToParty,shipToParty:fields.shipToParty}};});
       next = { ...next, jobs: next.jobs.map(job => job.id === created.id ? row.sourceAllocations ? { ...job, sourceAllocations:allocations,createdAt:nowIso,updatedAt:nowIso } : { ...job,sourceOrderId:allocations[0].sourceOrderId,sourceOrderVersion:allocations[0].sourceOrderVersion,sourceSnapshot:allocations[0].sourceSnapshot,createdAt:nowIso,updatedAt:nowIso } : job) };
     }
   }
@@ -676,7 +676,7 @@ export async function getOrderIndex(pool: pg.Pool) {
       id:string; do_no:string; customer:string; sold:string; issue:string; item_id:string;
       medication:string; fmr_omed:string; unit:InventoryOrderProgress["unit"]; reserved:string; quantity:string; original_do:string|null;
     }>(`SELECT o.id,o.do_no,v.fields->>'shipToParty' AS customer,v.fields->>'soldToParty' AS sold,
-        COALESCE(o.order_context->>'actualMt',v.fields->>'quantity') AS quantity,o.order_context->>'originalDo' AS original_do,
+        COALESCE(o.order_context->>'actualBags',o.order_context->>'actualMt',v.fields->>'quantity') AS quantity,o.order_context->>'originalDo' AS original_do,
         io.due_date::text AS issue,io.item_id,i.unit,COALESCE(r.medication,io.medication) AS medication,
         COALESCE(r.fmr_omed,io.fmr_omed) AS fmr_omed,COALESCE(r.quantity_scaled,0)::text AS reserved
       FROM inventory_orders io JOIN source_orders o ON o.id=io.source_order_id

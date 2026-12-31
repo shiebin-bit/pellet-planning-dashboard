@@ -208,9 +208,9 @@ export async function createJobFromSource(
   nowIso: string,
 ): Promise<SourceCommandResult> {
   const result = await client.query<{
-    latest_version: number; delivery_status: string; fields: SourceOrderFields;
+    latest_version: number; delivery_status: string; fields: SourceOrderFields; actual_bags:number|null;
   }>(
-    `SELECT o.latest_version, o.delivery_status, v.fields
+    `SELECT o.latest_version, o.delivery_status, v.fields,(o.order_context->>'actualBags')::float8 actual_bags
        FROM source_orders o JOIN source_order_versions v ON v.source_order_id = o.id AND v.version = o.latest_version
       WHERE o.workspace_id = 1 AND o.id = $1 FOR UPDATE`,
     [input.sourceOrderId],
@@ -221,6 +221,7 @@ export async function createJobFromSource(
   if (planning.rowCount && planning.rows[0].planning_control !== 'active') throw new ApiError(409, 'SOURCE_PLANNING_BLOCKED', 'This order is on hold, cancelled, or requires review before it can be planned.');
   if (source.delivery_status === "delivered") throw new ApiError(400, "SOURCE_DELIVERED", "A delivered order cannot be planned again.");
   if (source.latest_version !== input.sourceOrderVersion) throw new ApiError(409, "SOURCE_VERSION_CHANGED", "The source order changed. Review the latest values before planning it.");
+  if (source.actual_bags != null) throw new ApiError(409,'USE_ALLOCATIONS','Use Plan from Orders with the adjusted bag quantity.');
   if (source.fields.quantity <= 0) throw new ApiError(400, "SOURCE_QUANTITY_INVALID", "The source order quantity must be greater than zero before it can be planned.");
   if (await activeJobForSource(client, input.sourceOrderId)) throw new ApiError(409, "SOURCE_ALREADY_PLANNED", "This source order already has a production card.");
 
@@ -281,9 +282,9 @@ export async function createJobFromSources(
   const result = await client.query<{
     id: string; latest_version: number; delivery_status: string; fields: SourceOrderFields;
     item_id: string | null; bag_weight_kg: number | null; medication: string | null; fmr_omed: string | null;
-    pending_bulk:boolean; actual_mt:number|null; historical_status: "pending"|"done"|"out"|null; ordered_quantity_scaled:string|null; planning_control:string|null;
+    pending_bulk:boolean; actual_mt:number|null; actual_bags:number|null; historical_status: "pending"|"done"|"out"|null; ordered_quantity_scaled:string|null; planning_control:string|null;
   }>(
-    `SELECT o.id,o.latest_version,o.delivery_status,v.fields,io.item_id,item.bag_weight_kg,(o.order_context->>'actualMt')::float8 actual_mt,
+    `SELECT o.id,o.latest_version,o.delivery_status,v.fields,io.item_id,item.bag_weight_kg,(o.order_context->>'actualMt')::float8 actual_mt,(o.order_context->>'actualBags')::float8 actual_bags,
        (item.unit='MT' AND io.admission_batch_id IS NOT NULL AND COALESCE(o.order_context->>'origin','SAP')='SAP' AND o.order_context->>'actualMt' IS NULL) pending_bulk,
        COALESCE(io.medication,v.fields->>'medication','') AS medication,
        COALESCE(io.fmr_omed,v.fields->>'fmrOmed','') AS fmr_omed,
@@ -305,7 +306,7 @@ export async function createJobFromSources(
     if (source.planning_control && source.planning_control !== 'active') throw new ApiError(409, 'SOURCE_PLANNING_BLOCKED', `Order ${source.fields.doNo} is on hold, cancelled, or requires review.`);
     if (source.delivery_status === "delivered") throw new ApiError(400, "SOURCE_DELIVERED", `Order ${source.fields.doNo} is already delivered.`);
     if (source.latest_version !== request.sourceOrderVersion) throw new ApiError(409, "SOURCE_VERSION_CHANGED", `Order ${source.fields.doNo} changed. Review the latest values.`);
-    if (request.plannedQuantity > source.fields.quantity + 1e-9) throw new ApiError(400, "SOURCE_QUANTITY_EXCEEDED", `Planned quantity exceeds order ${source.fields.doNo}.`);
+    if (request.plannedQuantity > (source.actual_bags??source.actual_mt??source.fields.quantity) + 1e-9) throw new ApiError(400, "SOURCE_QUANTITY_EXCEEDED", `Planned quantity exceeds order ${source.fields.doNo}.`);
     if(source.historical_status==="done"||source.historical_status==="out"||(!source.item_id&&source.fields.remark.trim().toUpperCase()==="DONE"))throw new ApiError(409,"SOURCE_PRODUCTION_COMPLETE",`Order ${source.fields.doNo} is already marked production complete.`);
     if (source.fields.materialCode.trim().toUpperCase() !== first.fields.materialCode.trim().toUpperCase() || source.fields.unit !== first.fields.unit) {
       throw new ApiError(400, "SOURCE_PRODUCT_MISMATCH", "Combined orders must have the same material and unit.");
@@ -373,6 +374,7 @@ export async function createJobFromSources(
     plannedQuantity: request.plannedQuantity,
     sourceSnapshot: {
       doNo: source.fields.doNo, materialCode: source.fields.materialCode, description: source.fields.description,
+      ...(source.actual_bags!=null?{actualBags:source.actual_bags}:{}),
       ...(source.actual_mt!=null?{actualMt:source.actual_mt}:{}),
       quantity: source.fields.quantity, unit: source.fields.unit, deliveryDate: source.fields.deliveryDate,
       soldToParty: source.fields.soldToParty, shipToParty: source.fields.shipToParty,
@@ -727,7 +729,7 @@ function productionStatusSql():string {
 
 function sourceNetToPlanSql(): string {
   return `CASE WHEN o.delivery_status='delivered' OR upper(btrim(v.fields->>'remark'))='DONE' THEN 0::bigint ELSE GREATEST(0,
-    round(CASE WHEN o.order_context ? 'actualMt' THEN COALESCE((o.order_context->>'actualMt')::numeric,0) ELSE COALESCE((v.fields->>'quantity')::numeric,0) END * CASE WHEN v.fields->>'unit'='MT' THEN 1000 ELSE 1 END)::bigint
+    round(CASE WHEN o.order_context ? 'actualBags' THEN (o.order_context->>'actualBags')::numeric WHEN o.order_context ? 'actualMt' THEN COALESCE((o.order_context->>'actualMt')::numeric,0) ELSE COALESCE((v.fields->>'quantity')::numeric,0) END * CASE WHEN v.fields->>'unit'='MT' THEN 1000 ELSE 1 END)::bigint
     - COALESCE(sp.committed_scaled,0)) END`;
 }
 
@@ -861,7 +863,7 @@ function toSummary(row: SourceDbView, today: string): SourceOrderSummary {
     manualNotes: row.manual_notes,
     ...(row.order_context ? {orderContext:row.order_context} : {}),
     ...row.fields,
-    effectivePlanningQuantity: row.order_context?.actualMt===null?null:(row.order_context?.actualMt??row.fields.quantity),
+    effectivePlanningQuantity: row.order_context?.actualMt===null?null:(row.order_context?.actualBags??row.order_context?.actualMt??row.fields.quantity),
     deliveryStatus: row.delivery_status,
     deliverySource: row.delivery_source,
     deliveryRecordedAt: row.delivery_recorded_at ? new Date(row.delivery_recorded_at).toISOString() : null,
