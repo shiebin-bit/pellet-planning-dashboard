@@ -6,7 +6,7 @@ Use your own account. Confirm **PostgreSQL workspace** and the planning date. An
 
 ## Prepare the shift
 
-New to Millplan? Choose **Start tour** or **Skip**. Open **User manual** in the sidebar to replay the tour or search the illustrated steps. Click any screenshot to enlarge it.
+New to Millplan? On **Overview**, choose **Start tour** or **Skip**. Open **User manual** in the sidebar to replay the tour or search the illustrated steps. Click any screenshot to enlarge it.
 
 In **Orders**, open a DO and select **Edit order**. For SAP Bags, enter the required whole bags in **Actual Quantity**. The original SAP quantity stays visible. For manual and WhatsApp orders, edit **Quantity** directly. Regenerate open planning drafts after saving. New SAP Bulk orders await Sales confirmation. Enter the WhatsApp quantity in MT, review stock and cards, give a reason and confirm. A 25 MT maximum with 18.6 MT confirmed plans against 18.6 MT. Above-limit proposals go to review.
 

@@ -11,7 +11,7 @@ Button names in **bold** match the English interface. All examples are fictional
 
 Open **User manual** in the sidebar. Search by task or button name in English or Chinese. Choose a task and use **Next**, **Back**, the arrow keys or a swipe. Click the picture to enlarge it. Reopen the manual to resume your step while the dashboard stays open. Viewers see only read-only tasks.
 
-On first use, choose **Start tour** for a seven-stop introduction or **Skip** to continue working. Replay it from **User manual → Guided tour**. The tour never submits changes. The guide and its pictures work without an internet connection.
+On your first visit to **Overview**, choose **Start tour** for a seven-stop introduction or **Skip** to continue working. Replay it from **User manual → Guided tour**. The tour never submits changes. The guide and its pictures work without an internet connection.
 
 Start with the [two-page Quick Start](Millplan_Quick_Start_EN.pdf) or its [text edition](QUICK_START.md). Use the checks below when the order list differs from the export.
 

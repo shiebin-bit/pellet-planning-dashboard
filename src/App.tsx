@@ -132,7 +132,7 @@ function Dashboard() {
         {storageMode==='database'&&<Attention resetPage={()=>resetList(i=>i+1)}/>}
         <AccountControl/></div>
       </header>
-      {help.prompt}
+      {page === 'overview' && help.prompt}
       <main id="main-content">
         {storageWarning && <div className="notice warning">{storageWarning}{storageMode==='database'&&<button className="text-link" disabled={busy} onClick={()=>void refresh()}>Retry connection</button>}</div>}
         {hasConflict&&!editor&&!selectedId&&page!=='settings'&&<div className="notice warning" role="alert">Another planner updated this workspace. Review the latest data before making another change. <button type="button" className="text-link" onClick={resolveConflict}>Reload latest workspace</button></div>}

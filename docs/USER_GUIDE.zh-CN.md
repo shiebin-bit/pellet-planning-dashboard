@@ -4,7 +4,7 @@
 
 ## 当班操作速查
 
-首次进入可点 **Start tour** 认识 7 个常用入口，或点 **Skip** 跳过。之后可从侧栏 **User manual → Guided tour** 重开引导。
+首次进入 **Overview** 可点 **Start tour** 认识 7 个常用入口，或点 **Skip** 跳过。之后可从侧栏 **User manual → Guided tour** 重开引导。
 
 在 **User manual** 点 **中文**，按任务或按钮名搜索。用上一步、下一步、方向键或左右滑动翻页，点截图可放大。当前窗口内重新打开手册会回到上次的步骤。Viewer 只显示查看与导出相关的任务。
 
