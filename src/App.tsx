@@ -1,4 +1,4 @@
-import {UserManual} from './components/UserManual';
+import {useHelp} from './components/UserManual';
 import {BookOpen} from 'lucide-react';
 import { PlanningDates } from './components/IssueReview';
 import { AuthProvider } from './lib/auth';
@@ -48,7 +48,7 @@ function Dashboard() {
   const { state, board, date, setDate, page, navigate, openInput, editor, copyDialog, importOpen, sourceDialog, selectedId, toast, savedAt, storageWarning, notify, canUndo, undo,isDemo,storageMode,busy,refresh,hasConflict,resolveConflict,mutationLocked,canEdit } = useWorkspace();
   const [listKey,resetList]=useState(0);
   const [mobileNav, setMobileNav] = useState(false);
-  const [manual,setManual]=useState(false);
+  const help = useHelp();
   const [collapsed, setCollapsed] = useState(false);
   const [exportsOpen, setExportsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -100,7 +100,7 @@ function Dashboard() {
     finally { setExporting(false); }
   };
   if (page === 'wallboard') return <WallboardPage/>;
-  return <div className={'app-shell page-is-'+page+' ' + (collapsed ? 'nav-collapsed ' : '') + (mobileNav ? 'nav-open' : '')}>
+  return <div className={'app-shell page-is-'+page+' ' + (collapsed ? 'nav-collapsed ' : '') + (help.touring ? 'nav-open guide-active' : mobileNav ? 'nav-open' : '')}>
     {mobileNav && <button className="nav-scrim" tabIndex={-1} aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
     <aside className="sidebar" id="workspace-navigation" ref={navigationRef} role={smallScreen ? 'dialog' : undefined} aria-modal={smallScreen && mobileNav ? true : undefined} aria-label={smallScreen ? 'Workspace navigation' : undefined} inert={modalOpen || (smallScreen && !mobileNav)} aria-hidden={modalOpen || (smallScreen && !mobileNav)}>
       <button className="brand" disabled={mutationLocked} onClick={() => { navigate('overview'); setMobileNav(false); }} aria-label="Millplan overview">
@@ -108,8 +108,8 @@ function Dashboard() {
       </button>
       <button ref={closeNavigationRef} className="mobile-close icon-button" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={20} /></button>
       <div className="site-switch"><strong>{state.settings.siteName}</strong><span>Production planning</span></div>
-      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} disabled={mutationLocked} className={'nav-item ' + (item.id === 'wallboard' ? 'mobile-wallboard-link ' : '') + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}<button className="nav-item" title="User manual" aria-label="User manual" onClick={()=>{setMobileNav(false);setManual(true)}}><BookOpen size={19}/><span>User manual</span></button></nav>
-      {manual&&<UserManual close={()=>setManual(false)}/>}
+      <nav aria-label="Main navigation">{navigation.filter(item => item.id !== 'settings' || canEdit).map(item => <button key={item.id} data-guide={item.id} disabled={mutationLocked} className={'nav-item ' + (item.id === 'wallboard' ? 'mobile-wallboard-link ' : '') + (page === item.id ? 'active' : '')} aria-current={page === item.id ? 'page' : undefined} onClick={() => { navigate(item.id); setMobileNav(false); }} title={item.label}><item.icon size={19} /><span>{item.label}</span></button>)}<button data-guide="manual" className="nav-item" title="User manual" aria-label="User manual" onClick={()=>{setMobileNav(false);help.open()}}><BookOpen size={19}/><span>User manual</span></button></nav>
+
       <div className="sidebar-bottom">
         <div className="workspace-note"><HardDrive size={15}/><div><strong>{storageMode==='database'?'PostgreSQL workspace':'Local workspace'}</strong><p>{storageMode==='database'?'PostgreSQL connected':'Saved on this browser'}</p></div></div>
         {isDemo&&<div className="demo-note">Demo workspace</div>}
@@ -132,6 +132,7 @@ function Dashboard() {
         {storageMode==='database'&&<Attention resetPage={()=>resetList(i=>i+1)}/>}
         <AccountControl/></div>
       </header>
+      {help.prompt}
       <main id="main-content">
         {storageWarning && <div className="notice warning">{storageWarning}{storageMode==='database'&&<button className="text-link" disabled={busy} onClick={()=>void refresh()}>Retry connection</button>}</div>}
         {hasConflict&&!editor&&!selectedId&&page!=='settings'&&<div className="notice warning" role="alert">Another planner updated this workspace. Review the latest data before making another change. <button type="button" className="text-link" onClick={resolveConflict}>Reload latest workspace</button></div>}
@@ -152,6 +153,7 @@ function Dashboard() {
     {copyDialog && <CopyPlanningDialog key={copyDialog.id}/>}
     {reportOpen&&<ReportDialog onClose={()=>setReportOpen(false)} onPrint={report=>{setReportOpen(false);setPrintJob({report});}}/>}
     {toast && !modalOpen && <div className={'toast ' + (selectedId?'production-toast ':'') + (toast.error ? 'error' : '')} role={toast.error ? 'alert' : 'status'}><span className="toast-symbol">{toast.error ? '!' : <Check size={16} />}</span><span>{toast.message}</span>{canUndo && <button onClick={undo}><Undo2 size={14} />Undo</button>}</div>}
+    {help.overlay}
     <PrintReport report={printJob?.report}/>
   </div>;
 }

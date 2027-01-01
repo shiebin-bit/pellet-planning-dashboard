@@ -1,15 +1,17 @@
 # Millplan User Manual
 
 **Pellet production planning dashboard · English edition**  
-**Updated for Millplan 0.5.42**
+**Updated for Millplan 0.5.43**
 
 This manual is for planners, production supervisors and staff who maintain orders, finished-goods stock and production records. It covers the PostgreSQL dashboard used for daily operations. Installation and database maintenance are covered in the [operations guide](OPERATIONS.md).
 
 Button names in **bold** match the English interface. All examples are fictional. A field's displayed unit always takes precedence over the examples in this manual.
 
-## Shift desk checks · 30 December 2026
+## Shift desk checks
 
-Select **User manual** in the sidebar to browse and search Quick Start, English or Chinese instructions offline. Both roles can read help.
+Open **User manual** in the sidebar. Search by task or button name in English or Chinese. Choose a task and use **Next**, **Back**, the arrow keys or a swipe. Click the picture to enlarge it. Reopen the manual to resume your step while the dashboard stays open. Viewers see only read-only tasks.
+
+On first use, choose **Start tour** for a seven-stop introduction or **Skip** to continue working. Replay it from **User manual → Guided tour**. The tour never submits changes. The guide and its pictures work without an internet connection.
 
 Start with the [two-page Quick Start](Millplan_Quick_Start_EN.pdf) or its [text edition](QUICK_START.md). Use the checks below when the order list differs from the export.
 

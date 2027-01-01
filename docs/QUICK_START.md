@@ -1,12 +1,14 @@
 # Millplan Quick Start
 
-**Windows desktop and PostgreSQL · v0.5.42 · 31 December 2026**
+**Windows desktop and PostgreSQL · v0.5.43 · 1 January 2027**
 
 Use your own account. Confirm **PostgreSQL workspace** and the planning date. An Admin can change records. A Viewer can read operational pages and export reports. Ask an Admin to create an account or resolve a discrepancy.
 
 ## Prepare the shift
 
-Open **User manual** in the sidebar for offline instructions. In **Orders**, open a DO and select **Edit order**. For SAP Bags, enter the required whole bags in **Actual Quantity**. The original SAP quantity stays visible. For manual and WhatsApp orders, edit **Quantity** directly. Regenerate open planning drafts after saving. New SAP Bulk orders await Sales confirmation. Enter the WhatsApp quantity in MT, review stock and cards, give a reason and confirm. A 25 MT maximum with 18.6 MT confirmed plans against 18.6 MT. Above-limit proposals go to review.
+New to Millplan? Choose **Start tour** or **Skip**. Open **User manual** in the sidebar to replay the tour or search the illustrated steps. Click any screenshot to enlarge it.
+
+In **Orders**, open a DO and select **Edit order**. For SAP Bags, enter the required whole bags in **Actual Quantity**. The original SAP quantity stays visible. For manual and WhatsApp orders, edit **Quantity** directly. Regenerate open planning drafts after saving. New SAP Bulk orders await Sales confirmation. Enter the WhatsApp quantity in MT, review stock and cards, give a reason and confirm. A 25 MT maximum with 18.6 MT confirmed plans against 18.6 MT. Above-limit proposals go to review.
 
 1. **Establish stock.** In **Import Excel → Baseline import**, select the dated daily sheet. Check its date, units, Opening, movements and Closing. The lower order table is ignored. With an existing ledger, investigate each difference and give a reason before reconciling. Do not replay the day's production or shipments.
 2. **Import SAP.** Choose **SAP orders** and select both Bag and Bulk exports, or a workbook with the two order sheets. Check the preview by unit. Only valid Goods Issue Dates after today in Malaysia qualify. Preview again across midnight. Correct invalid material values in a fresh source export. Never guess a missing digit from a short product label.

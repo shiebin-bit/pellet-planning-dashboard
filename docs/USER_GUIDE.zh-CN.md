@@ -1,10 +1,14 @@
 # Millplan 操作说明
 
-**v0.5.42 · 2026 年 12 月 31 日**　[英文速查表](Millplan_Quick_Start_EN.pdf) · [英文完整手册](USER_MANUAL.md)
+**v0.5.43 · 2027 年 1 月 1 日**　[英文速查表](Millplan_Quick_Start_EN.pdf) · [英文完整手册](USER_MANUAL.md)
 
 ## 当班操作速查
 
-侧栏 User manual 可离线检索中英文手册。Admin 在 Orders 点 DO → Edit order，核对客户、目的地、日期及备注。SAP 袋装单可在 Actual Quantity 填写实际需要的正整数袋数，原 SAP 数量保留。手动单和 WhatsApp 单直接修改 Quantity。保存后重新生成排程草稿。新 SAP 散装单等待 Sales 经 WhatsApp 确认。上限 25 MT、实际需求 18.6 MT，按 18.6 MT 扣除预留和已有排程。填正数，最多三位小数。超限只送审核。先核对预留和关联卡片，改量前先解除未开始分配。已执行或取货的单据锁定。写明原因并确认后查看 Order edit history。此处数量不代表生产量或取货量。
+首次进入可点 **Start tour** 认识 7 个常用入口，或点 **Skip** 跳过。之后可从侧栏 **User manual → Guided tour** 重开引导。
+
+在 **User manual** 点 **中文**，按任务或按钮名搜索。用上一步、下一步、方向键或左右滑动翻页，点截图可放大。当前窗口内重新打开手册会回到上次的步骤。Viewer 只显示查看与导出相关的任务。
+
+Admin 在 Orders 点 DO → Edit order，核对客户、目的地、日期及备注。SAP 袋装单可在 Actual Quantity 填写实际需要的正整数袋数，原 SAP 数量保留。手动单和 WhatsApp 单直接修改 Quantity。保存后重新生成排程草稿。新 SAP 散装单等待 Sales 经 WhatsApp 确认。上限 25 MT、实际需求 18.6 MT，按 18.6 MT 扣除预留和已有排程。填正数，最多三位小数。超限只送审核。先核对预留和关联卡片，改量前先解除未开始分配。已执行或取货的单据锁定。写明原因并确认后查看 Order edit history。此处数量不代表生产量或取货量。
 
 用个人账号登录并确认 PostgreSQL 工作区、日期和 PM。Admin 可维护账号、录入和恢复资料。Viewer 可查看生产、库存、订单和交班记录，能导出 Excel／PDF，不能更改业务资料、生成排程或下载数据库备份。
 
